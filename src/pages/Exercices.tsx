@@ -38,6 +38,9 @@ function build(): Exercise[] {
   for (const g of games) {
     for (const move of g.moves ?? []) {
       if (!move.fen || !move.bestUci) continue
+      const playerBefore = g.color === 'white' ? move.beforeCp : -move.beforeCp
+      const playerAfter = g.color === 'white' ? move.afterCp : -move.afterCp
+      const realLoss = Math.max(0, playerBefore - playerAfter)
       const bestFork = detectForkAfterMove(move.fen, move.bestUci)
       if (!bestFork) continue
       let playedUci = move.playedUci
@@ -65,7 +68,7 @@ function build(): Exercise[] {
           playedUci,
           opponent: g.opponent,
           category: 'fork',
-          loss: 1000000,
+          loss: realLoss,
         })
       } catch {
         // Une position ou un coup ancien invalide ne doit pas bloquer les autres exercices.
@@ -77,6 +80,9 @@ function build(): Exercise[] {
   for (const g of games) {
     for (const move of g.moves ?? []) {
       if (!move.fen || !move.bestUci) continue
+      const playerBefore = g.color === 'white' ? move.beforeCp : -move.beforeCp
+      const playerAfter = g.color === 'white' ? move.afterCp : -move.afterCp
+      const realLoss = Math.max(0, playerBefore - playerAfter)
       const bestDoubleCheck = detectDoubleCheckAfterMove(move.fen, move.bestUci)
       if (!bestDoubleCheck) continue
       let playedUci = move.playedUci
@@ -104,7 +110,7 @@ function build(): Exercise[] {
           playedUci,
           opponent: g.opponent,
           category: 'double-check',
-          loss: 999999,
+          loss: realLoss,
         })
       } catch {
         // Une position invalide ne doit pas interrompre la création des autres exercices.
