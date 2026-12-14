@@ -1,9 +1,11 @@
 import { useSettings } from '../SettingsProvider'
 import { coachLine } from '../coach'
-import type { Theme, Tone } from '../settings'
+import { boardThemes, type BoardTheme, type Theme, type Tone } from '../settings'
+import type { MsgKey } from '../i18n'
 
 const themes: Theme[] = ['auto', 'light', 'dark']
 const tones: Tone[] = ['kind', 'direct', 'tech', 'friend']
+const boardList: BoardTheme[] = ['classic', 'emerald', 'walnut', 'slate']
 
 export function SettingsPage() {
   const { s, set, t } = useSettings()
@@ -38,6 +40,58 @@ export function SettingsPage() {
             </button>
           ))}
         </span>
+      </section>
+
+      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <h2 style={{ fontSize: 18 }}>{t('settings.board')}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>{t('settings.boardSub')}</span>
+        </div>
+        <div className="row" style={{ gap: 12 }}>
+          {boardList.map((bt) => {
+            const c = boardThemes[bt]
+            const active = s.board === bt
+            return (
+              <button
+                key={bt}
+                aria-pressed={active}
+                onClick={() => set({ board: bt })}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: 10,
+                  borderRadius: 12,
+                  cursor: 'pointer',
+                  font: 'inherit',
+                  color: 'var(--ink)',
+                  background: active ? 'var(--raised)' : 'transparent',
+                  border: `1px solid ${active ? 'var(--accent)' : 'var(--line)'}`,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(4, 12px)',
+                    gridTemplateRows: 'repeat(4, 12px)',
+                    borderRadius: 8,
+                    overflow: 'hidden',
+                    border: '1px solid var(--line)',
+                  }}
+                >
+                  {[0, 1, 2, 3].flatMap((r) =>
+                    [0, 1, 2, 3].map((col) => (
+                      <span key={`${r}-${col}`} style={{ background: (r + col) % 2 ? c.dark : c.light }} />
+                    )),
+                  )}
+                </span>
+                <span style={{ fontSize: 13, fontWeight: 600 }}>{t(`board.${bt}` as MsgKey)}</span>
+              </button>
+            )
+          })}
+        </div>
       </section>
 
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>

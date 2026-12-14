@@ -18,7 +18,15 @@ export function Sparkline({ values }: { values: number[] }) {
   )
 }
 
-export function RatingChart({ series }: { series: { rating: number }[] }) {
+export function RatingChart({
+  series,
+  peakLabel,
+  lang,
+}: {
+  series: { date: number; rating: number }[]
+  peakLabel: string
+  lang: string
+}) {
   const width = 1000
   const height = 300
   if (series.length < 2) return null
@@ -37,71 +45,87 @@ export function RatingChart({ series }: { series: { rating: number }[] }) {
   const lastY = y(ratings[series.length - 1])
 
   const yLabels = [min, min + span / 2, max].map((r) => Math.round(r))
+  const fmt = (d: number) =>
+    new Date(d).toLocaleDateString(lang, { month: 'short', year: '2-digit' })
+  const xLabels = [series[0].date, series[Math.floor((series.length - 1) / 2)].date, series[series.length - 1].date]
 
   return (
-    <div style={{ display: 'flex', gap: 12 }}>
-      <div style={{ position: 'relative', width: 40, flex: 'none', height: 260 }}>
-        {[0, 1, 2].map((i) => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', gap: 12 }}>
+        <div style={{ position: 'relative', width: 40, flex: 'none', height: 260 }}>
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              style={{
+                position: 'absolute',
+                right: 0,
+                top: `${(i / 2) * 100}%`,
+                transform: 'translateY(-50%)',
+                font: "500 12px 'JetBrains Mono', monospace",
+                color: 'var(--muted)',
+              }}
+            >
+              {yLabels[2 - i]}
+            </span>
+          ))}
+        </div>
+        <div style={{ position: 'relative', flex: 1, minWidth: 0, height: 260 }}>
+          <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }}>
+            <defs>
+              <linearGradient id="tempo-rating-grad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <path d={grid} fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke' }} />
+            <path d={area} fill="url(#tempo-rating-grad)" />
+            <path d={line} fill="none" style={{ stroke: 'var(--accent)', strokeWidth: 2.5, strokeLinejoin: 'round', strokeLinecap: 'round', vectorEffect: 'non-scaling-stroke' }} />
+          </svg>
           <span
-            key={i}
             style={{
               position: 'absolute',
-              right: 0,
-              top: `${(i / 2) * 100}%`,
-              transform: 'translateY(-50%)',
-              font: "500 12px 'JetBrains Mono', monospace",
+              left: `${(x(peakIndex) / width) * 100}%`,
+              top: `${(y(max) / height) * 100}%`,
+              width: 10,
+              height: 10,
+              borderRadius: '50%',
+              border: '2px solid var(--accent)',
+              background: 'var(--surface)',
+              boxSizing: 'border-box',
+              transform: 'translate(-50%, -50%)',
+            }}
+          />
+          <span
+            style={{
+              position: 'absolute',
+              left: `${(x(peakIndex) / width) * 100}%`,
+              top: `${(y(max) / height) * 100}%`,
+              transform: 'translate(-50%, -26px)',
+              font: "600 12px 'JetBrains Mono', monospace",
               color: 'var(--muted)',
+              whiteSpace: 'nowrap',
             }}
           >
-            {yLabels[2 - i]}
+            {peakLabel} {max}
           </span>
-        ))}
+          <span
+            style={{
+              position: 'absolute',
+              left: '100%',
+              top: `${(lastY / height) * 100}%`,
+              width: 12,
+              height: 12,
+              borderRadius: '50%',
+              background: 'var(--accent)',
+              transform: 'translate(-50%, -50%)',
+            }}
+          />
+        </div>
       </div>
-      <div style={{ position: 'relative', flex: 1, minWidth: 0, height: 260 }}>
-        <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }}>
-          <path d={grid} fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke' }} />
-          <path d={area} style={{ fill: 'var(--accent)', opacity: 0.1 }} />
-          <path d={line} fill="none" style={{ stroke: 'var(--accent)', strokeWidth: 2.5, strokeLinejoin: 'round', strokeLinecap: 'round', vectorEffect: 'non-scaling-stroke' }} />
-        </svg>
-        <span
-          style={{
-            position: 'absolute',
-            left: `${(x(peakIndex) / width) * 100}%`,
-            top: `${(y(max) / height) * 100}%`,
-            width: 10,
-            height: 10,
-            borderRadius: '50%',
-            border: '2px solid var(--accent)',
-            background: 'var(--surface)',
-            boxSizing: 'border-box',
-            transform: 'translate(-50%, -50%)',
-          }}
-        />
-        <span
-          style={{
-            position: 'absolute',
-            left: `${(x(peakIndex) / width) * 100}%`,
-            top: `${(y(max) / height) * 100}%`,
-            transform: 'translate(-50%, -26px)',
-            font: "600 12px 'JetBrains Mono', monospace",
-            color: 'var(--muted)',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          meilleur {max}
-        </span>
-        <span
-          style={{
-            position: 'absolute',
-            left: '100%',
-            top: `${(lastY / height) * 100}%`,
-            width: 12,
-            height: 12,
-            borderRadius: '50%',
-            background: 'var(--accent)',
-            transform: 'translate(-50%, -50%)',
-          }}
-        />
+      <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: 52, font: "500 12px 'JetBrains Mono', monospace", color: 'var(--muted)' }}>
+        <span>{fmt(xLabels[0])}</span>
+        <span>{fmt(xLabels[1])}</span>
+        <span>{fmt(xLabels[2])}</span>
       </div>
     </div>
   )
@@ -144,7 +168,7 @@ export function Radar({ domains, t }: { domains: DomainScore[]; t: (key: string)
     .join(' ')
 
   return (
-    <div style={{ position: 'relative', width: '100%', maxWidth: 560, height: size, margin: '0 auto' }}>
+    <div style={{ position: 'relative', width: '100%', maxWidth: 560, aspectRatio: '1', margin: '24px auto 0' }}>
       <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
         <path d={rings} fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1 }} />
         <path d={spokes} fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1 }} />
@@ -161,8 +185,8 @@ export function Radar({ domains, t }: { domains: DomainScore[]; t: (key: string)
             key={d.key}
             style={{
               position: 'absolute',
-              left: x,
-              top: y,
+              left: `${(x / size) * 100}%`,
+              top: `${(y / size) * 100}%`,
               transform: `translate(${tx}, -50%)`,
               whiteSpace: 'nowrap',
               font: "600 13px 'Inter', sans-serif",
