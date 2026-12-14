@@ -3,7 +3,9 @@ import { Link, useParams } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { findGame, type MoveError } from '../data/games'
 import { winPercent } from '../analysis/metrics'
+import { Chess } from 'chess.js'
 import { Board, type Arrow } from '../components/Board'
+import { liveEval, formatEval, whiteWinPct, type LiveEval } from '../engine/shared'
 import { coachLine } from '../coach'
 import type { MsgKey } from '../i18n'
 
@@ -36,6 +38,32 @@ export function Analyse() {
     return () => window.removeEventListener('keydown', h)
   }, [last])
 
+  // Analyse libre : on peut jouer ses propres coups depuis la position affichée.
+  const [branch, setBranch] = useState<{ fen: string; sans: string[] } | null>(null)
+  const [live, setLive] = useState<LiveEval | null>(null)
+  const [showBest, setShowBest] = useState(false)
+  const shownFen = branch ? branch.fen : fens?.[pos]
+  useEffect(() => setBranch(null), [pos, game])
+  useEffect(() => {
+    if (!shownFen) return
+    let alive = true
+    setLive(null)
+    liveEval(shownFen).then((v) => alive && setLive(v)).catch(() => undefined)
+    return () => { alive = false }
+  }, [shownFen])
+  const playMove = (from: string, to: string, promotion: string | undefined) => {
+    if (!shownFen) return false
+    try {
+      const c = new Chess(shownFen)
+      const m = c.move({ from, to, promotion })
+      setBranch({ fen: c.fen(), sans: [...(branch?.sans ?? []), m.san] })
+      setShowBest(false)
+      return true
+    } catch {
+      return false
+    }
+  }
+
   if (!game || !fens || !cps) {
     return (
       <main className="page">
@@ -51,9 +79,9 @@ export function Analyse() {
   const cur = moments.find((m) => m.ply === pos)
   const arrows: Arrow[] = []
   const hl: string[] = []
-  if (cur?.bestUci) arrows.push({ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'var(--good)' })
+  if (cur?.bestUci) arrows.push({ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'good' })
   if (cur?.playedUci) {
-    arrows.push({ from: cur.playedUci.slice(0, 2), to: cur.playedUci.slice(2, 4), color: 'var(--bad)' })
+    arrows.push({ from: cur.playedUci.slice(0, 2), to: cur.playedUci.slice(2, 4), color: 'bad' })
     hl.push(cur.playedUci.slice(0, 2))
   }
   const lossPct = (m: MoveError) => {
@@ -61,8 +89,8 @@ export function Analyse() {
     const after = winPercent(mine(cps[m.ply + 1]))
     return Math.max(0, Math.round(before - after))
   }
-  const whiteShare = winPercent(cps[pos])
-  const turnIsMe = fens[pos].split(' ')[1] === (game.color === 'white' ? 'w' : 'b')
+  const whiteShare = live ? whiteWinPct(live.mate !== null ? (live.mate > 0 ? 10000 : -10000) : live.whiteCp) : winPercent(cps[pos])
+  const turnIsMe = (shownFen ?? fens[pos]).split(' ')[1] === (game.color === 'white' ? 'w' : 'b')
 
   // courbe de chances de gain
   const W = 1000
@@ -90,12 +118,12 @@ export function Analyse() {
               <div style={{ height: `${whiteShare}%`, background: 'var(--pw)' }} />
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <Board fen={fens[pos]} flip={flip} highlight={hl} arrows={arrows} />
+              <Board fen={shownFen ?? fens[pos]} flip={flip} highlight={branch ? [] : hl} arrows={branch ? (showBest && live?.bestUci ? [{ from: live.bestUci.slice(0, 2), to: live.bestUci.slice(2, 4), color: 'good' }] : []) : arrows} onMove={playMove} />
             </div>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '0 4px 2px', fontSize: 14 }}>
             <span className="muted">
-              {pos === 0 ? t('a.start') : moveLabel(pos - 1, game.allSans?.[pos - 1] ?? '')} · {turnIsMe ? t('a.yourTurn') : t('a.oppTurn')}
+              {branch ? t('a.free') : pos === 0 ? t('a.start') : moveLabel(pos - 1, game.allSans?.[pos - 1] ?? '')} · {turnIsMe ? t('a.yourTurn') : t('a.oppTurn')}
             </span>
             <span className="tabrow">
               <button className="btn ghost" style={{ padding: '6px 14px' }} onClick={() => setPos(Math.max(0, pos - 1))} aria-label={t('a.prev')}>←</button>
@@ -105,6 +133,18 @@ export function Analyse() {
         </div>
 
         <div className="side-col">
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="chart-head">
+              <h2 style={{ fontSize: 20 }}>{t('a.free')}</h2>
+              <b className="mono" style={{ fontSize: 22 }}>{live ? formatEval(live) : '…'}</b>
+            </div>
+            <p className="muted" style={{ margin: 0, fontSize: 14 }}>{branch ? branch.sans.join(' ') : t('a.freeHint')}</p>
+            <div className="tabrow">
+              <button className="btn ghost" style={{ padding: '8px 14px', fontSize: 14 }} onClick={() => setShowBest((v) => !v)} disabled={!live?.bestUci || !branch}>{t('a.showBest')}</button>
+              {branch && <button className="btn ghost" style={{ padding: '8px 14px', fontSize: 14 }} onClick={() => setBranch(null)}>{t('a.backToGame')}</button>}
+            </div>
+          </div>
+
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h2 style={{ fontSize: 20 }}>{t('a.moments')}</h2>
             {moments.length === 0 && <p className="muted" style={{ margin: 0 }}>{t('a.noMoments')}</p>}
@@ -124,8 +164,8 @@ export function Analyse() {
                 {coachLine(s.lang, s.tone, { category: cur.category, played: cur.san, best: cur.bestSan, lossPct: lossPct(cur) })}
               </p>
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 14 }}>
-                <span><span style={{ color: 'var(--bad)' }}>●</span> {t('a.played')} <b className="mono">{cur.san}</b></span>
-                {cur.bestSan && <span><span style={{ color: 'var(--good)' }}>●</span> {t('a.best')} <b className="mono">{cur.bestSan}</b></span>}
+                <span><span style={{ color: 'bad' }}>●</span> {t('a.played')} <b className="mono">{cur.san}</b></span>
+                {cur.bestSan && <span><span style={{ color: 'good' }}>●</span> {t('a.best')} <b className="mono">{cur.bestSan}</b></span>}
               </div>
               <Link className="btn block" to="/exercices">{t('a.cta')}</Link>
             </div>
