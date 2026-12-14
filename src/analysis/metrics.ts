@@ -61,6 +61,11 @@ export interface PlayerMetrics {
   domains: DomainScore[]
 }
 
+interface PlayerMove {
+  move: MoveRecord
+  color: 'white' | 'black'
+}
+
 export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
   const withMoves = games.filter((g) => (g.moves ?? []).length > 0)
 
@@ -79,12 +84,11 @@ export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
 }
 
 function domainOfMoves(
-  moves: MoveRecord[],
-  color: 'white' | 'black',
+  moves: PlayerMove[],
   fallback: number | null,
 ): number {
   if (!moves.length) return fallback ?? 50
-  const accs = moves.map((m) => accuracyFromDrop(myLossWp(m, color)))
+  const accs = moves.map(({ move, color }) => accuracyFromDrop(myLossWp(move, color)))
   return Math.round(mean(accs)!)
 }
 
@@ -93,47 +97,40 @@ function computeDomains(
   allGames: AnalyzedGame[],
   overall: number | null,
 ): DomainScore[] {
-  const color = withMoves[0]?.color ?? 'white'
-  const allMoves = withMoves.flatMap((g) => g.moves ?? [])
+  // Conserver la couleur de chaque partie : le point de vue du joueur change
+  // lorsqu'il alterne entre les Blancs et les Noirs.
+  const allMoves: PlayerMove[] = withMoves.flatMap((game) =>
+    (game.moves ?? []).map((move) => ({ move, color: game.color })),
+  )
+  const inPhase = (test: (move: MoveRecord) => boolean) =>
+    allMoves.filter(({ move }) => test(move))
 
-  const opening = domainOfMoves(
-    allMoves.filter((m) => m.ply < 10),
-    color,
-    overall,
-  )
-  const middlegame = domainOfMoves(
-    allMoves.filter((m) => m.ply >= 10 && m.ply < 25),
-    color,
-    overall,
-  )
-  const endgame = domainOfMoves(
-    allMoves.filter((m) => m.ply >= 25),
-    color,
-    overall,
-  )
+  const opening = domainOfMoves(inPhase((m) => m.ply < 10), overall)
+  const middlegame = domainOfMoves(inPhase((m) => m.ply >= 10 && m.ply < 25), overall)
+  const endgame = domainOfMoves(inPhase((m) => m.ply >= 25), overall)
 
   const ownMoves = allMoves.length || 1
   const blunders = allGames.reduce((n, g) => n + g.errors.filter((e) => e.category === 'blunder').length, 0)
   const antiblunder = clamp(100 - (blunders / ownMoves) * 40 * 25)
 
-  const winningMoves = allMoves.filter((m) => winPercent(myPerspCp(m, color)) >= 80)
-  const keptWinning = winningMoves.filter((m) => myLossWp(m, color) < 5)
+  const winningMoves = allMoves.filter(({ move, color }) => winPercent(myPerspCp(move, color)) >= 80)
+  const keptWinning = winningMoves.filter(({ move, color }) => myLossWp(move, color) < 5)
   const conversion = winningMoves.length
     ? Math.round((keptWinning.length / winningMoves.length) * 100)
     : overall ?? 50
 
   const afterBlunderMoves: number[] = []
-  for (const g of withMoves) {
-    const moves = g.moves ?? []
-    moves.forEach((m, i) => {
+  for (const game of withMoves) {
+    const moves = game.moves ?? []
+    moves.forEach((move, i) => {
       if (i === 0) return
-      const prevLoss = myLossWp(moves[i - 1], g.color)
-      if (prevLoss >= 10) afterBlunderMoves.push(accuracyFromDrop(myLossWp(m, g.color)))
+      const prevLoss = myLossWp(moves[i - 1], game.color)
+      if (prevLoss >= 10) afterBlunderMoves.push(accuracyFromDrop(myLossWp(move, game.color)))
     })
   }
   const recovery = Math.round(mean(afterBlunderMoves) ?? overall ?? 50)
 
-  const drops = allMoves.map((m) => myLossWp(m, color))
+  const drops = allMoves.map(({ move, color }) => myLossWp(move, color))
   const avg = mean(drops) ?? 0
   const variance = drops.length ? mean(drops.map((d) => (d - avg) ** 2))! : 0
   const consistency = clamp(100 - Math.sqrt(variance) * 6)

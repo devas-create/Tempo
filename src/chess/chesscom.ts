@@ -16,6 +16,8 @@ export interface ChessComGame {
   black: { username: string; result: string; rating?: number }
 }
 
+export type TimeClass = 'rapid' | 'blitz' | 'bullet'
+
 export async function fetchProfile(pseudo: string): Promise<ChessComProfile> {
   const user = encodeURIComponent(pseudo.trim().toLowerCase())
   const profile: ChessComProfile = {}
@@ -44,17 +46,26 @@ export async function fetchProfile(pseudo: string): Promise<ChessComProfile> {
   return profile
 }
 
-export async function fetchRecentGames(pseudo: string, count: number): Promise<ChessComGame[]> {
+export async function fetchRecentGames(
+  pseudo: string,
+  count: number,
+  timeClass: TimeClass = 'rapid',
+): Promise<ChessComGame[]> {
   const user = encodeURIComponent(pseudo.trim().toLowerCase())
   const archivesRes = await fetch(`https://api.chess.com/pub/player/${user}/games/archives`)
   if (!archivesRes.ok) throw new Error(`chess.com archives: HTTP ${archivesRes.status}`)
   const archives: string[] = (await archivesRes.json()).archives ?? []
   const collected: ChessComGame[] = []
+
   for (let i = archives.length - 1; i >= 0 && collected.length < count; i--) {
     const res = await fetch(archives[i])
     if (!res.ok) continue
     const monthly = await res.json()
-    collected.unshift(...((monthly.games ?? []) as ChessComGame[]))
+    const matching = ((monthly.games ?? []) as ChessComGame[])
+      .filter((game) => game.time_class === timeClass)
+      .sort((a, b) => a.end_time - b.end_time)
+    collected.unshift(...matching)
   }
+
   return collected.slice(-count)
 }

@@ -23,7 +23,7 @@ function domainColor(score: number): string {
 
 export function Bilan() {
   const { s, t } = useSettings()
-  const games = useMemo(() => loadGames().slice().sort((a, b) => +new Date(b.date) - +new Date(a.date)), [])
+  const games = useMemo(() => loadGames().filter((game) => game.timeClass === 'rapid').slice().sort((a, b) => +new Date(b.date) - +new Date(a.date)), [])
   const [profile, setProfile] = useState<ChessComProfile | null>(null)
   const [mode, setMode] = useState<RatingMode>('rapid')
 
@@ -63,11 +63,6 @@ export function Bilan() {
       label: 'bilan.stat.rating',
       value: rapidSeries.length ? String(rapidSeries[rapidSeries.length - 1].rating) : '—',
       sub: rapidSeries.length >= 2 ? `${rapidSeries[rapidSeries.length - 1].rating - rapidSeries[0].rating >= 0 ? '+' : ''}${rapidSeries[rapidSeries.length - 1].rating - rapidSeries[0].rating} ${t('bilan.stat.ratingSpan')}` : t('bilan.stat.needMore'),
-    },
-    {
-      label: 'bilan.stat.performance',
-      value: metrics.accuracy !== null ? String(Math.round((metrics.accuracy / 100) * (series[series.length - 1]?.rating ?? 1500))) : '—',
-      sub: t('bilan.stat.performanceSub').replace('{n}', String(games.length)),
     },
     {
       label: 'bilan.stat.accuracy',
