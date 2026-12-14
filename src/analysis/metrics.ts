@@ -164,9 +164,12 @@ export function categoryCounts(games: AnalyzedGame[]): Record<ErrorCategory, num
   return acc
 }
 
-export function ratingSeries(games: AnalyzedGame[]): { date: number; rating: number }[] {
+export type RatingMode = 'rapid' | 'blitz' | 'bullet'
+
+export function ratingSeries(games: AnalyzedGame[], mode?: RatingMode): { date: number; rating: number }[] {
   return games
     .filter((g) => typeof g.myRating === 'number')
+    .filter((g) => !mode || g.timeClass === mode)
     .slice()
     .sort((a, b) => +new Date(a.date) - +new Date(b.date))
     .map((g) => ({ date: +new Date(g.date), rating: g.myRating as number }))
