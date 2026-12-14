@@ -37,7 +37,7 @@ export function Bilan() {
   const priority = plan[0]
   const anchorRating = profile?.rapid ?? (rapidSeries.length ? rapidSeries[rapidSeries.length - 1].rating : null)
   const skillRatings = anchorRating === null ? [] : estimateSkillRatings(metrics.domains, anchorRating)
-  const skillByKey = new Map(skillRatings.map((item) => [item.key, item]))
+  const skillByKey = new Map(skillRatings.map((item) => [item.key, item] as const))
 
   const translate = (key: string) => t(key as MsgKey)
 
