@@ -6,6 +6,7 @@ import { loadGames } from '../data/games'
 import { Board, type Arrow } from '../components/Board'
 import { liveEval } from '../engine/shared'
 import { winPercent } from '../analysis/metrics'
+import { detectForkAfterMove } from '../analysis/tacticalThemes'
 
 interface Exercise {
   fen: string
@@ -14,7 +15,7 @@ interface Exercise {
   played: string
   playedUci: string
   opponent: string
-  category: 'blunder' | 'mistake' | 'inaccuracy'
+  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork'
   loss: number
 }
 
@@ -31,7 +32,41 @@ function build(): Exercise[] {
       })
     }
   }
-  return out.sort((a, b) => b.loss - a.loss).slice(0, 5)
+  // Ajouter des exercices issus des occasions de fourchette manquées.
+  // On réutilise la position et le meilleur coup calculé par Stockfish.
+  for (const g of loadGames()) {
+    for (const move of g.moves ?? []) {
+      if (!move.fen || !move.bestUci) continue
+      const bestFork = detectForkAfterMove(move.fen, move.bestUci)
+      if (!bestFork) continue
+      const playedUci = move.playedUci
+      if (playedUci && detectForkAfterMove(move.fen, playedUci)) continue
+      try {
+        const solution = new Chess(move.fen).move({
+          from: move.bestUci.slice(0, 2),
+          to: move.bestUci.slice(2, 4),
+          promotion: move.bestUci[4],
+        })
+        if (!solution) continue
+        out.push({
+          fen: move.fen,
+          best: solution.san,
+          bestUci: move.bestUci,
+          played: move.san,
+          playedUci: playedUci ?? '',
+          opponent: g.opponent,
+          category: 'fork',
+          loss: 1000000,
+        })
+      } catch {
+        // Une position ou un coup ancien invalide ne doit pas bloquer les autres exercices.
+      }
+    }
+  }
+  return out
+    .filter((item, index, all) => all.findIndex((other) => other.fen === item.fen && other.bestUci === item.bestUci) === index)
+    .sort((a, b) => b.loss - a.loss)
+    .slice(0, 5)
 }
 
 type Status = 'idle' | 'checking' | 'good' | 'alt' | 'bad' | 'solution'
@@ -179,7 +214,7 @@ export function Exercices() {
             <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.origin')}</h3>
             <p style={{ margin: 0, fontSize: 15 }}>
               {t('x.originText').replace('{opp}', ex.opponent).replace('{n}', String(ex.fen.split(' ')[5] ?? '1'))}{' '}
-              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
+              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
             </p>
           </div>
         </div>
