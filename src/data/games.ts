@@ -7,6 +7,7 @@ export interface MoveRecord {
   afterCp: number
   fen?: string // position avant mon coup
   bestUci?: string // meilleur coup selon Stockfish
+  playedUci?: string // coup réellement joué, en UCI
 }
 
 export interface MoveError {
