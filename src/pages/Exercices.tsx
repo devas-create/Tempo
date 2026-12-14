@@ -7,6 +7,8 @@ import { Board, type Arrow } from '../components/Board'
 import { liveEval } from '../engine/shared'
 import { winPercent } from '../analysis/metrics'
 import { detectDoubleCheckAfterMove, detectForkAfterMove, detectNewlyHangingPiecesAfterMove } from '../analysis/tacticalThemes'
+import { detectSkillDiagnostics } from '../analysis/skillDiagnostics'
+import { buildTrainingRecommendations } from '../analysis/trainingRecommendations'
 
 interface Exercise {
   fen: string
@@ -151,9 +153,29 @@ function build(): Exercise[] {
       }
     }
   }
+  // Construire une séance à partir des faiblesses réellement observées.
+  // Les thèmes récurrents passent avant les signaux isolés ; à priorité égale,
+  // les positions qui ont coûté le plus cher sont proposées en premier.
+  const recommendations = buildTrainingRecommendations(detectSkillDiagnostics(games))
+  const themePriority = new Map(recommendations.map((item, index) => [item.themeId, index]))
+  const categoryTheme = {
+    fork: 'fork',
+    'double-check': 'double-check',
+    'hanging-piece': 'hanging-piece',
+  } as const
+
   return out
     .filter((item, index, all) => all.findIndex((other) => other.fen === item.fen && other.bestUci === item.bestUci) === index)
-    .sort((a, b) => b.loss - a.loss)
+    .sort((a, b) => {
+      const priority = (item: Exercise) => {
+        const theme = categoryTheme[item.category as keyof typeof categoryTheme]
+        return theme ? themePriority.get(theme) ?? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER
+      }
+      const aPriority = priority(a)
+      const bPriority = priority(b)
+      if (aPriority !== bPriority) return aPriority - bPriority
+      return b.loss - a.loss
+    })
     .slice(0, 5)
 }
 
