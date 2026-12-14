@@ -14,6 +14,7 @@ interface Exercise {
   played: string
   playedUci: string
   opponent: string
+  category: 'blunder' | 'mistake' | 'inaccuracy'
   loss: number
 }
 
@@ -25,6 +26,7 @@ function build(): Exercise[] {
       out.push({
         fen: e.fen, best: e.bestSan, bestUci: e.bestUci, played: e.san, playedUci: e.playedUci,
         opponent: g.opponent,
+        category: e.category,
         loss: e.lossCp,
       })
     }
@@ -173,6 +175,13 @@ export function Exercices() {
               )}
             </div>
           )}
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '20px 24px' }}>
+            <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.origin')}</h3>
+            <p style={{ margin: 0, fontSize: 15 }}>
+              {t('x.originText').replace('{opp}', ex.opponent).replace('{n}', String(ex.fen.split(' ')[5] ?? '1'))}{' '}
+              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
+            </p>
+          </div>
         </div>
       </section>
     </main>
