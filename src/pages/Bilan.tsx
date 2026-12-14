@@ -186,7 +186,7 @@ export function Bilan() {
               <article key={skill.key} style={{ border: '1px solid var(--line)', borderRadius: 14, padding: 16, display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
                   <h3 style={{ margin: 0, fontSize: 16 }}>{t(`domain.${skill.key}` as MsgKey)}</h3>
-                  <strong className="mono" style={{ fontSize: 23, whiteSpace: 'nowrap' }}>{skill.rating}</strong>
+                  <strong className="mono" style={{ fontSize: 23, whiteSpace: 'nowrap' }}>{skill.rating ?? '—'}</strong>
                 </div>
                 <span className="muted" style={{ fontSize: 12 }}>{t('bilan.skills.elo')}</span>
                 <p className="muted" style={{ margin: 0, fontSize: 14 }}>{t(`domainDetail.${skill.key}` as MsgKey)}</p>
@@ -212,7 +212,7 @@ export function Bilan() {
             <div key={d.key} className="card plan-card">
               <div className="plan-head">
                 <span className="overline">{t('bilan.plan.priority').replace('{n}', String(i + 1))}</span>
-                <span className="mono strong">{skillByKey.get(d.key)?.rating ?? '—'} Elo</span>
+                <span className="mono strong">{skillByKey.get(d.key)?.rating ?? '—'} Tempo</span>
               </div>
               <h3 className="plan-title">{t(`domain.${d.key}` as MsgKey)}</h3>
               <p className="muted" style={{ margin: 0, fontSize: 15 }}>
