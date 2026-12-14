@@ -2,7 +2,7 @@ import type { Lang } from './i18n'
 
 export type Theme = 'auto' | 'light' | 'dark'
 export type Tone = 'kind' | 'direct' | 'tech' | 'friend'
-export type BoardTheme = 'classic' | 'walnut' | 'slate' | 'onyx'
+export type BoardTheme = 'tempo' | 'classic' | 'walnut' | 'slate' | 'onyx'
 
 export interface BoardColors {
   light: string
@@ -10,10 +10,11 @@ export interface BoardColors {
 }
 
 export const boardThemes: Record<BoardTheme, BoardColors> = {
-  classic: { light: '#EEEED2', dark: '#769656' },
+  tempo: { light: '#DCE8EA', dark: '#6A9AA5' },
+  classic: { light: '#EBECD0', dark: '#739552' },
   walnut: { light: '#F0D9B5', dark: '#B58863' },
-  slate: { light: '#DEE3E6', dark: '#8CA2AD' },
-  onyx: { light: '#C5CBD3', dark: '#49525C' },
+  slate: { light: '#D9E0E6', dark: '#7B93A6' },
+  onyx: { light: '#B8C0CA', dark: '#5F6B78' },
 }
 
 export interface Settings {
@@ -31,7 +32,7 @@ export const defaultSettings: Settings = {
   tone: 'kind',
   target: 1800,
   pseudo: '',
-  board: 'classic',
+  board: 'tempo',
 }
 
 const STORAGE_KEY = 'tempo.settings'
