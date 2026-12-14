@@ -39,8 +39,6 @@ export function Bilan() {
   const skillRatings = anchorRating === null ? [] : estimateSkillRatings(metrics.domains, anchorRating)
   const skillByKey = new Map(skillRatings.map((item) => [item.key, item] as const))
 
-  const translate = (key: string) => t(key as MsgKey)
-
   if (games.length === 0) {
     return (
       <main className="page">
