@@ -181,7 +181,14 @@ export function Bilan() {
             {t('bilan.radar.sub')}
           </span>
         </div>
-        <Radar domains={observedDomains} t={translate} />
+        <Radar
+          domains={observedDomains}
+          t={translate}
+          valueLabel={(d) => {
+            const rating = skillByKey.get(d.key)?.rating
+            return rating ? rating.toLocaleString() : ''
+          }}
+        />
       </section>
 
       <section className="card">

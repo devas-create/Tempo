@@ -45,6 +45,10 @@ export function RatingChart({
   const lastY = y(ratings[series.length - 1])
 
   const yLabels = [min, min + span / 2, max].map((r) => Math.round(r))
+  const peakXPct = (x(peakIndex) / width) * 100
+  const peakLabelLeft = Math.min(Math.max(peakXPct, 12), 88)
+  const peakTopPct = (y(max) / height) * 100
+  const peakLabelAbove = peakTopPct > 20
   const fmt = (d: number) =>
     new Date(d).toLocaleDateString(lang, { month: 'short', year: '2-digit' })
   const xLabels = [series[0].date, series[Math.floor((series.length - 1) / 2)].date, series[series.length - 1].date]
@@ -98,9 +102,9 @@ export function RatingChart({
           <span
             style={{
               position: 'absolute',
-              left: `${(x(peakIndex) / width) * 100}%`,
-              top: `${(y(max) / height) * 100}%`,
-              transform: 'translate(-50%, -26px)',
+              left: `${peakLabelLeft}%`,
+              top: peakLabelAbove ? `calc(${peakTopPct}% - 26px)` : `calc(${peakTopPct}% + 14px)`,
+              transform: 'translateX(-50%)',
               font: "600 12px 'JetBrains Mono', monospace",
               color: 'var(--muted)',
               whiteSpace: 'nowrap',
@@ -131,7 +135,15 @@ export function RatingChart({
   )
 }
 
-export function Radar({ domains, t }: { domains: DomainScore[]; t: (key: string) => string }) {
+export function Radar({
+  domains,
+  t,
+  valueLabel,
+}: {
+  domains: DomainScore[]
+  t: (key: string) => string
+  valueLabel?: (d: DomainScore) => string
+}) {
   const size = 400
   const cx = size / 2
   const cy = size / 2
@@ -179,13 +191,16 @@ export function Radar({ domains, t }: { domains: DomainScore[]; t: (key: string)
         const r = radius + 24
         const x = cx + r * Math.cos(angle(i))
         const y = cy + r * Math.sin(angle(i))
-        const tx = x < cx - 10 ? '-100%' : x > cx + 10 ? '0%' : '-50%'
+        const xPct = (x / size) * 100
+        const left = x < cx - 10 ? `calc(${xPct}% - 8px)` : x > cx + 10 ? `calc(${xPct}% + 8px)` : `${xPct}%`
+        const tx = x < cx - 10 ? '-100%' : x > cx + 10 ? '-100%' : '-50%'
+        const label = valueLabel ? valueLabel(d) : String(d.score)
         return (
           <div
             key={d.key}
             style={{
               position: 'absolute',
-              left: `${(x / size) * 100}%`,
+              left,
               top: `${(y / size) * 100}%`,
               transform: `translate(${tx}, -50%)`,
               whiteSpace: 'nowrap',
@@ -196,7 +211,9 @@ export function Radar({ domains, t }: { domains: DomainScore[]; t: (key: string)
             }}
           >
             <span>{t(`domain.${d.key}`)}</span>
-            <span style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--muted)', fontWeight: 500 }}>{d.score}</span>
+            {label && (
+              <span style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--muted)', fontWeight: 500 }}>{label}</span>
+            )}
           </div>
         )
       })}
