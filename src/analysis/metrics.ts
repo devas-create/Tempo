@@ -19,8 +19,8 @@ export interface DomainScore {
 
 export interface SkillRating {
   key: DomainKey
-  rating: number
-  delta: number
+  rating: number | null
+  delta: number | null
   sampleSize: number
 }
 
@@ -32,8 +32,8 @@ export function estimateSkillRatings(domains: DomainScore[], anchorRating: numbe
     const delta = Math.round((domain.score - baseline) * 8)
     return {
       key: domain.key,
-      rating: Math.max(400, Math.min(3000, anchorRating + delta)),
-      delta,
+      rating: domain.sampleSize > 0 ? Math.max(400, Math.min(3000, anchorRating + delta)) : null,
+      delta: domain.sampleSize > 0 ? delta : null,
       sampleSize: domain.sampleSize,
     }
   })
