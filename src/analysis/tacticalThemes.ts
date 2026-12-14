@@ -73,6 +73,61 @@ export function detectForkAfterMove(fen: string, uci?: string): ForkCandidate | 
   }
 }
 
+
+export interface DoubleCheckCandidate {
+  moveUci: string
+  kingSquare: string
+  attackers: string[]
+}
+
+/**
+ * Détecte un échec double légal après un coup candidat.
+ * chess.js valide le coup et confirme l'échec ; le comptage géométrique
+ * identifie les deux pièces attaquantes, sans évaluer la qualité stratégique.
+ */
+export function detectDoubleCheckAfterMove(fen: string, uci?: string): DoubleCheckCandidate | null {
+  if (!uci || uci.length < 4) return null
+  try {
+    const chess = new Chess(fen)
+    const moved = chess.move({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+      promotion: uci[4],
+    })
+    if (!moved || !chess.isCheck()) return null
+
+    const board = chess.board()
+    const kingColor = chess.turn()
+    let kingSquare = ''
+    for (let r = 0; r < 8; r++) {
+      for (let f = 0; f < 8; f++) {
+        const piece = board[r][f]
+        if (piece?.type === 'k' && piece.color === kingColor) {
+          kingSquare = String.fromCharCode(97 + f) + String(8 - r)
+        }
+      }
+    }
+    if (!kingSquare) return null
+
+    const kingFile = kingSquare.charCodeAt(0) - 97
+    const kingRank = Number(kingSquare[1])
+    const attackers: string[] = []
+    for (let r = 0; r < 8; r++) {
+      for (let f = 0; f < 8; f++) {
+        const piece = board[r][f]
+        if (!piece || piece.color !== moved.color) continue
+        if (pieceAttacks(piece.type, piece.color, f, 8 - r, kingFile, kingRank, board)) {
+          attackers.push(String.fromCharCode(97 + f) + String(8 - r))
+        }
+      }
+    }
+    if (attackers.length < 2) return null
+    return { moveUci: moved.from + moved.to + (moved.promotion ?? ''), kingSquare, attackers }
+  } catch {
+    return null
+  }
+}
+
 export function detectTacticalThemes(games: AnalyzedGame[]): TacticalThemeReport {
   const observations: ForkObservation[] = []
 

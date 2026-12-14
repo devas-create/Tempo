@@ -6,7 +6,7 @@ import { loadGames } from '../data/games'
 import { Board, type Arrow } from '../components/Board'
 import { liveEval } from '../engine/shared'
 import { winPercent } from '../analysis/metrics'
-import { detectForkAfterMove } from '../analysis/tacticalThemes'
+import { detectDoubleCheckAfterMove, detectForkAfterMove } from '../analysis/tacticalThemes'
 
 interface Exercise {
   fen: string
@@ -15,7 +15,7 @@ interface Exercise {
   played: string
   playedUci: string
   opponent: string
-  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork'
+  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check'
   loss: number
 }
 
@@ -69,6 +69,45 @@ function build(): Exercise[] {
         })
       } catch {
         // Une position ou un coup ancien invalide ne doit pas bloquer les autres exercices.
+      }
+    }
+  }
+  // Les échecs doubles constituent un motif tactique distinct et vérifiable :
+  // le coup est légal et chess.js confirme que le roi adverse est en échec.
+  for (const g of games) {
+    for (const move of g.moves ?? []) {
+      if (!move.fen || !move.bestUci) continue
+      const bestDoubleCheck = detectDoubleCheckAfterMove(move.fen, move.bestUci)
+      if (!bestDoubleCheck) continue
+      let playedUci = move.playedUci
+      if (!playedUci) {
+        try {
+          const played = new Chess(move.fen).move(move.san)
+          if (played) playedUci = played.from + played.to + (played.promotion ?? '')
+        } catch {
+          // Ignorer les anciennes notations qui ne peuvent pas être rejouées.
+        }
+      }
+      if (!playedUci || detectDoubleCheckAfterMove(move.fen, playedUci)) continue
+      try {
+        const solution = new Chess(move.fen).move({
+          from: move.bestUci.slice(0, 2),
+          to: move.bestUci.slice(2, 4),
+          promotion: move.bestUci[4],
+        })
+        if (!solution) continue
+        out.push({
+          fen: move.fen,
+          best: solution.san,
+          bestUci: move.bestUci,
+          played: move.san,
+          playedUci,
+          opponent: g.opponent,
+          category: 'double-check',
+          loss: 999999,
+        })
+      } catch {
+        // Une position invalide ne doit pas interrompre la création des autres exercices.
       }
     }
   }
@@ -223,7 +262,7 @@ export function Exercices() {
             <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.origin')}</h3>
             <p style={{ margin: 0, fontSize: 15 }}>
               {t('x.originText').replace('{opp}', ex.opponent).replace('{n}', String(ex.fen.split(' ')[5] ?? '1'))}{' '}
-              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
+              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
             </p>
           </div>
         </div>
