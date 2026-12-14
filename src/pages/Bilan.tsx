@@ -251,7 +251,7 @@ export function Bilan() {
           </span>
         </div>
         <div style={{ overflowX: 'auto' }}>
-          <div style={{ minWidth: 720 }}>
+          <div className="games-scroll">
             <div className="games-head">
               <span>{t('bilan.games.opp')}</span>
               <span>{t('bilan.games.result')}</span>
