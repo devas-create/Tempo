@@ -371,7 +371,7 @@ export const messages = {
     'plan.opening': 'Replay your first moves and drill the principles: development, castling, center. Ten minutes a day is enough.',
     'plan.middlegame': 'Before every move, run the routine: checks, captures, opponent threats. Only then look for a plan.',
     'plan.endgame': 'Study the basic endgames: opposition, passed pawns, active rooks. These are the easiest points to gain.',
-    'plan.tactics': 'Ten to fifteen minutes of puzzles a day, focusing on forks, pins and undefended pieces.',
+    'plan.tactics': 'This rating reflects overall move accuracy, not tactics alone. To improve tactical vision, practice forks, pins and undefended pieces.',
     'plan.antiblunder': 'Before moving, check checks, captures and threats. Also ask which of your pieces becomes undefended after your move.',
     'plan.conversion': 'When you are better, simplify: trade off the opponent’s active pieces and avoid complications.',
     'plan.recovery': 'After a mistake, breathe and play solid. A blunder is never fixed by two risky moves.',
