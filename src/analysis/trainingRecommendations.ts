@@ -42,7 +42,7 @@ export function buildTrainingRecommendations(
 ): TrainingRecommendation[] {
   return diagnostics
     .filter((item) => item.missed > 0 && item.evidence !== 'insufficient')
-    .map((item) => {
+    .map((item): TrainingRecommendation => {
       const copy = themeCopy[item.themeId]
       const recurring = item.evidence === 'recurring'
       const reason = recurring
