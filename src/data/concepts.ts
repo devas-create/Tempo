@@ -1,4 +1,5 @@
 import type { Lang } from '../i18n'
+import type { ErrorCategory } from '../chess/parse'
 
 export type ConceptCat = 'tactics' | 'position' | 'endgames'
 type L = Record<Lang, string>
@@ -8,6 +9,8 @@ export interface Concept {
   cat: ConceptCat
   name: L
   desc: L
+  // catégories d'erreurs qui signalent ce concept dans les parties du joueur
+  related?: ErrorCategory[]
   page?: {
     fen: string
     flip: boolean
@@ -20,11 +23,12 @@ export interface Concept {
 }
 
 export const concepts: Concept[] = [
-  { slug: 'fork', cat: 'tactics', name: { fr: 'Fourchette', en: 'Fork' }, desc: { fr: 'Une seule pièce attaque deux cibles à la fois.', en: 'One piece attacks two targets at once.' } },
-  { slug: 'hanging', cat: 'tactics', name: { fr: 'Pièce sans défense', en: 'Hanging piece' }, desc: { fr: 'Une pièce que rien ne protège se prend gratuitement.', en: 'A piece nothing protects can be taken for free.' } },
+  { slug: 'fork', cat: 'tactics', related: ['blunder', 'mistake'], name: { fr: 'Fourchette', en: 'Fork' }, desc: { fr: 'Une seule pièce attaque deux cibles à la fois.', en: 'One piece attacks two targets at once.' } },
+  { slug: 'hanging', cat: 'tactics', related: ['blunder', 'mistake'], name: { fr: 'Pièce sans défense', en: 'Hanging piece' }, desc: { fr: 'Une pièce que rien ne protège se prend gratuitement.', en: 'A piece nothing protects can be taken for free.' } },
   {
     slug: 'pin',
     cat: 'tactics',
+    related: ['blunder', 'mistake'],
     name: { fr: 'Clouage', en: 'Pin' },
     desc: { fr: 'Une pièce ne peut pas bouger sans exposer une pièce plus précieuse.', en: 'A piece cannot move without exposing a more valuable one.' },
     page: {
@@ -48,9 +52,9 @@ export const concepts: Concept[] = [
       ],
     },
   },
-  { slug: 'threat', cat: 'tactics', name: { fr: 'Menace ignorée', en: 'Ignored threat' }, desc: { fr: 'Demande-toi ce que ton adversaire menace après ton coup.', en: 'Ask what your opponent threatens after your move.' } },
-  { slug: 'center', cat: 'position', name: { fr: 'Contrôle du centre', en: 'Center control' }, desc: { fr: 'e4, d4, e5 et d5 donnent de l’espace à tes pièces.', en: 'e4, d4, e5 and d5 give your pieces room.' } },
-  { slug: 'king', cat: 'position', name: { fr: 'Sécurité du roi', en: 'King safety' }, desc: { fr: 'Roque tôt et garde les pions devant ton roi.', en: 'Castle early and keep pawns in front of your king.' } },
+  { slug: 'threat', cat: 'tactics', related: ['blunder', 'mistake', 'inaccuracy'], name: { fr: 'Menace ignorée', en: 'Ignored threat' }, desc: { fr: 'Demande-toi ce que ton adversaire menace après ton coup.', en: 'Ask what your opponent threatens after your move.' } },
+  { slug: 'center', cat: 'position', related: ['mistake', 'inaccuracy'], name: { fr: 'Contrôle du centre', en: 'Center control' }, desc: { fr: 'e4, d4, e5 et d5 donnent de l’espace à tes pièces.', en: 'e4, d4, e5 and d5 give your pieces room.' } },
+  { slug: 'king', cat: 'position', related: ['blunder', 'mistake'], name: { fr: 'Sécurité du roi', en: 'King safety' }, desc: { fr: 'Roque tôt et garde les pions devant ton roi.', en: 'Castle early and keep pawns in front of your king.' } },
   { slug: 'opposition', cat: 'endgames', name: { fr: 'Opposition', en: 'Opposition' }, desc: { fr: 'Le roi qui a l’opposition gagne du terrain.', en: 'The king with the opposition gains ground.' } },
 ]
 

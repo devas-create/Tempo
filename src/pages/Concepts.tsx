@@ -1,13 +1,20 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
-import { conceptCategories, concepts } from '../data/concepts'
+import { conceptCategories, concepts, type Concept } from '../data/concepts'
+import { loadGames } from '../data/games'
 import type { MsgKey } from '../i18n'
+
+const seenInCount = (k: Concept) => {
+  if (!k.related?.length) return 0
+  return loadGames().filter((g) => g.errors.some((e) => k.related!.includes(e.category))).length
+}
 
 export function Concepts() {
   const { s, t } = useSettings()
   const [category, setCategory] = useState<string>('all')
   const catLabel = (c: string) => t(('cat.' + c) as MsgKey)
+  const seen = useMemo(() => new Map(concepts.map((k) => [k.slug, seenInCount(k)])), [])
 
   return (
     <main className="page">
@@ -36,6 +43,11 @@ export function Concepts() {
               <span className="pill">{catLabel(k.cat)}</span>
               <h2 style={{ fontSize: 21 }}>{k.name[s.lang]}</h2>
               <p className="muted" style={{ margin: 0, fontSize: 15 }}>{k.desc[s.lang]}</p>
+              {(seen.get(k.slug) ?? 0) > 0 && (
+                <span className="muted" style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
+                  {t('concepts.seenIn').replace('{n}', String(seen.get(k.slug)))}
+                </span>
+              )}
               {k.page ? (
                 <Link to={`/concepts/${k.slug}`} style={{ marginTop: 'auto', fontWeight: 600, color: 'var(--accent)', fontSize: 14 }}>
                   {t('concepts.read')}
