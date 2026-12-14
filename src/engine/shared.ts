@@ -1,0 +1,46 @@
+import { StockfishEngine, toWhiteCp } from './stockfish'
+import { winPercent } from '../analysis/metrics'
+
+// Un seul moteur partagé pour tout ce qui est « en direct » (analyse libre, exercices).
+let engine: StockfishEngine | null = null
+let ready: Promise<StockfishEngine> | null = null
+let chain: Promise<unknown> = Promise.resolve()
+
+export function getEngine(): Promise<StockfishEngine> {
+  if (!ready) {
+    const e = new StockfishEngine()
+    ready = e.init().then(() => (engine = e))
+    ready.catch(() => { ready = null })
+  }
+  return ready
+}
+
+export interface LiveEval {
+  whiteCp: number
+  mate: number | null // positif : les Blancs mattent
+  bestUci?: string
+  turn: 'w' | 'b'
+}
+
+/** Évalue une position (les demandes sont mises en file : le moteur n'en traite qu'une à la fois). */
+export function liveEval(fen: string, depth = 12): Promise<LiveEval> {
+  const run = async (): Promise<LiveEval> => {
+    const e = await getEngine()
+    const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w'
+    const score = await e.evalPosition(fen, depth)
+    const mate = score.mate === null ? null : turn === 'w' ? score.mate : -score.mate
+    return { whiteCp: toWhiteCp(score, turn), mate, bestUci: score.best, turn }
+  }
+  const p = chain.then(run, run)
+  chain = p.catch(() => undefined)
+  return p
+}
+
+export const whiteWinPct = (cp: number) => winPercent(cp)
+export const isReady = () => engine !== null
+
+export function formatEval(ev: { whiteCp: number; mate: number | null }): string {
+  if (ev.mate !== null) return (ev.mate > 0 ? '+' : '−') + 'M' + Math.abs(ev.mate)
+  const v = ev.whiteCp / 100
+  return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1)
+}

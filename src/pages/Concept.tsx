@@ -33,7 +33,7 @@ export function Concept() {
       </section>
       <section className="row" style={{ gap: 28, alignItems: 'flex-start' }}>
         <div className="card board-card">
-          <Board fen={p.fen} flip={p.flip} highlight={p.highlight} arrows={[{ ...p.arrow, color: 'var(--warn)' }]} />
+          <Board fen={p.fen} flip={p.flip} highlight={p.highlight} arrows={[{ ...p.arrow, color: 'warn' }]} />
           <span className="muted" style={{ fontSize: 14, padding: '0 4px 2px' }}>{p.caption[s.lang]}</span>
         </div>
         <div className="side-col">

@@ -4,6 +4,8 @@ import { Chess } from 'chess.js'
 import { useSettings } from '../SettingsProvider'
 import { loadGames } from '../data/games'
 import { Board, type Arrow } from '../components/Board'
+import { liveEval } from '../engine/shared'
+import { winPercent } from '../analysis/metrics'
 
 interface Exercise {
   fen: string
@@ -11,7 +13,6 @@ interface Exercise {
   bestUci: string
   played: string
   playedUci: string
-  third?: string
   opponent: string
   loss: number
 }
@@ -21,11 +22,8 @@ function build(): Exercise[] {
   for (const g of loadGames()) {
     for (const e of g.errors) {
       if (!e.fen || !e.bestSan || !e.bestUci || !e.playedUci || e.category === 'inaccuracy') continue
-      const legal = new Chess(e.fen).moves()
-      const rest = legal.filter((m) => m !== e.bestSan && m !== e.san)
       out.push({
         fen: e.fen, best: e.bestSan, bestUci: e.bestUci, played: e.san, playedUci: e.playedUci,
-        third: rest.length ? rest[(e.ply * 7 + e.lossCp) % rest.length] : undefined,
         opponent: g.opponent,
         loss: e.lossCp,
       })
@@ -34,13 +32,19 @@ function build(): Exercise[] {
   return out.sort((a, b) => b.loss - a.loss).slice(0, 5)
 }
 
+type Status = 'idle' | 'checking' | 'good' | 'alt' | 'bad' | 'solution'
+
 export function Exercices() {
   const { t } = useSettings()
   const items = useMemo(build, [])
   const [i, setI] = useState(0)
-  const [picked, setPicked] = useState<string | null>(null)
+  const [boardFen, setBoardFen] = useState(items[0]?.fen ?? '')
+  const [status, setStatus] = useState<Status>('idle')
+  const [firstTry, setFirstTry] = useState(true)
   const [hint, setHint] = useState(false)
   const [score, setScore] = useState(0)
+  const [lastSan, setLastSan] = useState('')
+  const [lostPct, setLostPct] = useState(0)
 
   if (items.length === 0) {
     return (
@@ -53,13 +57,14 @@ export function Exercices() {
       </main>
     )
   }
+  const reset = (n: number) => { setI(n); setBoardFen(items[n]?.fen ?? ''); setStatus('idle'); setHint(false); setFirstTry(true) }
   if (i >= items.length) {
     return (
       <main className="page">
         <h1 style={{ fontSize: 36 }}>{t('x.done')}</h1>
         <p className="muted">{t('x.score').replace('{n}', String(score)).replace('{total}', String(items.length))}</p>
         <div className="row" style={{ gap: 12 }}>
-          <button className="btn" onClick={() => { setI(0); setPicked(null); setHint(false); setScore(0) }}>{t('x.again')}</button>
+          <button className="btn" onClick={() => { setScore(0); reset(0) }}>{t('x.again')}</button>
           <Link className="btn ghost" to="/bilan">{t('x.quit')}</Link>
         </div>
       </main>
@@ -67,21 +72,56 @@ export function Exercices() {
   }
 
   const ex = items[i]
-  const options = [ex.best, ex.played, ...(ex.third ? [ex.third] : [])]
-    .map((m) => ({ m, k: (m.split('').reduce((a, c) => a + c.charCodeAt(0), i) * 31) % 97 }))
-    .sort((a, b) => a.k - b.k)
-    .map((o) => o.m)
   const flip = ex.fen.split(' ')[1] === 'b'
-  const arrows: Arrow[] = picked ? [{ from: ex.bestUci.slice(0, 2), to: ex.bestUci.slice(2, 4), color: 'var(--good)' }] : []
-  if (picked && picked !== ex.best && picked === ex.played) arrows.push({ from: ex.playedUci.slice(0, 2), to: ex.playedUci.slice(2, 4), color: 'var(--bad)' })
-  const good = picked === ex.best
+  const solved = status === 'good' || status === 'alt' || status === 'solution'
 
-  const choose = (m: string) => {
-    if (picked) return
-    setPicked(m)
-    if (m === ex.best) setScore((x) => x + 1)
+  const onMove = (from: string, to: string, promotion?: string) => {
+    if (status !== 'idle') return false
+    let after: Chess
+    let san: string
+    try {
+      after = new Chess(ex.fen)
+      san = after.move({ from, to, promotion }).san
+    } catch {
+      return false
+    }
+    const uci = from + to + (promotion ?? '')
+    setBoardFen(after.fen())
+    setLastSan(san)
+    if (uci === ex.bestUci) {
+      setStatus('good')
+      if (firstTry) setScore((x) => x + 1)
+      return true
+    }
+    // Un autre coup peut être très bon : on le compare au meilleur coup avec le moteur.
+    setStatus('checking')
+    Promise.all([liveEval(ex.fen), liveEval(after.fen())])
+      .then(([bestEv, myEv]) => {
+        const turn = ex.fen.split(' ')[1]
+        const mine = (cp: number) => (turn === 'w' ? cp : -cp)
+        const bestWin = winPercent(mine(bestEv.whiteCp))
+        const myWin = winPercent(mine(myEv.whiteCp))
+        const drop = Math.max(0, Math.round(bestWin - myWin))
+        setLostPct(drop)
+        if (drop <= 7) {
+          setStatus('alt')
+          if (firstTry) setScore((x) => x + 1)
+        } else {
+          setStatus('bad')
+          setFirstTry(false)
+        }
+      })
+      .catch(() => { setStatus('bad'); setFirstTry(false); setLostPct(0) })
+    return true
   }
-  const next = () => { setI(i + 1); setPicked(null); setHint(false) }
+
+  const arrows: Arrow[] =
+    status === 'solution' || (status === 'bad' && false)
+      ? [{ from: ex.bestUci.slice(0, 2), to: ex.bestUci.slice(2, 4), color: 'good' }]
+      : []
+  const retry = () => { setBoardFen(ex.fen); setStatus('idle') }
+  const showSolution = () => { setBoardFen(ex.fen); setStatus('solution') }
+  const msgColor = status === 'bad' ? 'var(--bad)' : 'var(--good)'
 
   return (
     <main className="page">
@@ -96,7 +136,7 @@ export function Exercices() {
       </section>
       <section className="row" style={{ gap: 28, alignItems: 'flex-start' }}>
         <div className="card board-card">
-          <Board fen={ex.fen} flip={flip} highlight={hint && !picked ? [ex.bestUci.slice(0, 2)] : []} arrows={arrows} />
+          <Board fen={boardFen} flip={flip} highlight={hint && status === 'idle' ? [ex.bestUci.slice(0, 2)] : []} arrows={arrows} onMove={status === 'idle' ? onMove : undefined} />
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, padding: '0 4px 2px', fontSize: 14 }}>
             <span style={{ fontWeight: 600 }}>{t(flip ? 'x.blackToMove' : 'x.whiteToMove')}</span>
             <span className="muted">{t('x.from').replace('{opp}', ex.opponent)}</span>
@@ -104,32 +144,33 @@ export function Exercices() {
         </div>
         <div className="side-col">
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <h2 style={{ fontSize: 20 }}>{t('x.q')}</h2>
-            {options.map((m) => {
-              const isBest = m === ex.best
-              const show = picked !== null && (m === picked || isBest)
-              const c = isBest ? 'var(--good)' : 'var(--bad)'
-              return (
-                <button key={m} className="option" disabled={picked !== null} onClick={() => choose(m)}
-                  style={{ borderColor: show ? c : undefined, background: show ? `color-mix(in srgb, ${c} 14%, transparent)` : undefined }}>
-                  <b className="mono" style={{ fontSize: 18 }}>{m}</b>
-                  {show && <span style={{ color: c, fontWeight: 600, fontSize: 14 }}>{isBest ? t('x.bestTag') : t('x.badTag')}</span>}
-                </button>
-              )
-            })}
-            {!picked && (
+            <h2 style={{ fontSize: 20 }}>{t('x.q2')}</h2>
+            <p className="muted" style={{ margin: 0 }}>{t('x.play')}</p>
+            {status === 'idle' && (
               <button className="btn ghost" onClick={() => setHint(true)} style={{ alignSelf: 'flex-start' }}>{t('x.hint')}</button>
             )}
-            {hint && !picked && <p className="muted" style={{ margin: 0 }}>{t('x.hintText')}</p>}
+            {hint && status === 'idle' && <p className="muted" style={{ margin: 0 }}>{t('x.hintText')}</p>}
+            {status === 'checking' && <p className="muted" style={{ margin: 0 }}>{t('x.checking')}</p>}
           </div>
-          {picked && (
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, borderColor: good ? 'var(--good)' : 'var(--bad)' }}>
-              <h2 style={{ fontSize: 20, color: good ? 'var(--good)' : 'var(--bad)' }}>{good ? t('x.good') : t('x.bad')}</h2>
+          {(solved || status === 'bad') && (
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, borderColor: msgColor }}>
+              <h2 style={{ fontSize: 20, color: msgColor }}>
+                {status === 'good' ? t('x.good') : status === 'alt' ? t('x.alt') : status === 'solution' ? t('x.solution') : t('x.bad')}
+              </h2>
               <p style={{ margin: 0 }}>
-                {good ? t('x.goodText') : t('x.badText').replace('{best}', ex.best)}
-                {picked === ex.played ? ' ' + t('x.sameMistake') : ''}
+                {status === 'good' && t('x.goodText')}
+                {status === 'alt' && t('x.altText').replace('{move}', lastSan).replace('{best}', ex.best)}
+                {status === 'bad' && t('x.badText2').replace('{move}', lastSan).replace('{loss}', String(lostPct))}
+                {status === 'solution' && t('x.badText').replace('{best}', ex.best)}
               </p>
-              <button className="btn block" onClick={next}>{i + 1 >= items.length ? t('x.finish') : t('x.next')}</button>
+              {status === 'bad' ? (
+                <div className="tabrow">
+                  <button className="btn" onClick={retry}>{t('x.retry')}</button>
+                  <button className="btn ghost" onClick={showSolution}>{t('x.showSolution')}</button>
+                </div>
+              ) : (
+                <button className="btn block" onClick={() => reset(i + 1)}>{i + 1 >= items.length ? t('x.finish') : t('x.next')}</button>
+              )}
             </div>
           )}
         </div>
