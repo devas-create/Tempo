@@ -13,7 +13,7 @@ import {
   worstDomains,
   type RatingMode,
 } from '../analysis/metrics'
-import { RatingChart, Sparkline } from '../components/Charts'
+import { Radar, RatingChart, Sparkline } from '../components/Charts'
 import type { MsgKey } from '../i18n'
 
 export function Bilan() {
@@ -38,6 +38,7 @@ export function Bilan() {
   const anchorRating = profile?.rapid ?? (rapidSeries.length ? rapidSeries[rapidSeries.length - 1].rating : null)
   const skillRatings = anchorRating === null ? [] : estimateSkillRatings(metrics.domains, anchorRating)
   const skillByKey = new Map(skillRatings.map((item) => [item.key, item] as const))
+  const translate = (key: string) => t(key as MsgKey)
 
   if (games.length === 0) {
     return (
@@ -172,32 +173,44 @@ export function Bilan() {
         )}
       </section>
 
-      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <section className="card">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <h2 className="section-title">{t('bilan.radar.title')}</h2>
-          <span className="muted" style={{ fontSize: 14 }}>{t('bilan.radar.sub')}</span>
-          <span className="muted" style={{ fontSize: 13 }}>{t('bilan.skills.method')}</span>
+          <span className="muted" style={{ fontSize: 14 }}>
+            {t('bilan.radar.sub')}
+          </span>
         </div>
-        {skillRatings.length === 0 ? (
-          <p className="muted">{t('bilan.skills.noAnchor')}</p>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
-            {skillRatings.slice().sort((a, b) => (b.rating ?? -Infinity) - (a.rating ?? -Infinity)).map((skill) => (
-              <article key={skill.key} style={{ border: '1px solid var(--line)', borderRadius: 14, padding: 16, display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                  <h3 style={{ margin: 0, fontSize: 16 }}>{t(`domain.${skill.key}` as MsgKey)}</h3>
-                  <strong className="mono" style={{ fontSize: 23, whiteSpace: 'nowrap' }}>{skill.rating ?? '—'}</strong>
-                </div>
-                <span className="muted" style={{ fontSize: 12 }}>{t('bilan.skills.elo')}</span>
-                <p className="muted" style={{ margin: 0, fontSize: 14 }}>{t(`domainDetail.${skill.key}` as MsgKey)}</p>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
-                  <span>{t('bilan.skills.sample').replace('{n}', String(skill.sampleSize))} · {t(skill.sampleSize < 10 ? 'bilan.skills.lowSample' : skill.sampleSize < 30 ? 'bilan.skills.mediumSample' : 'bilan.skills.highSample')}</span>
-                  <span>{skill.delta === null ? '—' : `${skill.delta >= 0 ? '+' : ''}${skill.delta}`} {t('bilan.skills.vsAverage')}</span>
-                </div>
-              </article>
-            ))}
+        <div className="radar-layout">
+          <Radar domains={metrics.domains} t={translate} />
+          <div className="ranking">
+            {metrics.domains
+              .slice()
+              .sort((a, b) => (skillByKey.get(b.key)?.rating ?? -Infinity) - (skillByKey.get(a.key)?.rating ?? -Infinity))
+              .map((d) => {
+                const skill = skillByKey.get(d.key)
+                const rating = skill?.rating ?? null
+                const width = rating === null ? 0 : Math.max(0, Math.min(100, ((rating - 400) / 2600) * 100))
+                return (
+                  <div key={d.key} className="ranking-row">
+                    <span className="ranking-name">{t(`domain.${d.key}` as MsgKey)}</span>
+                    <span className="mono strong">{rating === null ? '—' : rating.toLocaleString()} <span className="muted">Tempo</span></span>
+                    <div className="ranking-bar">
+                      <div style={{ height: '100%', width: `${width}%` }} />
+                    </div>
+                    <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 13 }}>
+                      {t(`domainDetail.${d.key}` as MsgKey)}
+                    </span>
+                    <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                      {t('bilan.skills.sample').replace('{n}', String(skill?.sampleSize ?? 0))} · {t((skill?.sampleSize ?? 0) < 10 ? 'bilan.skills.lowSample' : (skill?.sampleSize ?? 0) < 30 ? 'bilan.skills.mediumSample' : 'bilan.skills.highSample')}
+                    </span>
+                  </div>
+                )
+              })}
           </div>
-        )}
+        </div>
+        <p className="muted" style={{ margin: '14px 0 0', fontSize: 12 }}>
+          {t('bilan.skills.method')}
+        </p>
       </section>
 
       <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
