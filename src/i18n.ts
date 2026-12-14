@@ -14,6 +14,11 @@ export const messages = {
     'home.b1': 'Sans compte',
     'home.b2': 'Gratuit',
     'home.b3': 'Analyse faite sur ton appareil',
+    'home.b4': 'Français et anglais',
+    'home.demo.badge': 'Coup décisif',
+    'home.demo.move': 'Db8+ ! !',
+    'home.demo.detail': 'L’Opéra de Paris, 1858',
+    'home.demo.text': 'Morphy sacrifie sa dame : après Nxb8, Td8# conclut. Chaque partie cachée dans tes erreurs raconte ce genre d’histoire.',
     'import.title': 'On analyse tes parties',
     'import.sub':
       "Garde cet onglet ouvert. L'analyse se fait dans ton navigateur, rien n'est envoyé ailleurs.",
@@ -198,6 +203,11 @@ export const messages = {
     'home.b1': 'No account',
     'home.b2': 'Free',
     'home.b3': 'Analysis runs on your device',
+    'home.b4': 'French and English',
+    'home.demo.badge': 'Killer move',
+    'home.demo.move': 'Qb8+ ! !',
+    'home.demo.detail': 'Paris Opera, 1858',
+    'home.demo.text': 'Morphy sacrifices his queen: after Nxb8, Rd8# ends it. Every game hides stories like this — yours included.',
     'import.title': 'Analyzing your games',
     'import.sub':
       'Keep this tab open. Analysis runs in your browser, nothing is sent elsewhere.',
