@@ -226,7 +226,6 @@ export function detectNewlyHangingPiecesAfterMove(fen: string, uci?: string): Ha
   try {
     const before = new Chess(fen)
     const movingColor = before.turn()
-    const opponent = movingColor === 'w' ? 'b' : 'w'
     const wasLoose = new Set<string>()
     const isLoose = (position: Chess, square: string, color: 'w' | 'b') => {
       const piece = position.get(square as import('chess.js').Square)
@@ -241,6 +240,7 @@ export function detectNewlyHangingPiecesAfterMove(fen: string, uci?: string): Ha
       }
     }
 
+    const movingPieceWasLoose = isLoose(before, uci.slice(0, 2), movingColor)
     const after = new Chess(fen)
     const moved = after.move({
       from: uci.slice(0, 2),
@@ -253,6 +253,7 @@ export function detectNewlyHangingPiecesAfterMove(fen: string, uci?: string): Ha
     for (const row of after.board()) {
       for (const piece of row) {
         if (!piece || piece.color !== movingColor || piece.type === 'k') continue
+        if (piece.square === uci.slice(2, 4) && movingPieceWasLoose) continue
         if (!wasLoose.has(piece.square) && isLoose(after, piece.square, movingColor)) {
           exposed.push(piece.square)
         }
