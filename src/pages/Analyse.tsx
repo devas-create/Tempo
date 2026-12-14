@@ -1,0 +1,150 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useSettings } from '../SettingsProvider'
+import { findGame, type MoveError } from '../data/games'
+import { winPercent } from '../analysis/metrics'
+import { Board, type Arrow } from '../components/Board'
+import { coachLine } from '../coach'
+import type { MsgKey } from '../i18n'
+
+const CAT_COLOR = { blunder: 'var(--bad)', mistake: 'var(--warn)', inaccuracy: 'var(--muted)' } as const
+const CAT_KEY = { blunder: 'a.blunder', mistake: 'a.mistake', inaccuracy: 'a.inaccuracy' } as const
+
+const moveLabel = (ply: number, san: string) => `${Math.floor(ply / 2) + 1}${ply % 2 ? '...' : '.'} ${san}`
+
+export function Analyse() {
+  const { id } = useParams()
+  const { s, t } = useSettings()
+  const game = useMemo(() => (id ? findGame(id) : undefined), [id])
+  const fens = game?.allFens
+  const cps = game?.allCp
+  const mine = (cp: number) => (game?.color === 'white' ? cp : -cp)
+
+  const moments = useMemo(
+    () => (game ? game.errors.filter((e) => e.fen).slice().sort((a, b) => b.lossCp - a.lossCp).slice(0, 3) : []),
+    [game],
+  )
+  const [pos, setPos] = useState(moments[0]?.ply ?? 0)
+  useEffect(() => setPos(moments[0]?.ply ?? 0), [moments])
+  const last = (fens?.length ?? 1) - 1
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') setPos((p) => Math.max(0, p - 1))
+      if (e.key === 'ArrowRight') setPos((p) => Math.min(last, p + 1))
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [last])
+
+  if (!game || !fens || !cps) {
+    return (
+      <main className="page">
+        <Link className="crumb" to="/parties">{t('a.back')}</Link>
+        <p className="muted">{game ? t('a.old') : t('a.missing')}</p>
+        <div><Link className="btn" to="/import">{t('import.start')}</Link></div>
+      </main>
+    )
+  }
+
+  const flip = game.color === 'black'
+  const myWin = cps.map((c) => winPercent(mine(c)))
+  const cur = moments.find((m) => m.ply === pos)
+  const arrows: Arrow[] = []
+  const hl: string[] = []
+  if (cur?.bestUci) arrows.push({ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'var(--good)' })
+  if (cur?.playedUci) {
+    arrows.push({ from: cur.playedUci.slice(0, 2), to: cur.playedUci.slice(2, 4), color: 'var(--bad)' })
+    hl.push(cur.playedUci.slice(0, 2))
+  }
+  const lossPct = (m: MoveError) => {
+    const before = winPercent(mine(cps[m.ply]))
+    const after = winPercent(mine(cps[m.ply + 1]))
+    return Math.max(0, Math.round(before - after))
+  }
+  const whiteShare = winPercent(cps[pos])
+  const turnIsMe = fens[pos].split(' ')[1] === (game.color === 'white' ? 'w' : 'b')
+
+  // courbe de chances de gain
+  const W = 1000
+  const H = 220
+  const x = (i: number) => (last ? (i / last) * W : 0)
+  const y = (v: number) => H - (v / 100) * H
+  const line = myWin.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ')
+
+  return (
+    <main className="page">
+      <Link className="crumb" to="/parties">{t('a.back')}</Link>
+      <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <h1 style={{ fontSize: 34, lineHeight: 1.1 }}>
+          {t('a.vs')} {game.opponent}
+        </h1>
+        <p className="muted" style={{ margin: 0 }}>
+          {t(game.color === 'white' ? 'a.white' : 'a.black')} · {t(('bilan.' + game.result) as MsgKey)} · {new Date(game.date).toLocaleDateString(s.lang)}
+        </p>
+      </section>
+
+      <section className="row" style={{ gap: 28, alignItems: 'flex-start' }}>
+        <div className="card board-card">
+          <div style={{ display: 'flex', gap: 12 }}>
+            <div className="evalbar" role="img" aria-label={`${Math.round(whiteShare)} %`}>
+              <div style={{ height: `${whiteShare}%`, background: 'var(--pw)' }} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Board fen={fens[pos]} flip={flip} highlight={hl} arrows={arrows} />
+            </div>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '0 4px 2px', fontSize: 14 }}>
+            <span className="muted">
+              {pos === 0 ? t('a.start') : moveLabel(pos - 1, game.allSans?.[pos - 1] ?? '')} · {turnIsMe ? t('a.yourTurn') : t('a.oppTurn')}
+            </span>
+            <span className="tabrow">
+              <button className="btn ghost" style={{ padding: '6px 14px' }} onClick={() => setPos(Math.max(0, pos - 1))} aria-label={t('a.prev')}>←</button>
+              <button className="btn ghost" style={{ padding: '6px 14px' }} onClick={() => setPos(Math.min(last, pos + 1))} aria-label={t('a.next')}>→</button>
+            </span>
+          </div>
+        </div>
+
+        <div className="side-col">
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <h2 style={{ fontSize: 20 }}>{t('a.moments')}</h2>
+            {moments.length === 0 && <p className="muted" style={{ margin: 0 }}>{t('a.noMoments')}</p>}
+            {moments.map((m) => (
+              <button key={m.ply} className="moment" aria-pressed={m.ply === pos} onClick={() => setPos(m.ply)}>
+                <span className="badge" style={{ background: CAT_COLOR[m.category] }}>{t(CAT_KEY[m.category])}</span>
+                <b className="mono">{moveLabel(m.ply, m.san)}</b>
+                <span className="muted" style={{ marginLeft: 'auto' }}>−{lossPct(m)} %</span>
+              </button>
+            ))}
+          </div>
+
+          {cur && (
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <h2 style={{ fontSize: 20 }}>{moveLabel(cur.ply, cur.san)}</h2>
+              <p style={{ margin: 0 }}>
+                {coachLine(s.lang, s.tone, { category: cur.category, played: cur.san, best: cur.bestSan, lossPct: lossPct(cur) })}
+              </p>
+              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 14 }}>
+                <span><span style={{ color: 'var(--bad)' }}>●</span> {t('a.played')} <b className="mono">{cur.san}</b></span>
+                {cur.bestSan && <span><span style={{ color: 'var(--good)' }}>●</span> {t('a.best')} <b className="mono">{cur.bestSan}</b></span>}
+              </div>
+              <Link className="btn block" to="/exercices">{t('a.cta')}</Link>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="chart-head"><h2>{t('a.curve')}</h2><span className="muted" style={{ fontSize: 14 }}>{t('a.curveSub')}</span></div>
+        <svg viewBox={`0 0 ${W} ${H + 8}`} preserveAspectRatio="none" role="img" aria-label={t('a.curve')} style={{ width: '100%', height: 200, overflow: 'visible' }}>
+          {[25, 50, 75].map((v) => <line key={v} x1="0" x2={W} y1={y(v)} y2={y(v)} style={{ stroke: 'var(--line)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke', strokeDasharray: v === 50 ? undefined : '4 4' }} />)}
+          <path d={`${line} L${W} ${H} L0 ${H} Z`} style={{ fill: 'var(--accent)', opacity: 0.12 }} />
+          <path d={line} fill="none" style={{ stroke: 'var(--accent)', strokeWidth: 2.2, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round' }} />
+          <line x1={x(pos)} x2={x(pos)} y1="0" y2={H} style={{ stroke: 'var(--ink)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke', opacity: 0.4 }} />
+        </svg>
+        <div className="row" style={{ gap: 14 }}>
+          {moments.map((m) => <span key={m.ply} className="muted-inline"><span style={{ color: CAT_COLOR[m.category] }}>●</span> {moveLabel(m.ply, m.san)}</span>)}
+        </div>
+      </section>
+    </main>
+  )
+}

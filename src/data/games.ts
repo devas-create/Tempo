@@ -5,6 +5,8 @@ export interface MoveRecord {
   san: string
   beforeCp: number
   afterCp: number
+  fen?: string // position avant mon coup
+  bestUci?: string // meilleur coup selon Stockfish
 }
 
 export interface MoveError {
@@ -12,6 +14,10 @@ export interface MoveError {
   san: string
   lossCp: number
   category: ErrorCategory
+  fen?: string
+  bestUci?: string
+  bestSan?: string
+  playedUci?: string
 }
 
 export interface AnalyzedGame {
@@ -26,10 +32,14 @@ export interface AnalyzedGame {
   oppRating?: number
   moves?: MoveRecord[]
   errors: MoveError[]
+  // partie complète, pour la rejouer et tracer la courbe (absent des anciennes analyses)
+  allSans?: string[]
+  allFens?: string[]
+  allCp?: number[] // évaluation (point de vue Blancs) de chaque position
 }
 
 const STORAGE_KEY = 'tempo.games'
-const MAX_GAMES = 50
+const MAX_GAMES = 30
 
 export function loadGames(): AnalyzedGame[] {
   try {
@@ -47,4 +57,8 @@ export function saveGames(games: AnalyzedGame[]): void {
   } catch {
     // storage unavailable: results stay for this session only
   }
+}
+
+export function findGame(id: string): AnalyzedGame | undefined {
+  return loadGames().find((g) => g.id === id)
 }

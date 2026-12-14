@@ -5,8 +5,7 @@ import { fetchRecentGames } from '../chess/chesscom'
 import { StockfishEngine } from '../engine/stockfish'
 import { analyzeGame } from '../analysis/analyze'
 import { saveGames, type AnalyzedGame } from '../data/games'
-
-const GAME_COUNT = 5
+import type { MsgKey } from '../i18n'
 
 type Phase = 'idle' | 'fetching' | 'analyzing' | 'error'
 
@@ -14,6 +13,8 @@ export function Import() {
   const { s, set, t } = useSettings()
   const navigate = useNavigate()
   const [pseudo, setPseudo] = useState(s.pseudo)
+  const [count, setCount] = useState(5)
+  const [done, setDone] = useState<AnalyzedGame[]>([])
   const [phase, setPhase] = useState<Phase>('idle')
   const [progress, setProgress] = useState({ game: 1, total: 0, ply: '' })
   const engineRef = useRef<StockfishEngine | null>(null)
@@ -27,9 +28,10 @@ export function Import() {
     const name = pseudo.trim()
     if (!name || busy) return
     set({ pseudo: name })
+    setDone([])
     setPhase('fetching')
     try {
-      const games = await fetchRecentGames(name, GAME_COUNT)
+      const games = await fetchRecentGames(name, count)
       if (games.length === 0) throw new Error('no games found')
       setPhase('analyzing')
       setProgress({ game: 1, total: games.length, ply: '' })
@@ -44,6 +46,7 @@ export function Import() {
           setProgress({ game: i + 1, total: games.length, ply: `${Math.min(ply + 1, plyCount)}/${plyCount}` })
         })
         analyzed.push(res)
+        setDone([...analyzed])
         setProgress({ game: i + 1, total: games.length, ply: '' })
       }
       engine.terminate()
@@ -65,30 +68,29 @@ export function Import() {
       <p className="muted">{t('import.sub')}</p>
 
       {busy ? (
-        <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <h2 style={{ fontSize: 18, margin: 0 }}>
-            {phase === 'fetching' ? t('import.fetching') : t('import.analyzing')}
-          </h2>
-          {phase === 'analyzing' && (
-            <>
-              <div style={{ height: 8, background: 'var(--raised)', borderRadius: 99, overflow: 'hidden' }}>
-                <div
-                  style={{
-                    height: '100%',
-                    width: `${pct}%`,
-                    background: 'var(--accent)',
-                    borderRadius: 99,
-                    transition: 'width .3s',
-                  }}
-                />
-              </div>
-              <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-                {t('import.game').replace('{n}', String(progress.game)).replace('{total}', String(progress.total))}
-                {progress.ply ? ` — ${progress.ply}` : ''}
-              </p>
-            </>
+        <>
+          <section className="card" style={{ padding: '8px 28px', display: 'flex', flexDirection: 'column' }}>
+            <Step state="done" title={t('import.s1')} sub={t('import.s1done')} />
+            <Step
+              state={phase === 'analyzing' ? 'active' : 'todo'}
+              title={t('import.s2')}
+              sub={phase === 'analyzing' ? t('import.game').replace('{n}', String(progress.game)).replace('{total}', String(progress.total)) + (progress.ply ? ' · ' + t('import.ply').replace('{ply}', progress.ply) : '') : ''}
+              bar={phase === 'analyzing' ? pct : undefined}
+            />
+            <Step state="todo" title={t('import.s3')} sub={t('import.s3sub')} />
+          </section>
+          {done.length > 0 && (
+            <section className="card" style={{ padding: '16px 24px' }}>
+              {done.map((g) => (
+                <div key={g.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 100px', gap: 12, padding: '8px 0', borderTop: '1px solid var(--line)' }}>
+                  <b>{g.opponent}</b>
+                  <span style={{ fontWeight: 600, color: g.result === 'win' ? 'var(--good)' : g.result === 'loss' ? 'var(--bad)' : 'var(--muted)' }}>{t(('bilan.' + g.result) as MsgKey)}</span>
+                </div>
+              ))}
+            </section>
           )}
-        </section>
+          <p className="muted" style={{ margin: 0, fontSize: 15 }}>{t('import.tip')}</p>
+        </>
       ) : (
         <form onSubmit={start} className="row" style={{ gap: 12 }}>
           <input
@@ -100,6 +102,11 @@ export function Import() {
             aria-label={t('home.pseudo')}
             style={{ flex: '1 1 260px', maxWidth: 360 }}
           />
+          <span className="seg" role="group" aria-label={t('import.countLabel')}>
+            {[5, 10, 20].map((n) => (
+              <button type="button" key={n} aria-pressed={count === n} onClick={() => setCount(n)} style={{ padding: '12px 14px' }}>{n}</button>
+            ))}
+          </span>
           <button className="btn" type="submit">
             {t('import.start')}
           </button>
@@ -107,7 +114,32 @@ export function Import() {
       )}
 
       {phase === 'error' && <p style={{ color: 'var(--bad)', margin: 0 }}>{t('import.error')}</p>}
-      <p className="muted" style={{ fontSize: 14 }}>{t('import.count')}</p>
+      {!busy && <p className="muted" style={{ fontSize: 14 }}>{t('import.count').replace('{n}', String(count))}</p>}
     </main>
+  )
+}
+
+function Step({ state, title, sub, bar }: { state: 'done' | 'active' | 'todo'; title: string; sub: string; bar?: number }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '20px 0', borderTop: '1px solid var(--line)' }} className="import-step">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+        {state === 'done' ? (
+          <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: '50%', background: 'var(--accent)', color: 'var(--accent-ink)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', fontWeight: 700 }}>✓</span>
+        ) : state === 'active' ? (
+          <span aria-hidden="true" className="spinner" />
+        ) : (
+          <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: '50%', border: '2px solid var(--line)', flex: 'none' }} />
+        )}
+        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+          <span style={{ font: "600 16px 'Space Grotesk', sans-serif", color: state === 'todo' ? 'var(--muted)' : undefined }}>{title}</span>
+          <span className="muted" style={{ fontSize: 14 }}>{sub}</span>
+        </div>
+      </div>
+      {bar !== undefined && (
+        <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={bar} style={{ marginLeft: 46, height: 8, borderRadius: 99, background: 'var(--raised)', overflow: 'hidden' }}>
+          <div style={{ width: `${bar}%`, height: '100%', background: 'var(--accent)', borderRadius: 99, transition: 'width .3s' }} />
+        </div>
+      )}
+    </div>
   )
 }

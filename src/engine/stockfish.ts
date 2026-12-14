@@ -1,6 +1,7 @@
 export interface EngineScore {
   cp: number
   mate: number | null
+  best?: string
 }
 
 interface Waiter {
@@ -51,15 +52,17 @@ export class StockfishEngine {
     await this.waitFor((l) => l === 'readyok', 20000)
   }
 
-  async evalPosition(fen: string, depth = 8): Promise<EngineScore> {
+  async evalPosition(fen: string, depth = 10): Promise<EngineScore> {
     this.lastInfoLine = ''
     this.worker.postMessage('position fen ' + fen)
     this.worker.postMessage('go depth ' + depth)
-    await this.waitFor((l) => l.startsWith('bestmove'), 30000)
+    const bm = await this.waitFor((l) => l.startsWith('bestmove'), 60000)
+    const best = bm.split(' ')[1]
+    const bestUci = best && best !== '(none)' ? best : undefined
     const m = this.lastInfoLine.match(/score (cp|mate) (-?\d+)/)
-    if (!m) return { cp: 0, mate: null }
+    if (!m) return { cp: 0, mate: null, best: bestUci }
     const v = parseInt(m[2], 10)
-    return m[1] === 'cp' ? { cp: v, mate: null } : { cp: 0, mate: v }
+    return m[1] === 'cp' ? { cp: v, mate: null, best: bestUci } : { cp: 0, mate: v, best: bestUci }
   }
 
   terminate(): void {

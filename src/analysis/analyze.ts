@@ -1,7 +1,10 @@
+import { Chess } from 'chess.js'
 import { parsePgn, classifyLoss, type ParsedGame } from '../chess/parse'
 import { toWhiteCp, type StockfishEngine } from '../engine/stockfish'
 import type { ChessComGame } from '../chess/chesscom'
 import type { AnalyzedGame, MoveError, MoveRecord } from '../data/games'
+
+export const ANALYSIS_DEPTH = 10
 
 export async function analyzeGame(
   engine: StockfishEngine,
@@ -10,20 +13,41 @@ export async function analyzeGame(
   onPly: (ply: number, plyCount: number) => void,
 ): Promise<AnalyzedGame> {
   const parsed: ParsedGame = parsePgn(game.pgn)
+  const iAmWhite = myColor === 'white'
+  const n = parsed.fens.length
+
+  // Chaque position n'est évaluée qu'une fois : l'après d'un coup est l'avant du suivant.
+  const cps: number[] = []
+  const bests: (string | undefined)[] = []
+  for (let k = 0; k < n; k++) {
+    onPly(k, n - 1)
+    const score = await engine.evalPosition(parsed.fens[k], ANALYSIS_DEPTH)
+    cps.push(toWhiteCp(score, parsed.turns[k]))
+    bests.push(score.best)
+  }
+
   const errors: MoveError[] = []
   const moves: MoveRecord[] = []
-  const iAmWhite = myColor === 'white'
-
   for (let k = 0; k < parsed.sans.length; k++) {
     const moverIsWhite = parsed.turns[k] === 'w'
     if (moverIsWhite !== iAmWhite) continue
-    onPly(k, parsed.sans.length)
-    const before = toWhiteCp(await engine.evalPosition(parsed.fens[k]), parsed.turns[k])
-    const after = toWhiteCp(await engine.evalPosition(parsed.fens[k + 1]), parsed.turns[k + 1])
-    moves.push({ ply: k, san: parsed.sans[k], beforeCp: before, afterCp: after })
+    const before = cps[k]
+    const after = cps[k + 1]
+    moves.push({ ply: k, san: parsed.sans[k], beforeCp: before, afterCp: after, fen: parsed.fens[k], bestUci: bests[k] })
     const loss = iAmWhite ? before - after : after - before
     const category = classifyLoss(loss)
-    if (category) errors.push({ ply: k, san: parsed.sans[k], lossCp: Math.round(loss), category })
+    if (category) {
+      errors.push({
+        ply: k,
+        san: parsed.sans[k],
+        lossCp: Math.round(loss),
+        category,
+        fen: parsed.fens[k],
+        bestUci: bests[k],
+        bestSan: uciToSan(parsed.fens[k], bests[k]),
+        playedUci: playedUci(parsed.fens[k], parsed.sans[k]),
+      })
+    }
   }
 
   const myHeader = myColor === 'white' ? 'WhiteElo' : 'BlackElo'
@@ -33,7 +57,7 @@ export async function analyzeGame(
     id: game.url || `${game.end_time}-${opponentOf(game, myColor)}`,
     opponent: opponentOf(game, myColor),
     color: myColor,
-    result: resultOf(game, myColor),
+    result: resultOf(parsed, myColor),
     date: new Date(game.end_time * 1000).toISOString(),
     url: game.url,
     timeClass: game.time_class,
@@ -41,20 +65,42 @@ export async function analyzeGame(
     oppRating: toRating(parsed.headers[oppHeader]),
     moves,
     errors,
+    allSans: parsed.sans,
+    allFens: parsed.fens,
+    allCp: cps,
+  }
+}
+
+export function uciToSan(fen: string, uci?: string): string | undefined {
+  if (!uci) return undefined
+  try {
+    const c = new Chess(fen)
+    return c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })?.san
+  } catch {
+    return undefined
+  }
+}
+
+function playedUci(fen: string, san: string): string | undefined {
+  try {
+    const m = new Chess(fen).move(san)
+    return m ? m.from + m.to + (m.promotion ?? '') : undefined
+  } catch {
+    return undefined
   }
 }
 
 function toRating(value: string | undefined): number | undefined {
-  const n = Number(value)
-  return Number.isFinite(n) && n > 0 ? n : undefined
+  const x = Number(value)
+  return Number.isFinite(x) && x > 0 ? x : undefined
 }
 
 function opponentOf(game: ChessComGame, myColor: 'white' | 'black'): string {
   return myColor === 'white' ? game.black.username : game.white.username
 }
 
-function resultOf(game: ChessComGame, myColor: 'white' | 'black'): 'win' | 'loss' | 'draw' {
-  const result = parsePgn(game.pgn).headers['Result'] ?? '*'
+function resultOf(parsed: ParsedGame, myColor: 'white' | 'black'): 'win' | 'loss' | 'draw' {
+  const result = parsed.headers['Result'] ?? '*'
   if (result === '1/2-1/2') return 'draw'
   const whiteWon = result === '1-0'
   return whiteWon === (myColor === 'white') ? 'win' : 'loss'
