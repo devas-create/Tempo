@@ -2,7 +2,7 @@ import type { Lang } from './i18n'
 
 export type Theme = 'auto' | 'light' | 'dark'
 export type Tone = 'kind' | 'direct' | 'tech' | 'friend'
-export type BoardTheme = 'classic' | 'emerald' | 'walnut' | 'slate'
+export type BoardTheme = 'classic' | 'walnut' | 'slate' | 'onyx'
 
 export interface BoardColors {
   light: string
@@ -10,10 +10,10 @@ export interface BoardColors {
 }
 
 export const boardThemes: Record<BoardTheme, BoardColors> = {
-  classic: { light: '#E4E9EE', dark: '#6F8EA6' },
-  emerald: { light: '#EBECD0', dark: '#739552' },
+  classic: { light: '#EEEED2', dark: '#769656' },
   walnut: { light: '#F0D9B5', dark: '#B58863' },
-  slate: { light: '#D5DDE5', dark: '#4A6A8A' },
+  slate: { light: '#DEE3E6', dark: '#8CA2AD' },
+  onyx: { light: '#C5CBD3', dark: '#49525C' },
 }
 
 export interface Settings {

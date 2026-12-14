@@ -5,7 +5,7 @@ import type { MsgKey } from '../i18n'
 
 const themes: Theme[] = ['auto', 'light', 'dark']
 const tones: Tone[] = ['kind', 'direct', 'tech', 'friend']
-const boardList: BoardTheme[] = ['classic', 'emerald', 'walnut', 'slate']
+const boardList: BoardTheme[] = ['classic', 'walnut', 'slate', 'onyx']
 
 export function SettingsPage() {
   const { s, set, t } = useSettings()
