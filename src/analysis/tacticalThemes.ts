@@ -208,3 +208,58 @@ function pieceAttacks(
   }
   return true
 }
+
+
+export interface HangingPieceCandidate {
+  moveUci: string
+  exposed: string[]
+}
+
+/**
+ * Repère les pièces non royales du joueur qui deviennent attaquées et non
+ * défendues après un coup. C'est un signal géométrique conservateur, pas une
+ * preuve qu'une pièce sera effectivement gagnée : les clouages et les échanges
+ * forcés nécessitent une analyse de variante plus complète.
+ */
+export function detectNewlyHangingPiecesAfterMove(fen: string, uci?: string): HangingPieceCandidate | null {
+  if (!uci || uci.length < 4) return null
+  try {
+    const before = new Chess(fen)
+    const movingColor = before.turn()
+    const opponent = movingColor === 'w' ? 'b' : 'w'
+    const wasLoose = new Set<string>()
+    const isLoose = (position: Chess, square: string, color: 'w' | 'b') => {
+      const piece = position.get(square as import('chess.js').Square)
+      return !!piece && piece.color === color && piece.type !== 'k'
+        && position.isAttacked(square as import('chess.js').Square, color === 'w' ? 'b' : 'w')
+        && !position.isAttacked(square as import('chess.js').Square, color)
+    }
+    for (const row of before.board()) {
+      for (const piece of row) {
+        if (!piece || piece.color !== movingColor || piece.type === 'k') continue
+        if (isLoose(before, piece.square, movingColor)) wasLoose.add(piece.square)
+      }
+    }
+
+    const after = new Chess(fen)
+    const moved = after.move({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+      promotion: uci[4],
+    })
+    if (!moved || after.isCheck()) return null
+
+    const exposed: string[] = []
+    for (const row of after.board()) {
+      for (const piece of row) {
+        if (!piece || piece.color !== movingColor || piece.type === 'k') continue
+        if (!wasLoose.has(piece.square) && isLoose(after, piece.square, movingColor)) {
+          exposed.push(piece.square)
+        }
+      }
+    }
+    return exposed.length ? { moveUci: moved.from + moved.to + (moved.promotion ?? ''), exposed } : null
+  } catch {
+    return null
+  }
+}
