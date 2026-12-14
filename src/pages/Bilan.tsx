@@ -23,7 +23,7 @@ function domainColor(score: number): string {
 
 export function Bilan() {
   const { s, t } = useSettings()
-  const games = useMemo(() => loadGames().slice().sort((a, b) => +new Date(b.date) - +new Date(a.date)), [])
+  const games = useMemo(() => loadGames().filter((game) => game.timeClass === 'rapid').slice().sort((a, b) => +new Date(b.date) - +new Date(a.date)), [])
   const [profile, setProfile] = useState<ChessComProfile | null>(null)
   const [mode, setMode] = useState<RatingMode>('rapid')
 
