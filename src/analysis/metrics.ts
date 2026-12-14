@@ -27,7 +27,8 @@ export interface SkillRating {
 // Estimation interne Tempo : on ancre les domaines sur le classement rapide réel,
 // puis on ajuste selon les écarts de qualité observés. Ce n'est pas un Elo officiel.
 export function estimateSkillRatings(domains: DomainScore[], anchorRating: number): SkillRating[] {
-  const baseline = mean(domains.map((domain) => domain.score)) ?? 50
+  const observed = domains.filter((domain) => domain.sampleSize > 0)
+  const baseline = mean(observed.map((domain) => domain.score)) ?? 50
   return domains.map((domain) => {
     const delta = Math.round((domain.score - baseline) * 8)
     return {
@@ -128,9 +129,34 @@ function computeDomains(
   const inPhase = (test: (move: MoveRecord) => boolean) =>
     allMoves.filter(({ move }) => test(move))
 
-  const opening = domainOfMoves(inPhase((m) => m.ply < 10), overall)
-  const middlegame = domainOfMoves(inPhase((m) => m.ply >= 10 && m.ply < 25), overall)
-  const endgame = domainOfMoves(inPhase((m) => m.ply >= 25), overall)
+  // La phase dépend d'abord du matériel réellement présent, pas d'un seuil de coups.
+  // Les anciennes analyses sans FEN gardent un repli temporel explicite.
+  const phaseOf = (move: MoveRecord): 'opening' | 'middlegame' | 'endgame' => {
+    if (!move.fen) {
+      if (move.ply < 10) return 'opening'
+      if (move.ply >= 25) return 'endgame'
+      return 'middlegame'
+    }
+    const placement = move.fen.split(' ')[0]
+    const phaseWeight = [...placement].reduce((total, piece) => {
+      switch (piece.toLowerCase()) {
+        case 'q': return total + 4
+        case 'r': return total + 2
+        case 'b':
+        case 'n': return total + 1
+        default: return total
+      }
+    }, 0)
+    if (phaseWeight <= 6) return 'endgame'
+    if (phaseWeight >= 18 && move.ply < 20) return 'opening'
+    return 'middlegame'
+  }
+  const openingMoves = inPhase((move) => phaseOf(move) === 'opening')
+  const middlegameMoves = inPhase((move) => phaseOf(move) === 'middlegame')
+  const endgameMoves = inPhase((move) => phaseOf(move) === 'endgame')
+  const opening = domainOfMoves(openingMoves, overall)
+  const middlegame = domainOfMoves(middlegameMoves, overall)
+  const endgame = domainOfMoves(endgameMoves, overall)
 
   const ownMoves = allMoves.length || 1
   const blunders = allGames.reduce((n, g) => n + g.errors.filter((e) => e.category === 'blunder').length, 0)
@@ -158,7 +184,9 @@ function computeDomains(
   const variance = drops.length ? mean(drops.map((d) => (d - avg) ** 2))! : 0
   const consistency = clamp(100 - Math.sqrt(variance) * 6)
 
-  const tactics = overall ?? 50
+  // La précision générale ne détecte pas les motifs tactiques : aucune donnée
+  // tactique n'est publiée tant qu'un détecteur dédié n'existe pas.
+  const tactics = 50
 
   const scores: Record<DomainKey, number> = {
     opening: Math.round(opening),
@@ -172,10 +200,10 @@ function computeDomains(
   }
 
   const sampleSizes: Record<DomainKey, number> = {
-    opening: inPhase((m) => m.ply < 10).length,
-    middlegame: inPhase((m) => m.ply >= 10 && m.ply < 25).length,
-    endgame: inPhase((m) => m.ply >= 25).length,
-    tactics: allMoves.length,
+    opening: openingMoves.length,
+    middlegame: middlegameMoves.length,
+    endgame: endgameMoves.length,
+    tactics: 0,
     antiblunder: allMoves.length,
     conversion: winningMoves.length,
     recovery: afterBlunderMoves.length,
@@ -186,7 +214,7 @@ function computeDomains(
 }
 
 export function worstDomains(domains: DomainScore[], count: number): DomainScore[] {
-  return domains.slice().sort((a, b) => a.score - b.score).slice(0, count)
+  return domains.filter((domain) => domain.sampleSize > 0).slice().sort((a, b) => a.score - b.score).slice(0, count)
 }
 
 export function categoryCounts(games: AnalyzedGame[]): Record<ErrorCategory, number> {

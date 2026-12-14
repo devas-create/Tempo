@@ -38,6 +38,7 @@ export function Bilan() {
   const anchorRating = profile?.rapid ?? (rapidSeries.length ? rapidSeries[rapidSeries.length - 1].rating : null)
   const skillRatings = anchorRating === null ? [] : estimateSkillRatings(metrics.domains, anchorRating)
   const skillByKey = new Map(skillRatings.map((item) => [item.key, item] as const))
+  const observedDomains = metrics.domains.filter((domain) => domain.sampleSize > 0)
   const translate = (key: string) => t(key as MsgKey)
 
   if (games.length === 0) {
@@ -181,9 +182,9 @@ export function Bilan() {
           </span>
         </div>
         <div className="radar-layout">
-          <Radar domains={metrics.domains} t={translate} />
+          <Radar domains={observedDomains} t={translate} />
           <div className="ranking">
-            {metrics.domains
+            {observedDomains
               .slice()
               .sort((a, b) => (skillByKey.get(b.key)?.rating ?? -Infinity) - (skillByKey.get(a.key)?.rating ?? -Infinity))
               .map((d) => {
