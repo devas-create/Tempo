@@ -184,7 +184,7 @@ export function Bilan() {
           <p className="muted">{t('bilan.skills.noAnchor')}</p>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
-            {skillRatings.slice().sort((a, b) => b.rating - a.rating).map((skill) => (
+            {skillRatings.slice().sort((a, b) => (b.rating ?? -Infinity) - (a.rating ?? -Infinity)).map((skill) => (
               <article key={skill.key} style={{ border: '1px solid var(--line)', borderRadius: 14, padding: 16, display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
                   <h3 style={{ margin: 0, fontSize: 16 }}>{t(`domain.${skill.key}` as MsgKey)}</h3>
@@ -194,7 +194,7 @@ export function Bilan() {
                 <p className="muted" style={{ margin: 0, fontSize: 14 }}>{t(`domainDetail.${skill.key}` as MsgKey)}</p>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
                   <span>{t('bilan.skills.sample').replace('{n}', String(skill.sampleSize))} · {t(skill.sampleSize < 10 ? 'bilan.skills.lowSample' : skill.sampleSize < 30 ? 'bilan.skills.mediumSample' : 'bilan.skills.highSample')}</span>
-                  <span>{skill.delta >= 0 ? '+' : ''}{skill.delta} {t('bilan.skills.vsAverage')}</span>
+                  <span>{skill.delta === null ? '—' : `${skill.delta >= 0 ? '+' : ''}${skill.delta}`} {t('bilan.skills.vsAverage')}</span>
                 </div>
               </article>
             ))}
