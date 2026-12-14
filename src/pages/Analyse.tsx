@@ -105,6 +105,26 @@ export function Analyse() {
   const whiteShare = live ? whiteWinPct(live.mate !== null ? (live.mate > 0 ? 10000 : -10000) : live.whiteCp) : winPercent(cps[pos])
   const turnIsMe = (shownFen ?? fens[pos]).split(' ')[1] === (game.color === 'white' ? 'w' : 'b')
 
+  // Faire jouer à l'échiquier le meilleur coup trouvé dans la position de l'erreur.
+  // La position devient une variante libre : l'utilisateur peut ensuite jouer la suite.
+  const playBestMove = () => {
+    if (!cur?.bestUci || !fens[pos]) return
+    try {
+      const c = new Chess(fens[pos])
+      const uci = cur.bestUci
+      const move = c.move({
+        from: uci.slice(0, 2),
+        to: uci.slice(2, 4),
+        promotion: uci[4] || undefined,
+      })
+      if (!move) return
+      setBranch({ fen: c.fen(), sans: [move.san] })
+      setShowBest(false)
+    } catch {
+      // Une variante invalide ne doit pas bloquer la consultation de la partie.
+    }
+  }
+
   // courbe de chances de gain
   const W = 1000
   const H = 220
@@ -159,9 +179,18 @@ export function Analyse() {
               <h2 style={{ fontSize: 20 }}>{t('a.free')}</h2>
               <b className="mono" style={{ fontSize: 22 }}>{live ? formatEval(live) : '…'}</b>
             </div>
-            <p className="muted" style={{ margin: 0, fontSize: 14 }}>{branch ? branch.sans.join(' ') : t('a.freeHint')}</p>
+            <p className="muted" style={{ margin: 0, fontSize: 14 }}>{branch ? t('a.continueHint') : t('a.freeHint')}</p>
             <div className="tabrow">
-              <button className="btn ghost" style={{ padding: '8px 14px', fontSize: 14 }} onClick={() => setShowBest((v) => !v)} disabled={!live?.bestUci || !branch}>{t('a.showBest')}</button>
+              {!branch && cur?.bestUci && (
+                <button className="btn" style={{ padding: '8px 14px', fontSize: 14 }} onClick={playBestMove}>
+                  {t('a.playBest')}
+                </button>
+              )}
+              {branch && (
+                <button className="btn ghost" style={{ padding: '8px 14px', fontSize: 14 }} onClick={() => setShowBest((v) => !v)} disabled={!live?.bestUci}>
+                  {t('a.showBest')}
+                </button>
+              )}
               {branch && <button className="btn ghost" style={{ padding: '8px 14px', fontSize: 14 }} onClick={() => setBranch(null)}>{t('a.backToGame')}</button>}
             </div>
           </div>
@@ -203,6 +232,12 @@ export function Analyse() {
                   </div>
                 )
               })()}
+              {!branch && cur.bestUci && (
+                <button className="btn block" onClick={playBestMove}>{t('a.playBest')}</button>
+              )}
+              {branch && (
+                <p className="muted" style={{ margin: 0, fontSize: 14 }}>{t('a.continueHint')}</p>
+              )}
               <Link className="btn block" to="/exercices">{t('a.cta')}</Link>
             </div>
           )}
