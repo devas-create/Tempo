@@ -10,6 +10,7 @@ import {
   ratingSeries,
   sanitizeCpSeries,
   worstDomains,
+  type RatingMode,
 } from '../analysis/metrics'
 import { Radar, RatingChart, Sparkline } from '../components/Charts'
 import type { MsgKey } from '../i18n'
@@ -24,6 +25,7 @@ export function Bilan() {
   const { s, t } = useSettings()
   const games = useMemo(() => loadGames().slice().sort((a, b) => +new Date(b.date) - +new Date(a.date)), [])
   const [profile, setProfile] = useState<ChessComProfile | null>(null)
+  const [mode, setMode] = useState<RatingMode>('rapid')
 
   useEffect(() => {
     if (!s.pseudo) return
@@ -34,7 +36,8 @@ export function Bilan() {
 
   const metrics = useMemo(() => computeMetrics(games), [games])
   const counts = useMemo(() => categoryCounts(games), [games])
-  const series = useMemo(() => ratingSeries(games), [games])
+  const series = useMemo(() => ratingSeries(games, mode), [games, mode])
+  const rapidSeries = useMemo(() => ratingSeries(games, 'rapid'), [games])
   const plan = useMemo(() => worstDomains(metrics.domains, 3), [metrics.domains])
   const priority = plan[0]
 
@@ -58,8 +61,8 @@ export function Bilan() {
   const statCards: { label: MsgKey; value: string; sub: string }[] = [
     {
       label: 'bilan.stat.rating',
-      value: series.length ? String(series[series.length - 1].rating) : '—',
-      sub: series.length >= 2 ? `${series[series.length - 1].rating - series[0].rating >= 0 ? '+' : ''}${series[series.length - 1].rating - series[0].rating} ${t('bilan.stat.ratingSpan')}` : t('bilan.stat.needMore'),
+      value: rapidSeries.length ? String(rapidSeries[rapidSeries.length - 1].rating) : '—',
+      sub: rapidSeries.length >= 2 ? `${rapidSeries[rapidSeries.length - 1].rating - rapidSeries[0].rating >= 0 ? '+' : ''}${rapidSeries[rapidSeries.length - 1].rating - rapidSeries[0].rating} ${t('bilan.stat.ratingSpan')}` : t('bilan.stat.needMore'),
     },
     {
       label: 'bilan.stat.performance',
@@ -143,6 +146,13 @@ export function Bilan() {
                 {t('bilan.chart.sub')}
               </span>
             </div>
+            <span className="seg" role="group" aria-label={t('bilan.chart.title')}>
+              {(['rapid', 'blitz', 'bullet'] as RatingMode[]).map((m) => (
+                <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)} style={{ padding: '6px 12px' }}>
+                  {t(`rating.${m}` as MsgKey)}
+                </button>
+              ))}
+            </span>
           </div>
           {series.length >= 2 ? (
             <RatingChart series={series} />
@@ -191,6 +201,9 @@ export function Bilan() {
                   <div className="ranking-bar">
                     <div style={{ height: '100%', width: `${d.score}%`, background: domainColor(d.score) }} />
                   </div>
+                  <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 13 }}>
+                    {t(`domainDetail.${d.key}` as MsgKey)}
+                  </span>
                 </div>
               ))}
           </div>
