@@ -36,7 +36,8 @@ export function detectForkAfterMove(fen: string, uci?: string): ForkCandidate | 
     const chess = new Chess(fen)
     const from = uci.slice(0, 2)
     const to = uci.slice(2, 4)
-    chess.move({ from, to, promotion: uci[4] })
+    const moved = chess.move({ from, to, promotion: uci[4] })
+    if (!moved) return null
 
     const board = chess.board()
     const file = to.charCodeAt(0) - 97
