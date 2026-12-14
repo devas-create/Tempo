@@ -6,7 +6,7 @@ import { loadGames } from '../data/games'
 import { Board, type Arrow } from '../components/Board'
 import { liveEval } from '../engine/shared'
 import { winPercent } from '../analysis/metrics'
-import { detectDoubleCheckAfterMove, detectForkAfterMove } from '../analysis/tacticalThemes'
+import { detectDoubleCheckAfterMove, detectForkAfterMove, detectNewlyHangingPiecesAfterMove } from '../analysis/tacticalThemes'
 
 interface Exercise {
   fen: string
@@ -15,7 +15,7 @@ interface Exercise {
   played: string
   playedUci: string
   opponent: string
-  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check'
+  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check' | 'hanging-piece'
   loss: number
 }
 
@@ -114,6 +114,40 @@ function build(): Exercise[] {
         })
       } catch {
         // Une position invalide ne doit pas interrompre la création des autres exercices.
+      }
+    }
+  }
+
+  // Repérer les coups joués qui laissent une pièce nouvellement attaquée
+  // sans défense, alors que le meilleur coup Stockfish évite cette exposition.
+  for (const g of games) {
+    for (const move of g.moves ?? []) {
+      if (!move.fen || !move.bestUci || !move.playedUci) continue
+      const playedExposure = detectNewlyHangingPiecesAfterMove(move.fen, move.playedUci)
+      if (!playedExposure) continue
+      if (detectNewlyHangingPiecesAfterMove(move.fen, move.bestUci)) continue
+      const playerBefore = g.color === 'white' ? move.beforeCp : -move.beforeCp
+      const playerAfter = g.color === 'white' ? move.afterCp : -move.afterCp
+      const realLoss = Math.max(0, playerBefore - playerAfter)
+      try {
+        const solution = new Chess(move.fen).move({
+          from: move.bestUci.slice(0, 2),
+          to: move.bestUci.slice(2, 4),
+          promotion: move.bestUci[4],
+        })
+        if (!solution) continue
+        out.push({
+          fen: move.fen,
+          best: solution.san,
+          bestUci: move.bestUci,
+          played: move.san,
+          playedUci: move.playedUci,
+          opponent: g.opponent,
+          category: 'hanging-piece',
+          loss: realLoss,
+        })
+      } catch {
+        // Ignorer les positions historiques qui ne peuvent pas être rejouées.
       }
     }
   }
@@ -268,7 +302,7 @@ export function Exercices() {
             <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.origin')}</h3>
             <p style={{ margin: 0, fontSize: 15 }}>
               {t('x.originText').replace('{opp}', ex.opponent).replace('{n}', String(ex.fen.split(' ')[5] ?? '1'))}{' '}
-              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
+              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
             </p>
           </div>
         </div>
