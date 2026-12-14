@@ -1,6 +1,7 @@
 export interface EngineScore {
   cp: number
   mate: number | null
+  best?: string
 }
 
 interface Waiter {
@@ -16,21 +17,34 @@ export class StockfishEngine {
   private waiters: Waiter[] = []
   private lastInfoLine = ''
 
+  kind: 'wasm' | 'asm' = 'wasm'
+
   constructor() {
-    this.worker = new Worker(`${import.meta.env.BASE_URL}engine/stockfish.asm.js`)
-    this.worker.onmessage = (e: MessageEvent) => {
+    this.worker = this.spawn('wasm')
+  }
+
+  // Moteur WebAssembly (rapide). Le repli asm.js sert si le navigateur ne peut pas le charger.
+  private spawn(kind: 'wasm' | 'asm'): Worker {
+    this.kind = kind
+    const base = new URL(import.meta.env.BASE_URL, window.location.href).href
+    const w =
+      kind === 'wasm'
+        ? new Worker(`${base}engine/stockfish.js#${base}engine/stockfish.wasm`)
+        : new Worker(`${base}engine/stockfish.asm.js`)
+    w.onmessage = (e: MessageEvent) => {
       const data: unknown = e.data
       const line =
         typeof data === 'string' ? data : typeof (data as { data?: unknown })?.data === 'string' ? (data as { data: string }).data : ''
       if (!line) return
       if (line.startsWith('info')) this.lastInfoLine = line
-      const i = this.waiters.findIndex((w) => w.test(line))
+      const i = this.waiters.findIndex((x) => x.test(line))
       if (i !== -1) {
-        const w = this.waiters.splice(i, 1)[0]
-        clearTimeout(w.timer)
-        w.resolve(line)
+        const x = this.waiters.splice(i, 1)[0]
+        clearTimeout(x.timer)
+        x.resolve(line)
       }
     }
+    return w
   }
 
   private waitFor(test: (line: string) => boolean, timeoutMs: number): Promise<string> {
@@ -45,21 +59,35 @@ export class StockfishEngine {
   }
 
   async init(): Promise<void> {
-    this.worker.postMessage('uci')
-    await this.waitFor((l) => l === 'uciok', 20000)
-    this.worker.postMessage('isready')
-    await this.waitFor((l) => l === 'readyok', 20000)
+    try {
+      await this.handshake(this.kind === 'wasm' ? 8000 : 20000)
+    } catch (err) {
+      if (this.kind === 'asm') throw err
+      this.worker.terminate()
+      this.waiters = []
+      this.worker = this.spawn('asm')
+      await this.handshake(20000)
+    }
   }
 
-  async evalPosition(fen: string, depth = 8): Promise<EngineScore> {
+  private async handshake(timeoutMs: number): Promise<void> {
+    this.worker.postMessage('uci')
+    await this.waitFor((l) => l === 'uciok', timeoutMs)
+    this.worker.postMessage('isready')
+    await this.waitFor((l) => l === 'readyok', timeoutMs)
+  }
+
+  async evalPosition(fen: string, depth = 10): Promise<EngineScore> {
     this.lastInfoLine = ''
     this.worker.postMessage('position fen ' + fen)
     this.worker.postMessage('go depth ' + depth)
-    await this.waitFor((l) => l.startsWith('bestmove'), 30000)
+    const bm = await this.waitFor((l) => l.startsWith('bestmove'), 60000)
+    const best = bm.split(' ')[1]
+    const bestUci = best && best !== '(none)' ? best : undefined
     const m = this.lastInfoLine.match(/score (cp|mate) (-?\d+)/)
-    if (!m) return { cp: 0, mate: null }
+    if (!m) return { cp: 0, mate: null, best: bestUci }
     const v = parseInt(m[2], 10)
-    return m[1] === 'cp' ? { cp: v, mate: null } : { cp: 0, mate: v }
+    return m[1] === 'cp' ? { cp: v, mate: null, best: bestUci } : { cp: 0, mate: v, best: bestUci }
   }
 
   terminate(): void {

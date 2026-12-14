@@ -34,3 +34,12 @@ export function classifyLoss(lossCp: number): ErrorCategory | null {
   if (lossCp >= 50) return 'inaccuracy'
   return null
 }
+
+// Classement par baisse de chances de gain (en points de %), plus juste que les centipions
+// quand la position est déjà gagnée ou perdue.
+export function classifyDrop(dropWinPct: number): ErrorCategory | null {
+  if (dropWinPct >= 30) return 'blunder'
+  if (dropWinPct >= 20) return 'mistake'
+  if (dropWinPct >= 10) return 'inaccuracy'
+  return null
+}

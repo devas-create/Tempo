@@ -34,7 +34,9 @@ src/
   settings.ts           schéma des réglages + localStorage
   i18n.ts               traductions fr/en
   components/           Layout, Logo, SoonPage
-  pages/                Home, Import, Bilan, Parties, Exercices, Concepts, Settings
+  pages/                Home, Import, Bilan, Parties, Analyse (partie), Exercices, Concepts, Concept (fiche), Settings
+  coach.ts              phrases du coach (à remplacer par un LLM plus tard)
+  components/Board.tsx  échiquier + flèches
   data/concepts.ts      fiches concepts
 public/engine/          moteur Stockfish (chargé par l'écran d'analyse)
 ```

@@ -245,7 +245,7 @@ export function Bilan() {
               <span>{t('bilan.games.curve')}</span>
             </div>
             {games.map((g: AnalyzedGame) => (
-              <Link key={g.id} className="rowlink" to="/parties">
+              <Link key={g.id} className="rowlink" to={`/parties/${encodeURIComponent(g.id)}`}>
                 <span className="strong">
                   {g.opponent}{' '}
                   {g.oppRating !== undefined && (
