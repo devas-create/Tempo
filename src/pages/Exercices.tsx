@@ -39,7 +39,15 @@ function build(): Exercise[] {
       if (!move.fen || !move.bestUci) continue
       const bestFork = detectForkAfterMove(move.fen, move.bestUci)
       if (!bestFork) continue
-      const playedUci = move.playedUci
+      let playedUci = move.playedUci
+      if (!playedUci) {
+        try {
+          const played = new Chess(move.fen).move(move.san)
+          if (played) playedUci = played.from + played.to + (played.promotion ?? '')
+        } catch {
+          // Les anciennes parties peuvent contenir une notation incomplète.
+        }
+      }
       if (playedUci && detectForkAfterMove(move.fen, playedUci)) continue
       try {
         const solution = new Chess(move.fen).move({
