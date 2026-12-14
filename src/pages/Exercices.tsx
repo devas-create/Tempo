@@ -21,7 +21,8 @@ interface Exercise {
 
 function build(): Exercise[] {
   const out: Exercise[] = []
-  for (const g of loadGames()) {
+  const games = loadGames()
+  for (const g of games) {
     for (const e of g.errors) {
       if (!e.fen || !e.bestSan || !e.bestUci || !e.playedUci || e.category === 'inaccuracy') continue
       out.push({
@@ -34,7 +35,7 @@ function build(): Exercise[] {
   }
   // Ajouter des exercices issus des occasions de fourchette manquées.
   // On réutilise la position et le meilleur coup calculé par Stockfish.
-  for (const g of loadGames()) {
+  for (const g of games) {
     for (const move of g.moves ?? []) {
       if (!move.fen || !move.bestUci) continue
       const bestFork = detectForkAfterMove(move.fen, move.bestUci)
@@ -48,7 +49,7 @@ function build(): Exercise[] {
           // Les anciennes parties peuvent contenir une notation incomplète.
         }
       }
-      if (playedUci && detectForkAfterMove(move.fen, playedUci)) continue
+      if (!playedUci || detectForkAfterMove(move.fen, playedUci)) continue
       try {
         const solution = new Chess(move.fen).move({
           from: move.bestUci.slice(0, 2),
@@ -61,7 +62,7 @@ function build(): Exercise[] {
           best: solution.san,
           bestUci: move.bestUci,
           played: move.san,
-          playedUci: playedUci ?? '',
+          playedUci,
           opponent: g.opponent,
           category: 'fork',
           loss: 1000000,
