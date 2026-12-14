@@ -34,7 +34,7 @@ export async function analyzeGame(
     if (moverIsWhite !== iAmWhite) continue
     const before = cps[k]
     const after = cps[k + 1]
-    moves.push({ ply: k, san: parsed.sans[k], beforeCp: before, afterCp: after, fen: parsed.fens[k], bestUci: bests[k] })
+    moves.push({ ply: k, san: parsed.sans[k], beforeCp: before, afterCp: after, fen: parsed.fens[k], bestUci: bests[k], playedUci: playedUci(parsed.fens[k], parsed.sans[k]) })
     const loss = iAmWhite ? before - after : after - before
     const mine = (cp: number) => (iAmWhite ? cp : -cp)
     const category = classifyDrop(winPercent(mine(before)) - winPercent(mine(after)))

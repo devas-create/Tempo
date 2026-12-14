@@ -43,7 +43,7 @@ export const skillFamilies: { id: SkillFamily; label: { fr: string; en: string }
 ]
 
 export const skillThemes: SkillTheme[] = [
-  { id: 'fork', family: 'tactics', label: { fr: 'Fourchette', en: 'Fork' }, description: { fr: 'Une pièce crée plusieurs menaces simultanées.', en: 'One piece creates multiple simultaneous threats.' }, detection: 'engine_and_board', availability: 'planned' },
+  { id: 'fork', family: 'tactics', label: { fr: 'Fourchette', en: 'Fork' }, description: { fr: 'Une pièce crée plusieurs menaces simultanées.', en: 'One piece creates multiple simultaneous threats.' }, detection: 'engine_and_board', availability: 'implemented' },
   { id: 'pin', family: 'tactics', label: { fr: 'Clouage', en: 'Pin' }, description: { fr: 'Une pièce est immobilisée par une menace derrière elle.', en: 'A piece is constrained by a more valuable target behind it.' }, detection: 'board_pattern', availability: 'partial' },
   { id: 'skewer', family: 'tactics', label: { fr: 'Enfilade', en: 'Skewer' }, description: { fr: 'Une pièce de valeur est attaquée et découvre une cible derrière elle.', en: 'A valuable piece is attacked and exposes a target behind it.' }, detection: 'board_pattern', availability: 'planned' },
   { id: 'discovered-attack', family: 'tactics', label: { fr: 'Attaque à la découverte', en: 'Discovered attack' }, description: { fr: 'Le déplacement d’une pièce révèle une attaque d’une autre pièce.', en: 'Moving one piece reveals an attack from another.' }, detection: 'board_pattern', availability: 'planned' },
