@@ -1,10 +1,11 @@
 import { Chess } from 'chess.js'
-import { parsePgn, classifyLoss, type ParsedGame } from '../chess/parse'
+import { parsePgn, classifyDrop, type ParsedGame } from '../chess/parse'
+import { winPercent } from './metrics'
 import { toWhiteCp, type StockfishEngine } from '../engine/stockfish'
 import type { ChessComGame } from '../chess/chesscom'
 import type { AnalyzedGame, MoveError, MoveRecord } from '../data/games'
 
-export const ANALYSIS_DEPTH = 10
+export const ANALYSIS_DEPTH = 12
 
 export async function analyzeGame(
   engine: StockfishEngine,
@@ -35,7 +36,8 @@ export async function analyzeGame(
     const after = cps[k + 1]
     moves.push({ ply: k, san: parsed.sans[k], beforeCp: before, afterCp: after, fen: parsed.fens[k], bestUci: bests[k] })
     const loss = iAmWhite ? before - after : after - before
-    const category = classifyLoss(loss)
+    const mine = (cp: number) => (iAmWhite ? cp : -cp)
+    const category = classifyDrop(winPercent(mine(before)) - winPercent(mine(after)))
     if (category) {
       errors.push({
         ply: k,
