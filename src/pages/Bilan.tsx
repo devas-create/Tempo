@@ -193,7 +193,7 @@ export function Bilan() {
                 <span className="muted" style={{ fontSize: 12 }}>{t('bilan.skills.elo')}</span>
                 <p className="muted" style={{ margin: 0, fontSize: 14 }}>{t(`domainDetail.${skill.key}` as MsgKey)}</p>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, color: 'var(--muted)' }}>
-                  <span>{t('bilan.skills.sample').replace('{n}', String(skill.sampleSize))}</span>
+                  <span>{t('bilan.skills.sample').replace('{n}', String(skill.sampleSize))} · {t(skill.sampleSize < 10 ? 'bilan.skills.lowSample' : skill.sampleSize < 30 ? 'bilan.skills.mediumSample' : 'bilan.skills.highSample')}</span>
                   <span>{skill.delta >= 0 ? '+' : ''}{skill.delta} {t('bilan.skills.vsAverage')}</span>
                 </div>
               </article>
