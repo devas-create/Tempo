@@ -31,8 +31,9 @@ export function Import() {
     setDone([])
     setPhase('fetching')
     try {
-      const games = await fetchRecentGames(name, count)
-      if (games.length === 0) throw new Error('no games found')
+      // Le bilan de référence de Tempo est basé sur les parties rapides.
+      const games = await fetchRecentGames(name, count, 'rapid')
+      if (games.length === 0) throw new Error('no rapid games found')
       setPhase('analyzing')
       setProgress({ game: 1, total: games.length, ply: '' })
       const engine = new StockfishEngine()
@@ -93,23 +94,14 @@ export function Import() {
         </>
       ) : (
         <form onSubmit={start} className="row" style={{ gap: 12 }}>
-          <input
-            type="text"
-            id="pseudo"
-            value={pseudo}
-            onChange={(e) => setPseudo(e.target.value)}
-            placeholder={t('home.pseudo')}
-            aria-label={t('home.pseudo')}
-            style={{ flex: '1 1 260px', maxWidth: 360 }}
-          />
+          <input type="text" id="pseudo" value={pseudo} onChange={(e) => setPseudo(e.target.value)}
+            placeholder={t('home.pseudo')} aria-label={t('home.pseudo')} style={{ flex: '1 1 260px', maxWidth: 360 }} />
           <span className="seg" role="group" aria-label={t('import.countLabel')}>
             {[5, 10, 20].map((n) => (
               <button type="button" key={n} aria-pressed={count === n} onClick={() => setCount(n)} style={{ padding: '12px 14px' }}>{n}</button>
             ))}
           </span>
-          <button className="btn" type="submit">
-            {t('import.start')}
-          </button>
+          <button className="btn" type="submit">{t('import.start')}</button>
         </form>
       )}
 
