@@ -14,6 +14,29 @@ export type DomainKey =
 export interface DomainScore {
   key: DomainKey
   score: number
+  sampleSize: number
+}
+
+export interface SkillRating {
+  key: DomainKey
+  rating: number | null
+  delta: number | null
+  sampleSize: number
+}
+
+// Estimation interne Tempo : on ancre les domaines sur le classement rapide réel,
+// puis on ajuste selon les écarts de qualité observés. Ce n'est pas un Elo officiel.
+export function estimateSkillRatings(domains: DomainScore[], anchorRating: number): SkillRating[] {
+  const baseline = mean(domains.map((domain) => domain.score)) ?? 50
+  return domains.map((domain) => {
+    const delta = Math.round((domain.score - baseline) * 8)
+    return {
+      key: domain.key,
+      rating: domain.sampleSize > 0 ? Math.max(400, Math.min(3000, anchorRating + delta)) : null,
+      delta: domain.sampleSize > 0 ? delta : null,
+      sampleSize: domain.sampleSize,
+    }
+  })
 }
 
 const MATE_CP = 10000
@@ -148,7 +171,18 @@ function computeDomains(
     consistency: Math.round(consistency),
   }
 
-  return (Object.keys(scores) as DomainKey[]).map((key) => ({ key, score: scores[key] }))
+  const sampleSizes: Record<DomainKey, number> = {
+    opening: inPhase((m) => m.ply < 10).length,
+    middlegame: inPhase((m) => m.ply >= 10 && m.ply < 25).length,
+    endgame: inPhase((m) => m.ply >= 25).length,
+    tactics: allMoves.length,
+    antiblunder: allMoves.length,
+    conversion: winningMoves.length,
+    recovery: afterBlunderMoves.length,
+    consistency: allMoves.length,
+  }
+
+  return (Object.keys(scores) as DomainKey[]).map((key) => ({ key, score: scores[key], sampleSize: sampleSizes[key] }))
 }
 
 export function worstDomains(domains: DomainScore[], count: number): DomainScore[] {
