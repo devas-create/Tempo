@@ -1,0 +1,154 @@
+import { Chess } from 'chess.js'
+import type { AnalyzedGame, MoveRecord } from '../data/games'
+
+export interface ForkCandidate {
+  moveUci: string
+  attacker: string
+  targets: string[]
+}
+
+export interface ForkObservation {
+  gameId: string
+  ply: number
+  status: 'found' | 'missed'
+  played?: ForkCandidate
+  best?: ForkCandidate
+}
+
+export interface TacticalThemeReport {
+  themeId: 'fork'
+  observations: ForkObservation[]
+  found: number
+  missed: number
+  opportunities: number
+}
+
+/**
+ * Détecte un motif géométrique de fourchette après un coup candidat.
+ * Ce détecteur identifie les pièces attaquées, mais ne prétend pas prouver
+ * que la fourchette gagne du matériel : les défenses adverses demandent
+ * une validation tactique plus poussée.
+ */
+export function detectForkAfterMove(fen: string, uci?: string): ForkCandidate | null {
+  if (!uci || uci.length < 4) return null
+
+  try {
+    const chess = new Chess(fen)
+    const from = uci.slice(0, 2)
+    const to = uci.slice(2, 4)
+    chess.move({ from, to, promotion: uci[4] })
+
+    const board = chess.board()
+    const file = to.charCodeAt(0) - 97
+    const rank = Number(to[1])
+    const row = 8 - rank
+    const attacker = board[row]?.[file]
+    if (!attacker) return null
+
+    const targets: string[] = []
+    for (let r = 0; r < 8; r++) {
+      for (let f = 0; f < 8; f++) {
+        const target = board[r][f]
+        if (!target || target.color === attacker.color) continue
+        const targetSquare = String.fromCharCode(97 + f) + String(8 - r)
+        if (pieceAttacks(attacker.type, attacker.color, file, rank, f, 8 - r, board)) {
+          targets.push(targetSquare)
+        }
+      }
+    }
+
+    const attackerValue = pieceValue(attacker.type)
+    const hasValuableTarget = targets.some((square) => {
+      const targetFile = square.charCodeAt(0) - 97
+      const targetRank = Number(square[1])
+      const target = board[8 - targetRank][targetFile]
+      return target && (target.type === 'k' || pieceValue(target.type) > attackerValue)
+    })
+
+    if (targets.length < 2 || !hasValuableTarget) return null
+    return { moveUci: from + to + (uci[4] ?? ''), attacker: to, targets }
+  } catch {
+    return null
+  }
+}
+
+export function detectTacticalThemes(games: AnalyzedGame[]): TacticalThemeReport {
+  const observations: ForkObservation[] = []
+
+  for (const game of games) {
+    for (const move of game.moves ?? []) {
+      if (!move.fen) continue
+      const best = detectForkAfterMove(move.fen, move.bestUci)
+      const playedUci = move.playedUci ?? sanToUci(move)
+      const played = detectForkAfterMove(move.fen, playedUci)
+
+      if (played) {
+        observations.push({ gameId: game.id, ply: move.ply, status: 'found', played, best: best ?? undefined })
+      } else if (best) {
+        observations.push({ gameId: game.id, ply: move.ply, status: 'missed', best })
+      }
+    }
+  }
+
+  const found = observations.filter((item) => item.status === 'found').length
+  const missed = observations.filter((item) => item.status === 'missed').length
+  return { themeId: 'fork', observations, found, missed, opportunities: found + missed }
+}
+
+function sanToUci(move: MoveRecord): string | undefined {
+  if (!move.fen) return undefined
+  try {
+    const result = new Chess(move.fen).move(move.san)
+    return result ? result.from + result.to + (result.promotion ?? '') : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function pieceValue(type: string): number {
+  switch (type) {
+    case 'q': return 9
+    case 'r': return 5
+    case 'b':
+    case 'n': return 3
+    case 'p': return 1
+    default: return 0
+  }
+}
+
+function pieceAttacks(
+  type: string,
+  color: 'w' | 'b',
+  fromFile: number,
+  fromRank: number,
+  toFile: number,
+  toRank: number,
+  board: ReturnType<Chess['board']>,
+): boolean {
+  const df = toFile - fromFile
+  const dr = toRank - fromRank
+  const adf = Math.abs(df)
+  const adr = Math.abs(dr)
+
+  if (type === 'n') return (adf === 1 && adr === 2) || (adf === 2 && adr === 1)
+  if (type === 'k') return Math.max(adf, adr) === 1
+  if (type === 'p') return adf === 1 && dr === (color === 'w' ? 1 : -1)
+
+  const diagonal = adf === adr && adf > 0
+  const straight = (df === 0) !== (dr === 0)
+  if (type === 'b' && !diagonal) return false
+  if (type === 'r' && !straight) return false
+  if (type === 'q' && !diagonal && !straight) return false
+  if (!diagonal && !straight) return false
+
+  const stepFile = Math.sign(df)
+  const stepRank = Math.sign(dr)
+  let f = fromFile + stepFile
+  let r = fromRank + stepRank
+  while (f !== toFile || r !== toRank) {
+    if (board[8 - r]?.[f]) return false
+    f += stepFile
+    r += stepRank
+  }
+  return true
+}
