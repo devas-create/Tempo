@@ -1,5 +1,6 @@
 import type { AnalyzedGame, MoveRecord } from '../data/games'
 import type { ErrorCategory } from '../chess/parse'
+import { detectTacticalThemes, type TacticalThemeReport } from './tacticalThemes'
 
 export type DomainKey =
   | 'opening'
@@ -83,6 +84,7 @@ export interface PlayerMetrics {
   opponentAccuracy: number | null
   blundersPerGame: number
   domains: DomainScore[]
+  tacticalThemes: TacticalThemeReport
 }
 
 interface PlayerMove {
@@ -104,6 +106,7 @@ export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
     opponentAccuracy: null,
     blundersPerGame,
     domains: computeDomains(withMoves, games, accuracy),
+    tacticalThemes: detectTacticalThemes(withMoves),
   }
 }
 
