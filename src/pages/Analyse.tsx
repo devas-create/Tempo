@@ -7,10 +7,13 @@ import { Chess } from 'chess.js'
 import { Board, type Arrow } from '../components/Board'
 import { liveEval, formatEval, whiteWinPct, type LiveEval } from '../engine/shared'
 import { coachLine } from '../coach'
+import { findConcept } from '../data/concepts'
+import { moveAccuracy } from '../analysis/metrics'
 import type { MsgKey } from '../i18n'
 
 const CAT_COLOR = { blunder: 'var(--bad)', mistake: 'var(--warn)', inaccuracy: 'var(--muted)' } as const
 const CAT_KEY = { blunder: 'a.blunder', mistake: 'a.mistake', inaccuracy: 'a.inaccuracy' } as const
+const CONCEPT_FOR: Record<string, string> = { blunder: 'hanging', mistake: 'threat', inaccuracy: 'threat' }
 
 const moveLabel = (ply: number, san: string) => `${Math.floor(ply / 2) + 1}${ply % 2 ? '...' : '.'} ${san}`
 
@@ -76,6 +79,16 @@ export function Analyse() {
 
   const flip = game.color === 'black'
   const myWin = cps.map((c) => winPercent(mine(c)))
+  const isMyMove = (ply: number) => (game.allFens && game.allFens[ply] ? game.allFens[ply].split(' ')[1] : game.color === 'white' ? 'w' : 'b') === (game.color === 'white' ? 'w' : 'b')
+  const sideAcc = (mineSide: boolean) => {
+    const accs: number[] = []
+    for (let p = 0; p < myWin.length - 1; p++) {
+      if (isMyMove(p) === mineSide) accs.push(moveAccuracy(myWin[p], myWin[p + 1]))
+    }
+    return accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) : null
+  }
+  const myAcc = sideAcc(true)
+  const oppAcc = sideAcc(false)
   const cur = moments.find((m) => m.ply === pos)
   const arrows: Arrow[] = []
   const hl: string[] = []
@@ -109,6 +122,14 @@ export function Analyse() {
         <p className="muted" style={{ margin: 0 }}>
           {t(game.color === 'white' ? 'a.white' : 'a.black')} · {t(('bilan.' + game.result) as MsgKey)} · {new Date(game.date).toLocaleDateString(s.lang)}
         </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <span className="chip">
+            {t('a.acc.me')} <b className="mono">{myAcc !== null ? `${myAcc} %` : '—'}</b>
+          </span>
+          <span className="chip">
+            {t('a.acc.opp')} <b className="mono">{oppAcc !== null ? `${oppAcc} %` : '—'}</b>
+          </span>
+        </div>
       </section>
 
       <section className="row" style={{ gap: 28, alignItems: 'flex-start' }}>
@@ -167,6 +188,21 @@ export function Analyse() {
                 <span><span style={{ color: 'bad' }}>●</span> {t('a.played')} <b className="mono">{cur.san}</b></span>
                 {cur.bestSan && <span><span style={{ color: 'good' }}>●</span> {t('a.best')} <b className="mono">{cur.bestSan}</b></span>}
               </div>
+              {(() => {
+                const k = findConcept(CONCEPT_FOR[cur.category])
+                if (!k) return null
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--bg)', borderRadius: 12, padding: 16 }}>
+                    <span className="overline">{t('a.concept')} : {k.name[s.lang]}</span>
+                    <p className="muted" style={{ margin: 0, fontSize: 15 }}>{k.desc[s.lang]}</p>
+                    {k.page && (
+                      <Link to={`/concepts/${k.slug}`} style={{ fontWeight: 600, color: 'var(--accent)', fontSize: 14 }}>
+                        {t('a.conceptMore')}
+                      </Link>
+                    )}
+                  </div>
+                )
+              })()}
               <Link className="btn block" to="/exercices">{t('a.cta')}</Link>
             </div>
           )}
@@ -180,6 +216,9 @@ export function Analyse() {
           <path d={`${line} L${W} ${H} L0 ${H} Z`} style={{ fill: 'var(--accent)', opacity: 0.12 }} />
           <path d={line} fill="none" style={{ stroke: 'var(--accent)', strokeWidth: 2.2, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round' }} />
           <line x1={x(pos)} x2={x(pos)} y1="0" y2={H} style={{ stroke: 'var(--ink)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke', opacity: 0.4 }} />
+          {moments.map((m) => (
+            <circle key={m.ply} cx={x(m.ply)} cy={y(myWin[m.ply + 1] ?? myWin[m.ply])} r="5" fill={CAT_COLOR[m.category]} stroke="var(--surface)" strokeWidth="2" />
+          ))}
         </svg>
         <div className="row" style={{ gap: 14 }}>
           {moments.map((m) => <span key={m.ply} className="muted-inline"><span style={{ color: CAT_COLOR[m.category] }}>●</span> {moveLabel(m.ply, m.san)}</span>)}
