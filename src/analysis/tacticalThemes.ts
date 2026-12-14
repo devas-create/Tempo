@@ -73,6 +73,61 @@ export function detectForkAfterMove(fen: string, uci?: string): ForkCandidate | 
   }
 }
 
+
+export interface DoubleCheckCandidate {
+  moveUci: string
+  kingSquare: string
+  attackers: string[]
+}
+
+/**
+ * Détecte un échec double légal après un coup candidat.
+ * chess.js valide le coup et confirme l'échec ; le comptage géométrique
+ * identifie les deux pièces attaquantes, sans évaluer la qualité stratégique.
+ */
+export function detectDoubleCheckAfterMove(fen: string, uci?: string): DoubleCheckCandidate | null {
+  if (!uci || uci.length < 4) return null
+  try {
+    const chess = new Chess(fen)
+    const moved = chess.move({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+      promotion: uci[4],
+    })
+    if (!moved || !chess.isCheck()) return null
+
+    const board = chess.board()
+    const kingColor = chess.turn()
+    let kingSquare = ''
+    for (let r = 0; r < 8; r++) {
+      for (let f = 0; f < 8; f++) {
+        const piece = board[r][f]
+        if (piece?.type === 'k' && piece.color === kingColor) {
+          kingSquare = String.fromCharCode(97 + f) + String(8 - r)
+        }
+      }
+    }
+    if (!kingSquare) return null
+
+    const kingFile = kingSquare.charCodeAt(0) - 97
+    const kingRank = Number(kingSquare[1])
+    const attackers: string[] = []
+    for (let r = 0; r < 8; r++) {
+      for (let f = 0; f < 8; f++) {
+        const piece = board[r][f]
+        if (!piece || piece.color !== moved.color) continue
+        if (pieceAttacks(piece.type, piece.color, f, 8 - r, kingFile, kingRank, board)) {
+          attackers.push(String.fromCharCode(97 + f) + String(8 - r))
+        }
+      }
+    }
+    if (attackers.length < 2) return null
+    return { moveUci: moved.from + moved.to + (moved.promotion ?? ''), kingSquare, attackers }
+  } catch {
+    return null
+  }
+}
+
 export function detectTacticalThemes(games: AnalyzedGame[]): TacticalThemeReport {
   const observations: ForkObservation[] = []
 
@@ -152,4 +207,60 @@ function pieceAttacks(
     r += stepRank
   }
   return true
+}
+
+
+export interface HangingPieceCandidate {
+  moveUci: string
+  exposed: string[]
+}
+
+/**
+ * Repère les pièces non royales du joueur qui deviennent attaquées et non
+ * défendues après un coup. C'est un signal géométrique conservateur, pas une
+ * preuve qu'une pièce sera effectivement gagnée : les clouages et les échanges
+ * forcés nécessitent une analyse de variante plus complète.
+ */
+export function detectNewlyHangingPiecesAfterMove(fen: string, uci?: string): HangingPieceCandidate | null {
+  if (!uci || uci.length < 4) return null
+  try {
+    const before = new Chess(fen)
+    const movingColor = before.turn()
+    const wasLoose = new Set<string>()
+    const isLoose = (position: Chess, square: string, color: 'w' | 'b') => {
+      const piece = position.get(square as import('chess.js').Square)
+      return !!piece && piece.color === color && piece.type !== 'k'
+        && position.isAttacked(square as import('chess.js').Square, color === 'w' ? 'b' : 'w')
+        && !position.isAttacked(square as import('chess.js').Square, color)
+    }
+    for (const row of before.board()) {
+      for (const piece of row) {
+        if (!piece || piece.color !== movingColor || piece.type === 'k') continue
+        if (isLoose(before, piece.square, movingColor)) wasLoose.add(piece.square)
+      }
+    }
+
+    const movingPieceWasLoose = isLoose(before, uci.slice(0, 2), movingColor)
+    const after = new Chess(fen)
+    const moved = after.move({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+      promotion: uci[4],
+    })
+    if (!moved || after.isCheck()) return null
+
+    const exposed: string[] = []
+    for (const row of after.board()) {
+      for (const piece of row) {
+        if (!piece || piece.color !== movingColor || piece.type === 'k') continue
+        if (piece.square === uci.slice(2, 4) && movingPieceWasLoose) continue
+        if (!wasLoose.has(piece.square) && isLoose(after, piece.square, movingColor)) {
+          exposed.push(piece.square)
+        }
+      }
+    }
+    return exposed.length ? { moveUci: moved.from + moved.to + (moved.promotion ?? ''), exposed } : null
+  } catch {
+    return null
+  }
 }
