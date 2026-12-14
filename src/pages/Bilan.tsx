@@ -65,11 +65,6 @@ export function Bilan() {
       sub: rapidSeries.length >= 2 ? `${rapidSeries[rapidSeries.length - 1].rating - rapidSeries[0].rating >= 0 ? '+' : ''}${rapidSeries[rapidSeries.length - 1].rating - rapidSeries[0].rating} ${t('bilan.stat.ratingSpan')}` : t('bilan.stat.needMore'),
     },
     {
-      label: 'bilan.stat.performance',
-      value: metrics.accuracy !== null ? String(Math.round((metrics.accuracy / 100) * (series[series.length - 1]?.rating ?? 1500))) : '—',
-      sub: t('bilan.stat.performanceSub').replace('{n}', String(games.length)),
-    },
-    {
       label: 'bilan.stat.accuracy',
       value: metrics.accuracy !== null ? `${metrics.accuracy} %` : '—',
       sub: t('bilan.stat.accuracySub'),
