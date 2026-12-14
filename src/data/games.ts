@@ -1,5 +1,12 @@
 import type { ErrorCategory } from '../chess/parse'
 
+export interface MoveRecord {
+  ply: number
+  san: string
+  beforeCp: number
+  afterCp: number
+}
+
 export interface MoveError {
   ply: number
   san: string
@@ -15,6 +22,9 @@ export interface AnalyzedGame {
   date: string
   url: string
   timeClass: string
+  myRating?: number
+  oppRating?: number
+  moves?: MoveRecord[]
   errors: MoveError[]
 }
 

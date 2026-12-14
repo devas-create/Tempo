@@ -1,0 +1,181 @@
+import { sparklinePath } from '../analysis/metrics'
+import type { DomainScore } from '../analysis/metrics'
+
+export function Sparkline({ values }: { values: number[] }) {
+  const d = sparklinePath(values, 100, 28)
+  if (!d) {
+    return (
+      <svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true" style={{ width: 120, height: 28, overflow: 'visible' }}>
+        <path d="M0 14 L100 14" fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke' }} />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true" style={{ width: 120, height: 28, overflow: 'visible' }}>
+      <path d="M0 14 L100 14" fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke' }} />
+      <path d={d} fill="none" style={{ stroke: 'var(--accent)', strokeWidth: 1.8, strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke' }} />
+    </svg>
+  )
+}
+
+export function RatingChart({ series }: { series: { rating: number }[] }) {
+  const width = 1000
+  const height = 300
+  if (series.length < 2) return null
+  const ratings = series.map((s) => s.rating)
+  const min = Math.min(...ratings)
+  const max = Math.max(...ratings)
+  const span = max - min || 1
+  const x = (i: number) => (i / (series.length - 1)) * width
+  const y = (r: number) => height - 20 - ((r - min) / span) * (height - 60)
+  const line = ratings.map((r, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)} ${y(r).toFixed(1)}`).join(' ')
+  const area = `${line} L${width} ${height} L0 ${height} Z`
+  const grid = [0.25, 0.5, 0.75]
+    .map((f) => `M0 ${height * f} L${width} ${height * f}`)
+    .join(' ')
+  const peakIndex = ratings.indexOf(max)
+  const lastY = y(ratings[series.length - 1])
+
+  const yLabels = [min, min + span / 2, max].map((r) => Math.round(r))
+
+  return (
+    <div style={{ display: 'flex', gap: 12 }}>
+      <div style={{ position: 'relative', width: 40, flex: 'none', height: 260 }}>
+        {[0, 1, 2].map((i) => (
+          <span
+            key={i}
+            style={{
+              position: 'absolute',
+              right: 0,
+              top: `${(i / 2) * 100}%`,
+              transform: 'translateY(-50%)',
+              font: "500 12px 'JetBrains Mono', monospace",
+              color: 'var(--muted)',
+            }}
+          >
+            {yLabels[2 - i]}
+          </span>
+        ))}
+      </div>
+      <div style={{ position: 'relative', flex: 1, minWidth: 0, height: 260 }}>
+        <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }}>
+          <path d={grid} fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke' }} />
+          <path d={area} style={{ fill: 'var(--accent)', opacity: 0.1 }} />
+          <path d={line} fill="none" style={{ stroke: 'var(--accent)', strokeWidth: 2.5, strokeLinejoin: 'round', strokeLinecap: 'round', vectorEffect: 'non-scaling-stroke' }} />
+        </svg>
+        <span
+          style={{
+            position: 'absolute',
+            left: `${(x(peakIndex) / width) * 100}%`,
+            top: `${(y(max) / height) * 100}%`,
+            width: 10,
+            height: 10,
+            borderRadius: '50%',
+            border: '2px solid var(--accent)',
+            background: 'var(--surface)',
+            boxSizing: 'border-box',
+            transform: 'translate(-50%, -50%)',
+          }}
+        />
+        <span
+          style={{
+            position: 'absolute',
+            left: `${(x(peakIndex) / width) * 100}%`,
+            top: `${(y(max) / height) * 100}%`,
+            transform: 'translate(-50%, -26px)',
+            font: "600 12px 'JetBrains Mono', monospace",
+            color: 'var(--muted)',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          meilleur {max}
+        </span>
+        <span
+          style={{
+            position: 'absolute',
+            left: '100%',
+            top: `${(lastY / height) * 100}%`,
+            width: 12,
+            height: 12,
+            borderRadius: '50%',
+            background: 'var(--accent)',
+            transform: 'translate(-50%, -50%)',
+          }}
+        />
+      </div>
+    </div>
+  )
+}
+
+export function Radar({ domains, t }: { domains: DomainScore[]; t: (key: string) => string }) {
+  const size = 400
+  const cx = size / 2
+  const cy = size / 2
+  const radius = 140
+  const n = domains.length
+  const angle = (i: number) => (Math.PI * 2 * i) / n - Math.PI / 2
+
+  const rings = [0.25, 0.5, 0.75, 1]
+    .map((f) => {
+      const r = radius * f
+      return (
+        'M' +
+        domains
+          .map((_, i) => `${(cx + r * Math.cos(angle(i))).toFixed(1)} ${(cy + r * Math.sin(angle(i))).toFixed(1)}`)
+          .join(' L') +
+        ' Z'
+      )
+    })
+    .join(' ')
+  const spokes = domains
+    .map((_, i) => `M${cx} ${cy} L${(cx + radius * Math.cos(angle(i))).toFixed(1)} ${(cy + radius * Math.sin(angle(i))).toFixed(1)}`)
+    .join(' ')
+  const points = domains
+    .map((d, i) => {
+      const r = (Math.max(4, d.score) / 100) * radius
+      return `${(cx + r * Math.cos(angle(i))).toFixed(1)},${(cy + r * Math.sin(angle(i))).toFixed(1)}`
+    })
+    .join(' ')
+  const dots = domains
+    .map((d, i) => {
+      const r = (Math.max(4, d.score) / 100) * radius
+      return `M${(cx + r * Math.cos(angle(i))).toFixed(1)} ${(cy + r * Math.sin(angle(i))).toFixed(1)} L${(cx + r * Math.cos(angle(i)) + 0.01).toFixed(1)} ${(cy + r * Math.sin(angle(i))).toFixed(1)}`
+    })
+    .join(' ')
+
+  return (
+    <div style={{ position: 'relative', width: '100%', maxWidth: 560, height: size, margin: '0 auto' }}>
+      <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
+        <path d={rings} fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1 }} />
+        <path d={spokes} fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1 }} />
+        <polygon points={points} style={{ fill: 'var(--accent)', fillOpacity: 0.22, stroke: 'var(--accent)', strokeWidth: 2, strokeLinejoin: 'round' }} />
+        <path d={dots} fill="none" style={{ stroke: 'var(--accent)', strokeWidth: 9, strokeLinecap: 'round' }} />
+      </svg>
+      {domains.map((d, i) => {
+        const r = radius + 24
+        const x = cx + r * Math.cos(angle(i))
+        const y = cy + r * Math.sin(angle(i))
+        const tx = x < cx - 10 ? '-100%' : x > cx + 10 ? '0%' : '-50%'
+        return (
+          <div
+            key={d.key}
+            style={{
+              position: 'absolute',
+              left: x,
+              top: y,
+              transform: `translate(${tx}, -50%)`,
+              whiteSpace: 'nowrap',
+              font: "600 13px 'Inter', sans-serif",
+              display: 'flex',
+              gap: 6,
+              alignItems: 'baseline',
+            }}
+          >
+            <span>{t(`domain.${d.key}`)}</span>
+            <span style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--muted)', fontWeight: 500 }}>{d.score}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}

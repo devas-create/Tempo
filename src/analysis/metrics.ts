@@ -1,0 +1,196 @@
+import type { AnalyzedGame, MoveRecord } from '../data/games'
+import type { ErrorCategory } from '../chess/parse'
+
+export type DomainKey =
+  | 'opening'
+  | 'middlegame'
+  | 'endgame'
+  | 'tactics'
+  | 'antiblunder'
+  | 'conversion'
+  | 'recovery'
+  | 'consistency'
+
+export interface DomainScore {
+  key: DomainKey
+  score: number
+}
+
+const MATE_CP = 10000
+
+export function winPercent(cp: number): number {
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1)
+}
+
+export function moveAccuracy(wpBefore: number, wpAfter: number): number {
+  return accuracyFromDrop(Math.max(0, wpBefore - wpAfter))
+}
+
+function accuracyFromDrop(dropWp: number): number {
+  return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * dropWp) - 3.1669))
+}
+
+function myPerspCp(move: MoveRecord, color: 'white' | 'black'): number {
+  return color === 'white' ? move.beforeCp : -move.beforeCp
+}
+
+function myLossWp(move: MoveRecord, color: 'white' | 'black'): number {
+  const before = winPercent(color === 'white' ? move.beforeCp : -move.beforeCp)
+  const after = winPercent(color === 'white' ? move.afterCp : -move.afterCp)
+  return Math.max(0, before - after)
+}
+
+function mean(values: number[]): number | null {
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
+}
+
+function clamp(value: number, lo = 0, hi = 100): number {
+  return Math.max(lo, Math.min(hi, value))
+}
+
+export function gameAccuracy(game: AnalyzedGame): number | null {
+  const losses = (game.moves ?? []).map((m) => myLossWp(m, game.color))
+  const acc = mean(losses.map((drop) => accuracyFromDrop(drop)))
+  return acc === null ? null : Math.round(acc)
+}
+
+export interface PlayerMetrics {
+  accuracy: number | null
+  opponentAccuracy: number | null
+  blundersPerGame: number
+  domains: DomainScore[]
+}
+
+export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
+  const withMoves = games.filter((g) => (g.moves ?? []).length > 0)
+
+  const accuracies = withMoves.map((g) => gameAccuracy(g)).filter((a): a is number => a !== null)
+  const accuracy = accuracies.length ? Math.round(mean(accuracies)!) : null
+
+  const blunders = games.reduce((n, g) => n + g.errors.filter((e) => e.category === 'blunder').length, 0)
+  const blundersPerGame = games.length ? Math.round((blunders / games.length) * 10) / 10 : 0
+
+  return {
+    accuracy,
+    opponentAccuracy: null,
+    blundersPerGame,
+    domains: computeDomains(withMoves, games, accuracy),
+  }
+}
+
+function domainOfMoves(
+  moves: MoveRecord[],
+  color: 'white' | 'black',
+  fallback: number | null,
+): number {
+  if (!moves.length) return fallback ?? 50
+  const accs = moves.map((m) => accuracyFromDrop(myLossWp(m, color)))
+  return Math.round(mean(accs)!)
+}
+
+function computeDomains(
+  withMoves: AnalyzedGame[],
+  allGames: AnalyzedGame[],
+  overall: number | null,
+): DomainScore[] {
+  const color = withMoves[0]?.color ?? 'white'
+  const allMoves = withMoves.flatMap((g) => g.moves ?? [])
+
+  const opening = domainOfMoves(
+    allMoves.filter((m) => m.ply < 10),
+    color,
+    overall,
+  )
+  const middlegame = domainOfMoves(
+    allMoves.filter((m) => m.ply >= 10 && m.ply < 25),
+    color,
+    overall,
+  )
+  const endgame = domainOfMoves(
+    allMoves.filter((m) => m.ply >= 25),
+    color,
+    overall,
+  )
+
+  const ownMoves = allMoves.length || 1
+  const blunders = allGames.reduce((n, g) => n + g.errors.filter((e) => e.category === 'blunder').length, 0)
+  const antiblunder = clamp(100 - (blunders / ownMoves) * 40 * 25)
+
+  const winningMoves = allMoves.filter((m) => winPercent(myPerspCp(m, color)) >= 80)
+  const keptWinning = winningMoves.filter((m) => myLossWp(m, color) < 5)
+  const conversion = winningMoves.length
+    ? Math.round((keptWinning.length / winningMoves.length) * 100)
+    : overall ?? 50
+
+  const afterBlunderMoves: number[] = []
+  for (const g of withMoves) {
+    const moves = g.moves ?? []
+    moves.forEach((m, i) => {
+      if (i === 0) return
+      const prevLoss = myLossWp(moves[i - 1], g.color)
+      if (prevLoss >= 10) afterBlunderMoves.push(accuracyFromDrop(myLossWp(m, g.color)))
+    })
+  }
+  const recovery = Math.round(mean(afterBlunderMoves) ?? overall ?? 50)
+
+  const drops = allMoves.map((m) => myLossWp(m, color))
+  const avg = mean(drops) ?? 0
+  const variance = drops.length ? mean(drops.map((d) => (d - avg) ** 2))! : 0
+  const consistency = clamp(100 - Math.sqrt(variance) * 6)
+
+  const tactics = overall ?? 50
+
+  const scores: Record<DomainKey, number> = {
+    opening: Math.round(opening),
+    middlegame: Math.round(middlegame),
+    endgame: Math.round(endgame),
+    tactics: Math.round(tactics),
+    antiblunder: Math.round(antiblunder),
+    conversion: Math.round(conversion),
+    recovery,
+    consistency: Math.round(consistency),
+  }
+
+  return (Object.keys(scores) as DomainKey[]).map((key) => ({ key, score: scores[key] }))
+}
+
+export function worstDomains(domains: DomainScore[], count: number): DomainScore[] {
+  return domains.slice().sort((a, b) => a.score - b.score).slice(0, count)
+}
+
+export function categoryCounts(games: AnalyzedGame[]): Record<ErrorCategory, number> {
+  const acc: Record<ErrorCategory, number> = { blunder: 0, mistake: 0, inaccuracy: 0 }
+  for (const g of games) for (const e of g.errors) acc[e.category]++
+  return acc
+}
+
+export function ratingSeries(games: AnalyzedGame[]): { date: number; rating: number }[] {
+  return games
+    .filter((g) => typeof g.myRating === 'number')
+    .slice()
+    .sort((a, b) => +new Date(a.date) - +new Date(b.date))
+    .map((g) => ({ date: +new Date(g.date), rating: g.myRating as number }))
+}
+
+export function sparklinePath(values: number[], width: number, height: number, pad = 2): string {
+  if (values.length < 2) return ''
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const span = max - min || 1
+  return values
+    .map((v, i) => {
+      const x = pad + (i / (values.length - 1)) * (width - 2 * pad)
+      const y = height - pad - ((v - min) / span) * (height - 2 * pad)
+      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`
+    })
+    .join(' ')
+}
+
+export function sanitizeCpSeries(moves: MoveRecord[] | undefined, color: 'white' | 'black'): number[] {
+  if (!moves) return []
+  return moves.map((m) => clampCp(color === 'white' ? m.beforeCp : -m.beforeCp))
+}
+
+function clampCp(cp: number): number {
+  return Math.max(-MATE_CP, Math.min(MATE_CP, cp))
+}

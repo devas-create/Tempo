@@ -1,10 +1,47 @@
+export interface ChessComProfile {
+  avatar?: string
+  name?: string
+  rapid?: number
+  blitz?: number
+  bullet?: number
+  tactics?: number
+}
+
 export interface ChessComGame {
   url: string
   pgn: string
   end_time: number
   time_class: string
-  white: { username: string; result: string }
-  black: { username: string; result: string }
+  white: { username: string; result: string; rating?: number }
+  black: { username: string; result: string; rating?: number }
+}
+
+export async function fetchProfile(pseudo: string): Promise<ChessComProfile> {
+  const user = encodeURIComponent(pseudo.trim().toLowerCase())
+  const profile: ChessComProfile = {}
+  try {
+    const res = await fetch(`https://api.chess.com/pub/player/${user}`)
+    if (res.ok) {
+      const data = await res.json()
+      profile.avatar = data.avatar
+      profile.name = data.name
+    }
+  } catch {
+    // profile details are optional
+  }
+  try {
+    const res = await fetch(`https://api.chess.com/pub/player/${user}/stats`)
+    if (res.ok) {
+      const s = await res.json()
+      profile.rapid = s.chess_rapid?.last?.rating
+      profile.blitz = s.chess_blitz?.last?.rating
+      profile.bullet = s.chess_bullet?.last?.rating
+      profile.tactics = s.tactics?.highest?.rating
+    }
+  } catch {
+    // stats are optional
+  }
+  return profile
 }
 
 export async function fetchRecentGames(pseudo: string, count: number): Promise<ChessComGame[]> {

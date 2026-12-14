@@ -1,35 +1,44 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { loadGames, type AnalyzedGame } from '../data/games'
-import type { ErrorCategory } from '../chess/parse'
+import { fetchProfile, type ChessComProfile } from '../chess/chesscom'
+import {
+  categoryCounts,
+  computeMetrics,
+  gameAccuracy,
+  ratingSeries,
+  sanitizeCpSeries,
+  worstDomains,
+} from '../analysis/metrics'
+import { Radar, RatingChart, Sparkline } from '../components/Charts'
 import type { MsgKey } from '../i18n'
 
-const CATEGORY_ICONS: Record<ErrorCategory, string> = {
-  blunder: '❌',
-  mistake: '⚠️',
-  inaccuracy: '💡',
-}
-
-function fmtPawns(cp: number): string {
-  return (cp / 100).toFixed(1)
-}
-
-function resultStyle(result: AnalyzedGame['result']): React.CSSProperties {
-  if (result === 'win') return { color: 'var(--good)', borderColor: 'var(--good)' }
-  if (result === 'loss') return { color: 'var(--bad)', borderColor: 'var(--bad)' }
-  return {}
+function domainColor(score: number): string {
+  if (score < 55) return 'var(--bad)'
+  if (score < 75) return 'var(--warn)'
+  return 'var(--good)'
 }
 
 export function Bilan() {
-  const { t } = useSettings()
-  const games = useMemo(() => loadGames().slice().reverse(), [])
+  const { s, t } = useSettings()
+  const games = useMemo(() => loadGames().slice().sort((a, b) => +new Date(b.date) - +new Date(a.date)), [])
+  const [profile, setProfile] = useState<ChessComProfile | null>(null)
 
-  const stats = useMemo(() => {
-    const acc: Record<ErrorCategory, number> = { blunder: 0, mistake: 0, inaccuracy: 0 }
-    for (const g of games) for (const e of g.errors) acc[e.category]++
-    return acc
-  }, [games])
+  useEffect(() => {
+    if (!s.pseudo) return
+    fetchProfile(s.pseudo)
+      .then(setProfile)
+      .catch(() => setProfile(null))
+  }, [s.pseudo])
+
+  const metrics = useMemo(() => computeMetrics(games), [games])
+  const counts = useMemo(() => categoryCounts(games), [games])
+  const series = useMemo(() => ratingSeries(games), [games])
+  const plan = useMemo(() => worstDomains(metrics.domains, 3), [metrics.domains])
+  const priority = plan[0]
+
+  const translate = (key: string) => t(key as MsgKey)
 
   if (games.length === 0) {
     return (
@@ -45,76 +54,217 @@ export function Bilan() {
     )
   }
 
-  const statCards: { key: ErrorCategory; label: MsgKey }[] = [
-    { key: 'blunder', label: 'bilan.blunders' },
-    { key: 'mistake', label: 'bilan.mistakes' },
-    { key: 'inaccuracy', label: 'bilan.inaccuracies' },
+  const initial = (s.pseudo || 'T')[0].toUpperCase()
+  const statCards: { label: MsgKey; value: string; sub: string }[] = [
+    {
+      label: 'bilan.stat.rating',
+      value: series.length ? String(series[series.length - 1].rating) : '—',
+      sub: series.length >= 2 ? `${series[series.length - 1].rating - series[0].rating >= 0 ? '+' : ''}${series[series.length - 1].rating - series[0].rating} ${t('bilan.stat.ratingSpan')}` : t('bilan.stat.needMore'),
+    },
+    {
+      label: 'bilan.stat.performance',
+      value: metrics.accuracy !== null ? String(Math.round((metrics.accuracy / 100) * (series[series.length - 1]?.rating ?? 1500))) : '—',
+      sub: t('bilan.stat.performanceSub').replace('{n}', String(games.length)),
+    },
+    {
+      label: 'bilan.stat.accuracy',
+      value: metrics.accuracy !== null ? `${metrics.accuracy} %` : '—',
+      sub: t('bilan.stat.accuracySub'),
+    },
+    {
+      label: 'bilan.stat.blunders',
+      value: String(metrics.blundersPerGame).replace('.', ','),
+      sub: t('bilan.stat.blundersSub').replace('{n}', String(counts.mistake)),
+    },
   ]
 
   return (
     <main className="page">
-      <div>
-        <h1 style={{ fontSize: 36 }}>{t('nav.bilan')}</h1>
-        <p className="muted" style={{ margin: 0 }}>
-          {games.length} {t('bilan.games')} — {t('home.b3')}
-        </p>
-      </div>
-
-      <div className="row" style={{ gap: 12 }}>
-        {statCards.map(({ key, label }) => (
-          <section key={key} className="card" style={{ flex: '1 1 160px' }}>
-            <div style={{ font: '700 30px Space Grotesk' }}>{stats[key]}</div>
-            <span className="muted" style={{ fontSize: 14 }}>
-              {t(label)}
+      <section className="profile-header">
+        <div className="profile-id">
+          {profile?.avatar ? (
+            <img className="profile-avatar" src={profile.avatar} alt="" />
+          ) : (
+            <span className="profile-avatar" aria-hidden="true">
+              {initial}
             </span>
-          </section>
-        ))}
-      </div>
+          )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+            <h1 style={{ margin: 0, font: "700 32px/1.1 'Space Grotesk', sans-serif", letterSpacing: '-0.015em' }}>
+              {s.pseudo || t('nav.bilan')}
+            </h1>
+            <div className="chip-row">
+              {profile?.rapid !== undefined && (
+                <span className="chip">
+                  <span className="dot" style={{ background: 'var(--accent)' }} />
+                  {t('rating.rapid')} <span className="mono">{profile.rapid}</span>
+                </span>
+              )}
+              {profile?.blitz !== undefined && (
+                <span className="chip">
+                  <span className="dot" style={{ background: 'var(--warn)' }} />
+                  {t('rating.blitz')} <span className="mono">{profile.blitz}</span>
+                </span>
+              )}
+              {profile?.tactics !== undefined && (
+                <span className="chip">
+                  {t('rating.puzzles')} <span className="mono">{profile.tactics}</span>
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="profile-actions">
+          <span className="sample-note">
+            {t('bilan.gamesNote').replace('{n}', String(games.length))}
+          </span>
+          <Link className="btn ghost" to="/">
+            {t('bilan.changePseudo')}
+          </Link>
+        </div>
+      </section>
 
-      <div className="grid3">
-        {games.map((g) => {
-          const worst = g.errors.slice().sort((a, b) => b.lossCp - a.lossCp)[0]
-          return (
-            <div key={g.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span className="pill" style={resultStyle(g.result)}>
+      <section className="stat-row">
+        {statCards.map((c) => (
+          <div key={c.label} className="stat">
+            <span className="stat-label">{t(c.label)}</span>
+            <span className="stat-value">{c.value}</span>
+            <span className="stat-sub">{c.sub}</span>
+          </div>
+        ))}
+      </section>
+
+      <section className="split">
+        <div className="card chart-card">
+          <div className="chart-head">
+            <div>
+              <h2>{t('bilan.chart.title')}</h2>
+              <span className="muted" style={{ fontSize: 14 }}>
+                {t('bilan.chart.sub')}
+              </span>
+            </div>
+          </div>
+          {series.length >= 2 ? (
+            <RatingChart series={series} />
+          ) : (
+            <p className="muted" style={{ fontSize: 14, margin: 0 }}>
+              {t('bilan.chart.needMore')}
+            </p>
+          )}
+        </div>
+        {priority && (
+          <div className="card priority-card">
+            <span className="overline">{t('bilan.priority.overline')}</span>
+            <h2 className="priority-title">{t(`domain.${priority.key}` as MsgKey)}</h2>
+            <p className="muted" style={{ margin: 0, fontSize: 15 }}>
+              {t(`plan.${priority.key}` as MsgKey)}
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <Link className="btn block" to="/exercices">
+                {t('bilan.priority.cta')}
+              </Link>
+              <Link className="navlink center" to="/parties">
+                {t('bilan.priority.seeGame')}
+              </Link>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <h2 className="section-title">{t('bilan.radar.title')}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>
+            {t('bilan.radar.sub')}
+          </span>
+        </div>
+        <div className="radar-layout">
+          <Radar domains={metrics.domains} t={translate} />
+          <div className="ranking">
+            {metrics.domains
+              .slice()
+              .sort((a, b) => b.score - a.score)
+              .map((d) => (
+                <div key={d.key} className="ranking-row">
+                  <span className="ranking-name">{t(`domain.${d.key}` as MsgKey)}</span>
+                  <span className="mono strong">{d.score}</span>
+                  <div className="ranking-bar">
+                    <div style={{ height: '100%', width: `${d.score}%`, background: domainColor(d.score) }} />
+                  </div>
+                </div>
+              ))}
+          </div>
+        </div>
+      </section>
+
+      <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <h2 className="section-title">{t('bilan.plan.title')}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>
+            {t('bilan.plan.sub')}
+          </span>
+        </div>
+        <div className="plan-row">
+          {plan.map((d, i) => (
+            <div key={d.key} className="card plan-card">
+              <div className="plan-head">
+                <span className="overline">{t('bilan.plan.priority').replace('{n}', String(i + 1))}</span>
+                <span className="mono strong" style={{ color: domainColor(d.score) }}>
+                  {d.score}/100
+                </span>
+              </div>
+              <h3 className="plan-title">{t(`domain.${d.key}` as MsgKey)}</h3>
+              <p className="muted" style={{ margin: 0, fontSize: 15 }}>
+                {t(`plan.${d.key}` as MsgKey)}
+              </p>
+              <Link className="btn ghost block" to="/exercices" style={{ marginTop: 'auto' }}>
+                {t('bilan.plan.cta')}
+              </Link>
+            </div>
+          ))}
+        </div>
+        <span className="muted" style={{ fontSize: 13 }}>
+          {t('bilan.plan.refresh')}
+        </span>
+      </section>
+
+      <section className="card games-card">
+        <div className="chart-head">
+          <h2 className="section-title">{t('bilan.games.title')}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>
+            {t('bilan.games.sub')}
+          </span>
+        </div>
+        <div style={{ overflowX: 'auto' }}>
+          <div style={{ minWidth: 720 }}>
+            <div className="games-head">
+              <span>{t('bilan.games.opp')}</span>
+              <span>{t('bilan.games.result')}</span>
+              <span>{t('bilan.games.mode')}</span>
+              <span>{t('bilan.games.acc')}</span>
+              <span>{t('bilan.games.curve')}</span>
+            </div>
+            {games.map((g: AnalyzedGame) => (
+              <Link key={g.id} className="rowlink" to="/parties">
+                <span className="strong">
+                  {g.opponent}{' '}
+                  {g.oppRating !== undefined && (
+                    <span className="mono muted-inline">{g.oppRating}</span>
+                  )}
+                </span>
+                <span className="strong" style={{ fontSize: 14, color: g.result === 'win' ? 'var(--good)' : g.result === 'loss' ? 'var(--bad)' : 'var(--muted)' }}>
                   {t(`bilan.${g.result}` as MsgKey)}
                 </span>
                 <span className="muted" style={{ fontSize: 14 }}>
-                  {new Date(g.date).toLocaleDateString()}
+                  {g.timeClass}
                 </span>
-              </div>
-              <h2 style={{ fontSize: 18, margin: 0 }}>
-                {g.color === 'white' ? '♔' : '♚'} {t('bilan.against')} {g.opponent}
-              </h2>
-              <div className="row" style={{ gap: 14, fontSize: 14 }}>
-                {(['blunder', 'mistake', 'inaccuracy'] as const).map((cat) => (
-                  <span key={cat}>
-                    {CATEGORY_ICONS[cat]} {g.errors.filter((e) => e.category === cat).length}
-                  </span>
-                ))}
-              </div>
-              {worst && (
-                <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-                  {t('bilan.worst')} :{' '}
-                  <b style={{ fontFamily: 'JetBrains Mono, monospace' }}>{worst.san}</b> (−{fmtPawns(worst.lossCp)})
-                </p>
-              )}
-              {g.url && (
-                <a
-                  href={g.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="muted"
-                  style={{ fontSize: 14, marginTop: 'auto' }}
-                >
-                  {t('bilan.open')} ↗
-                </a>
-              )}
-            </div>
-          )
-        })}
-      </div>
+                <span className="mono strong">{gameAccuracy(g) ?? '—'} %</span>
+                <Sparkline values={sanitizeCpSeries(g.moves, g.color)} />
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
     </main>
   )
 }
