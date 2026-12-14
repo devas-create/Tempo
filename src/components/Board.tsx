@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Chess, type Square as CSquare } from 'chess.js'
 import { Chessboard } from 'react-chessboard'
+import { useSettings } from '../SettingsProvider'
+import { boardThemes } from '../settings'
 
 type Sq = Parameters<NonNullable<React.ComponentProps<typeof Chessboard>['onSquareClick']>>[0]
 
@@ -30,6 +32,8 @@ export function Board({
   arrows?: Arrow[]
   onMove?: (from: string, to: string, promotion: string | undefined) => boolean
 }) {
+  const { s } = useSettings()
+  const colors = boardThemes[s.board] ?? boardThemes.classic
   const [selected, setSelected] = useState<string | null>(null)
   useEffect(() => setSelected(null), [fen])
 
@@ -81,8 +85,8 @@ export function Board({
         onSquareClick={onSquareClick}
         customArrows={arrows.map((a) => [a.from, a.to, HEX[a.color]] as [Sq, Sq, string])}
         customSquareStyles={styles}
-        customDarkSquareStyle={{ backgroundColor: 'var(--sqD)' }}
-        customLightSquareStyle={{ backgroundColor: 'var(--sqL)' }}
+        customDarkSquareStyle={{ backgroundColor: colors.dark }}
+        customLightSquareStyle={{ backgroundColor: colors.light }}
         customBoardStyle={{ borderRadius: 10, overflow: 'hidden' }}
       />
     </div>
