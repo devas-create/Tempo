@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { findGame, type MoveError } from '../data/games'
@@ -32,6 +32,25 @@ export function Analyse() {
   const [pos, setPos] = useState(moments[0]?.ply ?? 0)
   useEffect(() => setPos(moments[0]?.ply ?? 0), [moments])
   const last = (fens?.length ?? 1) - 1
+
+  // Navigation au doigt : glisser sur les cartes change de moment (l'échiquier garde son drag).
+  const swipeStart = useRef<{ x: number; y: number } | null>(null)
+  const onSwipeStart = (e: React.TouchEvent) => {
+    const touch = e.touches[0]
+    swipeStart.current = { x: touch.clientX, y: touch.clientY }
+  }
+  const onSwipeEnd = (e: React.TouchEvent) => {
+    const start = swipeStart.current
+    swipeStart.current = null
+    if (!start || moments.length < 2) return
+    const touch = e.changedTouches[0]
+    const dx = touch.clientX - start.x
+    const dy = touch.clientY - start.y
+    if (Math.abs(dx) < 56 || Math.abs(dx) < 1.6 * Math.abs(dy)) return
+    if (dx < 0) setPos((p) => Math.min(last, p + 1))
+    else setPos((p) => Math.max(0, p - 1))
+  }
+
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (e.key === 'ArrowLeft') setPos((p) => Math.max(0, p - 1))
@@ -195,8 +214,11 @@ export function Analyse() {
             </div>
           </div>
 
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <h2 style={{ fontSize: 20 }}>{t('a.moments')}</h2>
+          <div className="card swipe-zone" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd}>
+            <div className="chart-head">
+              <h2 style={{ fontSize: 20 }}>{t('a.moments')}</h2>
+              {moments.length > 1 && <span className="swipe-hint muted" style={{ fontSize: 12 }}>{t('a.swipe')}</span>}
+            </div>
             {moments.length === 0 && <p className="muted" style={{ margin: 0 }}>{t('a.noMoments')}</p>}
             {moments.map((m) => (
               <button key={m.ply} className="moment" aria-pressed={m.ply === pos} onClick={() => setPos(m.ply)}>
@@ -208,8 +230,11 @@ export function Analyse() {
           </div>
 
           {cur && (
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <h2 style={{ fontSize: 20 }}>{moveLabel(cur.ply, cur.san)}</h2>
+            <div className="card swipe-zone" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd}>
+              <div className="chart-head">
+                <h2 style={{ fontSize: 20 }}>{moveLabel(cur.ply, cur.san)}</h2>
+                {moments.length > 1 && <span className="swipe-hint muted" style={{ fontSize: 12 }}>{t('a.swipe')}</span>}
+              </div>
               <p style={{ margin: 0 }}>
                 {coachLine(s.lang, s.tone, { category: cur.category, played: cur.san, best: cur.bestSan, lossPct: lossPct(cur) })}
               </p>
