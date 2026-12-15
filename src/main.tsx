@@ -14,6 +14,14 @@ import { Analyse } from './pages/Analyse'
 import { SettingsPage } from './pages/SettingsPage'
 import './index.css'
 
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      // L'app reste utilisable sans service worker (cache indisponible).
+    })
+  })
+}
+
 const router = createHashRouter([
   {
     element: <Layout />,
