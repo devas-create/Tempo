@@ -81,3 +81,9 @@
 
 .tempo-board [data-piece]{filter:drop-shadow(0 1.5px 1.2px rgba(0,0,0,.32));transition:transform .08s}
 .tempo-board [data-piece]:hover{transform:scale(1.04)}
+
+.swipe-hint{display:none}
+@media (hover: none) and (pointer: coarse){
+  .swipe-hint{display:inline}
+  .swipe-zone{touch-action:pan-y}
+}
