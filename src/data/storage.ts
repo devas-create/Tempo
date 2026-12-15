@@ -1,0 +1,140 @@
+// Stockage local des données volumineuses (parties analysées, progression d'entraînement).
+//
+// Principe : tout est chargé une fois au démarrage (`initStorage`) dans un cache mémoire, puis les
+// pages lisent de façon synchrone avec `getItem`. Les écritures vont dans le cache immédiatement
+// et dans IndexedDB en arrière-plan. Les petits réglages restent dans `localStorage` (voir settings.ts).
+//
+// Si IndexedDB est indisponible (certains modes privés, navigateurs restreints), on retombe sur
+// `localStorage`, comme avant : rien ne casse, la capacité est simplement plus limitée.
+
+const DB_NAME = 'tempo'
+const DB_VERSION = 1
+const STORE = 'kv'
+
+// Clés qui vivaient dans localStorage avant IndexedDB : migrées au premier lancement.
+const LEGACY_KEYS = ['tempo.games', 'tempo.training-progress']
+
+const cache = new Map<string, unknown>()
+let db: IDBDatabase | null = null
+let ready: Promise<void> | null = null
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB indisponible'))
+      return
+    }
+    const req = indexedDB.open(DB_NAME, DB_VERSION)
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE)
+    }
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+    req.onblocked = () => reject(new Error('IndexedDB bloquée'))
+  })
+}
+
+function request<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+  })
+}
+
+// On attend la fin de la transaction (et pas seulement de la requête) : c'est là que l'écriture est durable.
+function write(run: (store: IDBObjectStore) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (!db) {
+      reject(new Error('IndexedDB non ouverte'))
+      return
+    }
+    const tx = db.transaction(STORE, 'readwrite')
+    run(tx.objectStore(STORE))
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+    tx.onabort = () => reject(tx.error)
+  })
+}
+
+function readLegacy(key: string): unknown {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function writeLegacy(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Stockage plein ou indisponible : les données restent en mémoire pour cette session.
+  }
+}
+
+function removeLegacy(key: string): void {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // ignore
+  }
+}
+
+/** À appeler une fois avant d'afficher l'app. Ne rejette jamais : au pire, on utilise localStorage. */
+export function initStorage(): Promise<void> {
+  ready ??= (async () => {
+    try {
+      db = await openDb()
+      const store = db.transaction(STORE, 'readonly').objectStore(STORE)
+      const [keys, values] = await Promise.all([request(store.getAllKeys()), request(store.getAll())])
+      keys.forEach((key, i) => cache.set(String(key), values[i]))
+    } catch {
+      db = null
+    }
+
+    for (const key of LEGACY_KEYS) {
+      if (cache.has(key)) continue
+      const legacy = readLegacy(key)
+      if (legacy === undefined) continue
+      cache.set(key, legacy)
+      if (!db) continue // repli localStorage : on laisse la donnée où elle est
+      try {
+        await write((store) => store.put(legacy, key))
+        removeLegacy(key) // seulement une fois la copie confirmée dans IndexedDB
+      } catch {
+        // La copie a échoué : on garde l'ancienne donnée dans localStorage, rien n'est perdu.
+      }
+    }
+  })()
+  return ready
+}
+
+export function getItem<T>(key: string): T | undefined {
+  return cache.get(key) as T | undefined
+}
+
+export function setItem(key: string, value: unknown): void {
+  cache.set(key, value)
+  if (!db) {
+    writeLegacy(key, value)
+    return
+  }
+  write((store) => store.put(value, key)).catch(() => {
+    // Écriture refusée (quota, etc.) : les données restent disponibles en mémoire pour cette session.
+  })
+}
+
+/** Supprime des clés partout (cache, IndexedDB, ancien localStorage) et attend que ce soit fait. */
+export async function removeItems(keys: string[]): Promise<void> {
+  for (const key of keys) {
+    cache.delete(key)
+    removeLegacy(key)
+  }
+  if (!db) return
+  try {
+    await write((store) => keys.forEach((key) => store.delete(key)))
+  } catch {
+    // ignore
+  }
+}

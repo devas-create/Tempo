@@ -1,4 +1,5 @@
 import type { ErrorCategory } from '../chess/parse'
+import { getItem, setItem } from './storage'
 
 export interface MoveRecord {
   ply: number
@@ -39,25 +40,18 @@ export interface AnalyzedGame {
   allCp?: number[] // évaluation (point de vue Blancs) de chaque position
 }
 
-const STORAGE_KEY = 'tempo.games'
-const MAX_GAMES = 30
+export const GAMES_KEY = 'tempo.games'
+// La limite de 30 venait de localStorage ; IndexedDB permet d'en garder bien plus.
+const MAX_GAMES = 200
 
 export function loadGames(): AnalyzedGame[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? (JSON.parse(raw) as AnalyzedGame[]) : []
-  } catch {
-    return []
-  }
+  const stored = getItem<unknown>(GAMES_KEY)
+  return Array.isArray(stored) ? (stored as AnalyzedGame[]).slice() : []
 }
 
 export function saveGames(games: AnalyzedGame[]): void {
-  try {
-    const existing = loadGames().filter((g) => !games.some((n) => n.id === g.id))
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...existing, ...games].slice(-MAX_GAMES)))
-  } catch {
-    // storage unavailable: results stay for this session only
-  }
+  const existing = loadGames().filter((g) => !games.some((n) => n.id === g.id))
+  setItem(GAMES_KEY, [...existing, ...games].slice(-MAX_GAMES))
 }
 
 export function findGame(id: string): AnalyzedGame | undefined {
