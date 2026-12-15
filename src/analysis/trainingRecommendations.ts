@@ -30,6 +30,10 @@ const themeCopy: Record<DiagnosticThemeId, {
     title: 'Protéger les pièces en prise',
     practiceGoal: 'Après avoir choisi un coup, vérifie quelles pièces deviennent attaquées et si elles sont réellement défendues.',
   },
+  pin: {
+    title: 'Créer et exploiter les clouages',
+    practiceGoal: 'Cherche les alignements entre une pièce adverse et une cible plus précieuse, puis vérifie si le clouage est réellement exploitable.',
+  },
 }
 
 /**
