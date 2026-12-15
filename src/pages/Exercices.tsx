@@ -9,6 +9,7 @@ import { winPercent } from '../analysis/metrics'
 import { detectDoubleCheckAfterMove, detectForkAfterMove, detectNewlyHangingPiecesAfterMove } from '../analysis/tacticalThemes'
 import { detectSkillDiagnostics } from '../analysis/skillDiagnostics'
 import { buildTrainingRecommendations } from '../analysis/trainingRecommendations'
+import { recordTrainingAttempt } from '../data/trainingProgress'
 
 interface Exercise {
   fen: string
@@ -204,6 +205,19 @@ export function Exercices() {
       </main>
     )
   }
+  const completeExercise = () => {
+    const outcome = status === 'solution'
+      ? 'solution'
+      : firstTry && !hint
+        ? 'independent'
+        : 'assisted'
+    recordTrainingAttempt({
+      exerciseId: ex.fen + '|' + ex.bestUci,
+      theme: ex.category,
+      outcome,
+      hintUsed: hint,
+    })
+  }
   const reset = (n: number) => { setI(n); setBoardFen(items[n]?.fen ?? ''); setStatus('idle'); setHint(false); setFirstTry(true) }
   if (i >= items.length) {
     return (
@@ -316,7 +330,7 @@ export function Exercices() {
                   <button className="btn ghost" onClick={showSolution}>{t('x.showSolution')}</button>
                 </div>
               ) : (
-                <button className="btn block" onClick={() => reset(i + 1)}>{i + 1 >= items.length ? t('x.finish') : t('x.next')}</button>
+                <button className="btn block" onClick={() => { completeExercise(); reset(i + 1) }}>{i + 1 >= items.length ? t('x.finish') : t('x.next')}</button>
               )}
             </div>
           )}
