@@ -5,8 +5,9 @@ import {
   detectForkAfterMove,
   detectNewlyHangingPiecesAfterMove,
 } from './tacticalThemes'
+import { detectPinsAfterMove } from './tacticalPins'
 
-export type DiagnosticThemeId = 'fork' | 'double-check' | 'hanging-piece'
+export type DiagnosticThemeId = 'fork' | 'double-check' | 'hanging-piece' | 'pin'
 export type DiagnosticEvidence = 'insufficient' | 'isolated' | 'recurring'
 
 export interface SkillDiagnostic {
@@ -33,7 +34,7 @@ interface Counts {
  * heuristiques géométriques, pas une preuve de gain forcé.
  */
 export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[] {
-  const ids: DiagnosticThemeId[] = ['fork', 'double-check', 'hanging-piece']
+  const ids: DiagnosticThemeId[] = ['fork', 'double-check', 'hanging-piece', 'pin']
   const counts = new Map<DiagnosticThemeId, Counts>(
     ids.map((id) => [id, { found: 0, missed: 0, games: new Set(), missedGames: new Set() }]),
   )
@@ -65,6 +66,11 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
       const playedHanging = detectNewlyHangingPiecesAfterMove(move.fen, playedUci)
       if (playedHanging && !bestHanging) record('hanging-piece', game.id, 'missed')
       else if (bestHanging && !playedHanging) record('hanging-piece', game.id, 'found')
+
+      const bestPins = detectPinsAfterMove(move.fen, move.bestUci)
+      const playedPins = detectPinsAfterMove(move.fen, playedUci)
+      if (bestPins.length > 0 && playedPins.length === 0) record('pin', game.id, 'missed')
+      else if (playedPins.length > 0 && bestPins.length === 0) record('pin', game.id, 'found')
     }
   }
 
