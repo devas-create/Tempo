@@ -1,11 +1,13 @@
 import { useSettings } from '../SettingsProvider'
 import { coachLine } from '../coach'
-import { boardThemes, type BoardTheme, type Theme, type Tone } from '../settings'
+import { Board } from '../components/Board'
+import { type BoardTheme, type Theme, type Tone } from '../settings'
 import type { MsgKey } from '../i18n'
 
 const themes: Theme[] = ['auto', 'light', 'dark']
 const tones: Tone[] = ['kind', 'direct', 'tech', 'friend']
-const boardList: BoardTheme[] = ['classic', 'walnut', 'slate', 'onyx']
+const PREVIEW_FEN = 'r1bq1rk1/ppp2ppp/2n2n2/3pp3/1bP1P3/2N2N2/PP1PBPPP/R1BQ1RK1 w - - 0 7'
+const boardList: BoardTheme[] = ['tempo', 'classic', 'walnut', 'slate', 'onyx']
 
 export function SettingsPage() {
   const { s, set, t } = useSettings()
@@ -49,7 +51,6 @@ export function SettingsPage() {
         </div>
         <div className="row" style={{ gap: 12 }}>
           {boardList.map((bt) => {
-            const c = boardThemes[bt]
             const active = s.board === bt
             return (
               <button
@@ -70,22 +71,8 @@ export function SettingsPage() {
                   border: `1px solid ${active ? 'var(--accent)' : 'var(--line)'}`,
                 }}
               >
-                <span
-                  aria-hidden="true"
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(4, 12px)',
-                    gridTemplateRows: 'repeat(4, 12px)',
-                    borderRadius: 8,
-                    overflow: 'hidden',
-                    border: '1px solid var(--line)',
-                  }}
-                >
-                  {[0, 1, 2, 3].flatMap((r) =>
-                    [0, 1, 2, 3].map((col) => (
-                      <span key={`${r}-${col}`} style={{ background: (r + col) % 2 ? c.dark : c.light }} />
-                    )),
-                  )}
+                <span aria-hidden="true" style={{ width: 104, display: 'block', pointerEvents: 'none' }}>
+                  <Board fen={PREVIEW_FEN} theme={bt} compact />
                 </span>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>{t(`board.${bt}` as MsgKey)}</span>
               </button>

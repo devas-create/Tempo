@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Chess, type Square as CSquare } from 'chess.js'
 import { Chessboard } from 'react-chessboard'
 import { useSettings } from '../SettingsProvider'
-import { boardThemes } from '../settings'
+import { boardThemes, type BoardTheme } from '../settings'
 
 type Sq = Parameters<NonNullable<React.ComponentProps<typeof Chessboard>['onSquareClick']>>[0]
 
@@ -25,22 +25,26 @@ export function Board({
   highlight = [],
   arrows = [],
   onMove,
+  theme,
+  compact = false,
 }: {
   fen: string
   flip?: boolean
   highlight?: string[]
   arrows?: Arrow[]
   onMove?: (from: string, to: string, promotion: string | undefined) => boolean
+  theme?: BoardTheme // aperçu d'un thème précis (réglages)
+  compact?: boolean // petit aperçu : sans coordonnées
 }) {
   const { s } = useSettings()
-  const colors = boardThemes[s.board] ?? boardThemes.classic
+  const colors = boardThemes[theme ?? s.board] ?? boardThemes.tempo
   const [selected, setSelected] = useState<string | null>(null)
   useEffect(() => setSelected(null), [fen])
 
   const legalFrom = useMemo(() => {
     if (!selected) return []
     try {
-      return new Chess(fen).moves({ square: selected as CSquare, verbose: true }).map((m) => m.to)
+      return new Chess(fen).moves({ square: selected as CSquare, verbose: true }).map((m) => m.to + (m.captured ? 'x' : ''))
     } catch {
       return []
     }
@@ -49,8 +53,12 @@ export function Board({
   const styles: Record<string, React.CSSProperties> = {}
   for (const h of highlight) styles[h] = { background: 'rgba(246,200,70,0.5)' }
   if (selected) styles[selected] = { background: 'rgba(79,195,200,0.45)' }
-  for (const t of legalFrom) {
-    styles[t] = { ...styles[t], background: (styles[t]?.background ?? '') + ' radial-gradient(circle, rgba(15,25,35,.35) 22%, transparent 24%)' }
+  for (const m of legalFrom) {
+    const t = m.replace('x', '')
+    const dot = m.endsWith('x')
+      ? 'radial-gradient(circle, transparent 58%, rgba(20,30,40,.38) 60%, rgba(20,30,40,.38) 74%, transparent 76%)'
+      : 'radial-gradient(circle, rgba(20,30,40,.34) 21%, transparent 23%)'
+    styles[t] = { ...styles[t], background: dot + (styles[t]?.background ? ', ' + styles[t].background : '') }
   }
 
   const attempt = (from: string, to: string, piece?: string) => {
@@ -63,7 +71,7 @@ export function Board({
 
   const onSquareClick = (sq: Sq) => {
     if (!onMove) return
-    if (selected && legalFrom.includes(sq)) {
+    if (selected && legalFrom.some((m) => m.replace('x', '') === sq)) {
       attempt(selected, sq, new Chess(fen).get(selected as CSquare) ? `${new Chess(fen).get(selected as CSquare)!.color}${new Chess(fen).get(selected as CSquare)!.type.toUpperCase()}` : undefined)
       return
     }
@@ -73,7 +81,7 @@ export function Board({
   }
 
   return (
-    <div style={{ width: '100%', touchAction: 'manipulation' }}>
+    <div className="tempo-board" style={{ width: '100%', touchAction: 'manipulation' }}>
       <Chessboard
         id="tempo-board"
         position={fen}
@@ -87,7 +95,9 @@ export function Board({
         customSquareStyles={styles}
         customDarkSquareStyle={{ backgroundColor: colors.dark }}
         customLightSquareStyle={{ backgroundColor: colors.light }}
-        customBoardStyle={{ borderRadius: 10, overflow: 'hidden' }}
+        showBoardNotation={!compact}
+        customNotationStyle={{ fontSize: '11px', fontWeight: 700, opacity: 0.85 }}
+        customBoardStyle={{ borderRadius: compact ? 6 : 12, overflow: 'hidden', boxShadow: compact ? 'none' : '0 4px 18px rgba(0,0,0,.28), 0 0 0 1px rgba(0,0,0,.12)' }}
       />
     </div>
   )
