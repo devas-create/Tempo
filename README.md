@@ -1,13 +1,15 @@
 # Tempo
 
-App d'entraînement aux échecs : entre ton pseudo Chess.com, Stockfish analyse tes parties dans ton navigateur et t'explique où tu perds des points. 100 % local — aucune donnée n'est envoyée ailleurs.
+App d'entraînement aux échecs : entre ton pseudo Chess.com, Stockfish analyse tes parties dans ton navigateur et t'explique où tu perds des points. 100 % local — aucune donnée n'est envoyée ailleurs (hors appels à l'API publique de Chess.com pour récupérer tes parties).
 
 ## Stack
 
 - React 18 + TypeScript + Vite
 - react-router-dom (routing en mode hash, pas de serveur requis)
-- Moteur : Stockfish.js (WebAssembly, avec repli asm.js), tournant dans le navigateur
-- Réglages persistés dans `localStorage` (`tempo.settings`) : langue (fr/en), thème (auto/clair/sombre), ton du coach, classement visé, pseudo
+- Moteur : Stockfish.js (WebAssembly, avec repli asm.js), tournant dans un Web Worker
+- chess.js (règles, PGN) + react-chessboard (échiquier)
+- Stockage dans `localStorage` : réglages (`tempo.settings` : langue fr/en, thème auto/clair/sombre, ton du coach, classement visé, pseudo, thème d'échiquier) et parties analysées (`tempo.games`, 30 maximum)
+- Déploiement : GitHub Pages (workflow `deploy.yml`), PWA avec service worker (réseau d'abord, cache en secours)
 
 ## Démarrer
 
@@ -21,37 +23,51 @@ Puis ouvrir http://localhost:5173
 ## Build de production
 
 ```bash
-npm run build
+npm run build     # vérifie les types (tsc) puis construit avec Vite
 npm run preview
 ```
+
+Ce même build est lancé automatiquement sur chaque pull request (`.github/workflows/ci.yml`).
 
 ## Structure
 
 ```
 src/
   main.tsx              point d'entrée + routing
-  SettingsProvider.tsx  contexte réglages (langue, thème, ton, cible, pseudo)
-  settings.ts           schéma des réglages + localStorage
+  SettingsProvider.tsx  contexte réglages
+  settings.ts           schéma des réglages, thèmes d'échiquier, localStorage
   i18n.ts               traductions fr/en
-  components/           Layout, Logo, SoonPage
-  pages/                Home, Import, Bilan, Parties, Analyse (partie), Exercices, Concepts, Concept (fiche), Settings
-  coach.ts              phrases du coach (à remplacer par un LLM plus tard)
-  components/Board.tsx  échiquier + flèches
-  data/concepts.ts      fiches concepts
-public/engine/          moteur Stockfish (chargé par l'écran d'analyse)
+  coach.ts              phrases du coach (gabarits ; à remplacer par un LLM plus tard)
+  components/           Layout, Logo, Board (échiquier + flèches), Charts (radar, courbe d'Elo)
+  pages/                Home, Import, Bilan, Parties, Analyse, Exercices, Concepts, Concept, Réglages
+  chess/                import Chess.com / Lichess, lecture des PGN, classement des erreurs
+  engine/               enveloppe autour du worker Stockfish
+  analysis/             analyse des parties, métriques, diagnostics de compétences,
+                        détection de motifs tactiques (fourchette, échec double, pièce en prise, clouage),
+                        recommandations d'entraînement
+  data/                 parties analysées (localStorage), progression d'entraînement, fiches concepts
+public/engine/          moteur Stockfish
 ```
 
 ## Écrans
 
-| Route | Écran | État |
+| Route | Écran | Ce que fait l'écran |
 |---|---|---|
-| `/` | Accueil — saisie du pseudo Chess.com | ✅ |
-| `/import` | Analyse des parties par Stockfish | 🚧 à venir |
-| `/bilan` | Résumé des points perdus | 🚧 à venir |
-| `/parties` | Liste des parties analysées | 🚧 à venir |
-| `/exercices` | Entraînement | 🚧 à venir |
-| `/concepts` | Fiches concepts (tactique, position, finales) | ✅ |
-| `/reglages` | Réglages | ✅ |
+| `/` | Accueil | Saisie du pseudo Chess.com, démo |
+| `/import` | Import | Récupère les dernières parties rapides Chess.com et les analyse avec Stockfish (profondeur 12) |
+| `/bilan` | Bilan | Profil du joueur : courbe d'Elo, radar de compétences, priorités, plan d'entraînement |
+| `/parties` | Parties | Liste des parties analysées |
+| `/parties/:id` | Analyse | Rejouer une partie, courbe d'évaluation, moments clés (balayage tactile sur mobile) |
+| `/exercices` | Exercices | Entraînement sur tes propres erreurs et occasions tactiques manquées, avec suivi de progression |
+| `/concepts` | Concepts | Fiches concepts (tactique, position, finales) |
+| `/reglages` | Réglages | Langue, thème, ton du coach, classement visé, échiquier |
+
+## Limites connues
+
+- L'analyse est à profondeur fixe (12) : suffisante pour repérer les grosses erreurs, légère pour qualifier une tactique.
+- Seuls quatre motifs tactiques sont détectés, par géométrie : ce sont des indices, pas des preuves de gain forcé.
+- L'ouverture n'est pas traitée à part : Stockfish juge tous les coups de la même façon.
+- `localStorage` est limité en taille ; un stockage plus robuste (IndexedDB) est prévu.
 
 ## Licence
 
