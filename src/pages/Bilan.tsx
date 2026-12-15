@@ -14,6 +14,7 @@ import {
   type RatingMode,
 } from '../analysis/metrics'
 import { Radar, RatingChart, Sparkline } from '../components/Charts'
+import { summarizeTrainingProgress } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
 
 export function Bilan() {
@@ -30,6 +31,7 @@ export function Bilan() {
   }, [s.pseudo])
 
   const metrics = useMemo(() => computeMetrics(games), [games])
+  const trainingProgress = useMemo(() => summarizeTrainingProgress(), [])
   const counts = useMemo(() => categoryCounts(games), [games])
   const series = useMemo(() => ratingSeries(games, mode), [games, mode])
   const rapidSeries = useMemo(() => ratingSeries(games, 'rapid'), [games])
@@ -227,6 +229,54 @@ export function Bilan() {
           {t('bilan.skills.method')}
         </p>
       </section>
+
+      {trainingProgress.length > 0 && (
+        <section className="card">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <h2 className="section-title">{t('bilan.training.title')}</h2>
+            <span className="muted" style={{ fontSize: 14 }}>{t('bilan.training.sub')}</span>
+          </div>
+          <div className="ranking" style={{ marginTop: 14 }}>
+            {trainingProgress.slice().sort((a, b) => b.attempts - a.attempts).map((item) => {
+              const themeLabel = item.theme === 'fork'
+                ? t('bilan.training.fork')
+                : item.theme === 'double-check'
+                  ? t('bilan.training.double')
+                  : item.theme === 'hanging-piece'
+                    ? t('bilan.training.hanging')
+                    : item.theme
+              const trendLabel = item.trend === 'improving'
+                ? t('bilan.training.improving')
+                : item.trend === 'declining'
+                  ? t('bilan.training.declining')
+                  : item.trend === 'stable'
+                    ? t('bilan.training.stable')
+                    : t('bilan.training.insufficient')
+              const rate = item.recentIndependentRate === null
+                ? '—'
+                : `${Math.round(item.recentIndependentRate * 100)} %`
+              return (
+                <div key={item.theme} className="ranking-row">
+                  <span className="ranking-name">{themeLabel}</span>
+                  <span className="mono strong">{rate}</span>
+                  <div className="ranking-bar">
+                    <div style={{ height: '100%', width: `${item.recentIndependentRate === null ? 0 : item.recentIndependentRate * 100}%`, background: 'var(--accent)', borderRadius: 99 }} />
+                  </div>
+                  <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 13 }}>
+                    {t('bilan.training.counts')
+                      .replace('{n}', String(item.attempts))
+                      .replace('{independent}', String(item.independent))
+                      .replace('{assisted}', String(item.assisted))
+                      .replace('{solutions}', String(item.solutionsShown))}
+                    {' · '}{trendLabel}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+          <p className="muted" style={{ margin: '14px 0 0', fontSize: 12 }}>{t('bilan.training.method')}</p>
+        </section>
+      )}
 
       <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
