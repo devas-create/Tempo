@@ -9,7 +9,8 @@ import { winPercent } from '../analysis/metrics'
 import { detectDoubleCheckAfterMove, detectForkAfterMove, detectNewlyHangingPiecesAfterMove } from '../analysis/tacticalThemes'
 import { detectSkillDiagnostics } from '../analysis/skillDiagnostics'
 import { buildTrainingRecommendations } from '../analysis/trainingRecommendations'
-import { recordTrainingAttempt } from '../data/trainingProgress'
+import { recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
+import type { MsgKey } from '../i18n'
 
 interface Exercise {
   fen: string
@@ -182,6 +183,15 @@ function build(): Exercise[] {
 
 type Status = 'idle' | 'checking' | 'good' | 'alt' | 'bad' | 'solution'
 
+const THEME_KEYS: Record<string, MsgKey> = {
+  fork: 'x.theme.fork',
+  'double-check': 'x.theme.doubleCheck',
+  'hanging-piece': 'x.theme.hanging',
+  blunder: 'a.blunder',
+  mistake: 'a.mistake',
+  inaccuracy: 'a.inaccuracy',
+}
+
 export function Exercices() {
   const { t } = useSettings()
   const items = useMemo(build, [])
@@ -193,6 +203,7 @@ export function Exercices() {
   const [score, setScore] = useState(0)
   const [lastSan, setLastSan] = useState('')
   const [lostPct, setLostPct] = useState(0)
+  const progress = useMemo(() => summarizeTrainingProgress(), [i])
 
   if (items.length === 0) {
     return (
@@ -341,6 +352,37 @@ export function Exercices() {
               <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
             </p>
           </div>
+          {progress.length > 0 && (
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '20px 24px' }}>
+              <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.progress')}</h3>
+              {progress
+                .slice()
+                .sort((a, b) => b.attempts - a.attempts)
+                .map((p) => {
+                  const themeKey = THEME_KEYS[p.theme]
+                  return (
+                    <div key={p.theme} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', fontSize: 14 }}>
+                        <b>{themeKey ? t(themeKey) : p.theme}</b>
+                        <span className="muted">
+                          {t('x.progressAttempts').replace('{n}', String(p.attempts))} · {t(`x.trend.${p.trend}` as MsgKey)}
+                        </span>
+                      </div>
+                      {p.recentIndependentRate !== null && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <div style={{ flex: 1, height: 6, borderRadius: 99, background: 'var(--raised)', overflow: 'hidden' }}>
+                            <div style={{ width: `${Math.round(p.recentIndependentRate * 100)}%`, height: '100%', background: 'var(--accent)', borderRadius: 99 }} />
+                          </div>
+                          <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                            {t('x.progressRate').replace('{n}', String(Math.round(p.recentIndependentRate * 100)))}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+            </div>
+          )}
         </div>
       </section>
     </main>
