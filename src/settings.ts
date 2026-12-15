@@ -10,7 +10,8 @@ export interface BoardColors {
 }
 
 export const boardThemes: Record<BoardTheme, BoardColors> = {
-  tempo: { light: '#DCE8EA', dark: '#6A9AA5' },
+  // Contraste entre cases ~3,4:1 (avant ~2,5:1) ; pièces noires et blanches restent lisibles (≥ 4:1) sur les cases foncées.
+  tempo: { light: '#E3EEF0', dark: '#4F8793' },
   classic: { light: '#EBECD0', dark: '#739552' },
   walnut: { light: '#F0D9B5', dark: '#B58863' },
   slate: { light: '#D9E0E6', dark: '#7B93A6' },
