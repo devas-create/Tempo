@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSettings } from '../SettingsProvider'
 import { coachLine } from '../coach'
 import { Board } from '../components/Board'
 import { type BoardTheme, type Theme, type Tone } from '../settings'
 import type { MsgKey } from '../i18n'
-import { removeItems } from '../data/storage'
+import { getStorageStatus, removeItems, subscribeStorageStatus, type StorageStatus } from '../data/storage'
 import { GAMES_KEY } from '../data/games'
 import { TRAINING_KEY } from '../data/trainingProgress'
 import { createBackup, restoreBackup } from '../data/backup'
@@ -18,6 +18,9 @@ export function SettingsPage() {
   const { s, set, t } = useSettings()
   const backupInput = useRef<HTMLInputElement>(null)
   const [backupMessage, setBackupMessage] = useState('')
+  const [storageStatus, setStorageStatus] = useState<StorageStatus>(getStorageStatus)
+
+  useEffect(() => subscribeStorageStatus(setStorageStatus), [])
 
   const exportBackup = () => {
     const data = JSON.stringify(createBackup(), null, 2)
