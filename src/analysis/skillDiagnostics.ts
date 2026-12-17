@@ -49,6 +49,7 @@ export interface SkillDiagnostic {
   opportunities: number
   gamesObserved: number
   gamesWithMisses: number
+  missedRate: number | null
   evidence: DiagnosticEvidence
 }
 
@@ -78,6 +79,10 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
     for (const id of DIAGNOSTIC_THEME_IDS) {
       const { found, missed } = perTheme[id]
       const item = counts.get(id)!
+      // Le détecteur « pièce en prise » est uniquement géométrique :
+      // il ne vérifie ni les échanges ni les coups intermédiaires. On le retire
+      // des statistiques jusqu'à disposer d'une validation par variante Stockfish.
+      if (id === 'hanging-piece') continue
       item.found += found
       item.missed += missed
       if (found + missed > 0) item.games.add(game.id)
@@ -87,7 +92,11 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
 
   return DIAGNOSTIC_THEME_IDS.map((themeId) => {
     const item = counts.get(themeId)!
-    const evidence: DiagnosticEvidence = item.missed >= 3 && item.missedGames.size >= 2
+    const opportunities = item.found + item.missed
+    const missedRate = opportunities > 0 ? item.missed / opportunities : null
+    // Une récurrence exige plusieurs parties distinctes et une part notable
+    // des occasions détectées, pas seulement un nombre brut de coups.
+    const evidence: DiagnosticEvidence = item.missed >= 3 && item.missedGames.size >= 3 && missedRate !== null && missedRate >= 0.25
       ? 'recurring'
       : item.missed > 0
         ? 'isolated'
@@ -96,9 +105,10 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
       themeId,
       found: item.found,
       missed: item.missed,
-      opportunities: item.found + item.missed,
+      opportunities,
       gamesObserved: item.games.size,
       gamesWithMisses: item.missedGames.size,
+      missedRate,
       evidence,
     }
   })
@@ -133,9 +143,8 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
       else if (best.has(id) && costly) result[id].missed += 1
     }
 
-    // Pièce laissée en prise : c'est déjà une erreur en soi, on ne la conditionne pas au coût.
-    if (played.has('hanging-piece') && !best.has('hanging-piece')) result['hanging-piece'].missed += 1
-    else if (best.has('hanging-piece') && !played.has('hanging-piece')) result['hanging-piece'].found += 1
+    // Le signal géométrique « pièce en prise » est volontairement non comptabilisé.
+    // Une pièce attaquée sans défense n'est pas nécessairement gagnable.
   }
 
   gameCache.set(game, result)
