@@ -59,6 +59,12 @@ export const messages = {
     'x.theme.fork': 'Fourchettes',
     'x.theme.doubleCheck': 'Échecs doubles',
     'x.theme.hanging': 'Pièces en prise',
+    'x.learn.title': 'Ce que tu entraînes',
+    'x.learn.fork': 'Une fourchette crée deux menaces avec une seule pièce. Cherche les pièces importantes ou sans défense que ce coup attaque en même temps.',
+    'x.learn.doubleCheck': 'Un échec double attaque le roi avec deux pièces à la fois. Repère la pièce qui se déplace et celle qui donne l’échec à travers la ligne libérée : le roi doit répondre à cette double attaque.',
+    'x.learn.hanging': 'Le but est de ne pas laisser une pièce devenir attaquable sans défense suffisante. Après ton coup, vérifie quelles pièces adverses peuvent capturer la tienne et quelles pièces la protègent.',
+    'x.learn.review': 'Rejoue la position et compare ton choix à celui de Stockfish. Avant de déplacer, examine les échecs, les prises et les menaces des deux camps. Cette erreur n’est pas associée ici à un motif tactique précis.',
+
     'import.title': 'On analyse tes parties',
     'import.sub':
       "Garde cet onglet ouvert. L'analyse se fait dans ton navigateur, rien n'est envoyé ailleurs.",
@@ -370,6 +376,12 @@ export const messages = {
     'x.theme.fork': 'Forks',
     'x.theme.doubleCheck': 'Double checks',
     'x.theme.hanging': 'Hanging pieces',
+    'x.learn.title': 'What this trains',
+    'x.learn.fork': 'A fork creates two threats with one piece. Look for valuable or undefended pieces that the move attacks at the same time.',
+    'x.learn.doubleCheck': 'A double check attacks the king with two pieces at once. Notice the moving piece and the line opened for the second check: the king must answer the double attack.',
+    'x.learn.hanging': 'The goal is to avoid leaving a piece exposed without enough protection. After your move, check which opposing pieces can capture yours and which of your pieces defend it.',
+    'x.learn.review': 'Replay the position and compare your choice with Stockfish’s. Before moving, examine checks, captures and threats for both sides. This mistake is not linked here to one specific tactical pattern.',
+
     'import.title': 'Analyzing your games',
     'import.sub':
       'Keep this tab open. Analysis runs in your browser, nothing is sent elsewhere.',
