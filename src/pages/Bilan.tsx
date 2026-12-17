@@ -45,7 +45,7 @@ export function Bilan() {
   // Motifs réellement observés, les faiblesses d'abord (récurrentes, puis isolées), puis par nombre d'occasions manquées.
   const evidenceRank = { recurring: 0, isolated: 1, insufficient: 2 } as const
   const tacticRows = metrics.skillDiagnostics
-    .filter((item) => item.opportunities > 0)
+    .filter((item) => item.themeId !== 'hanging-piece' && item.opportunities > 0)
     .sort((a, b) => evidenceRank[a.evidence] - evidenceRank[b.evidence] || b.missed - a.missed || b.opportunities - a.opportunities)
   const translate = (key: string) => t(key as MsgKey)
 
@@ -355,7 +355,7 @@ export function Bilan() {
                 <span className="mono tactic-counts">
                   <span style={{ color: 'var(--good)' }}>{row.found} {t(row.found > 1 ? 'bilan.tactics.found.many' : 'bilan.tactics.found.one')}</span>
                   {' · '}
-                  <span style={{ color: row.missed > 0 ? 'var(--bad)' : 'var(--muted)' }}>{row.missed} {t(row.missed > 1 ? 'bilan.tactics.missed.many' : 'bilan.tactics.missed.one')}</span>
+                  <span style={{ color: row.missed > 0 ? 'var(--bad)' : 'var(--muted)' }}>{row.missed} {t(row.missed > 1 ? 'bilan.tactics.missed.many' : 'bilan.tactics.missed.one')} {row.missedRate !== null ? `(${Math.round(row.missedRate * 100)} %)` : ''}</span>
                 </span>
                 <span className={`pill tactic-pill ${row.evidence}`}>
                   {t(row.evidence === 'recurring' ? 'bilan.tactics.recurring' : row.evidence === 'isolated' ? 'bilan.tactics.isolated' : 'bilan.tactics.ok')}
