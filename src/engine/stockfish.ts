@@ -18,6 +18,7 @@ export class StockfishEngine {
   private worker: Worker
   private waiters: Waiter[] = []
   private lastInfoLine = ''
+  private lastInfoDepth = -1
 
   kind: 'wasm' | 'asm' = 'wasm'
 
@@ -38,7 +39,16 @@ export class StockfishEngine {
       const line =
         typeof data === 'string' ? data : typeof (data as { data?: unknown })?.data === 'string' ? (data as { data: string }).data : ''
       if (!line) return
-      if (line.startsWith('info')) this.lastInfoLine = line
+      // Ne garder que les lignes d'analyse scorées, et retenir la profondeur la plus élevée.
+      // Les messages « info string » ou les lignes incomplètes ne doivent pas écraser la PV utile.
+      const depthMatch = line.match(/^info depth (\d+)\b/)
+      if (depthMatch && /\bscore (?:cp|mate) -?\d+\b/.test(line)) {
+        const infoDepth = Number(depthMatch[1])
+        if (infoDepth >= this.lastInfoDepth) {
+          this.lastInfoDepth = infoDepth
+          this.lastInfoLine = line
+        }
+      }
       const i = this.waiters.findIndex((x) => x.test(line))
       if (i !== -1) {
         const x = this.waiters.splice(i, 1)[0]
@@ -81,6 +91,7 @@ export class StockfishEngine {
 
   async evalPosition(fen: string, depth = 10): Promise<EngineScore> {
     this.lastInfoLine = ''
+    this.lastInfoDepth = -1
     this.worker.postMessage('position fen ' + fen)
     this.worker.postMessage('go depth ' + depth)
     const bm = await this.waitFor((l) => l.startsWith('bestmove'), 60000)
