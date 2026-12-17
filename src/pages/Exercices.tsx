@@ -205,6 +205,15 @@ function build(): Exercise[] {
 
 type Status = 'idle' | 'checking' | 'good' | 'alt' | 'bad' | 'solution'
 
+const LEARNING_KEYS: Record<Exercise['category'], MsgKey> = {
+  fork: 'x.learn.fork',
+  'double-check': 'x.learn.doubleCheck',
+  'hanging-piece': 'x.learn.hanging',
+  blunder: 'x.learn.review',
+  mistake: 'x.learn.review',
+  inaccuracy: 'x.learn.review',
+}
+
 const THEME_KEYS: Record<string, MsgKey> = {
   fork: 'x.theme.fork',
   'double-check': 'x.theme.doubleCheck',
@@ -373,6 +382,10 @@ export function Exercices() {
               {t('x.originText').replace('{opp}', ex.opponent).replace('{n}', String(ex.fen.split(' ')[5] ?? '1'))}{' '}
               <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
             </p>
+          </div>
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '20px 24px' }}>
+            <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.learn.title')}</h3>
+            <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{t(LEARNING_KEYS[ex.category])}</p>
           </div>
           {progress.length > 0 && (
             <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '20px 24px' }}>
