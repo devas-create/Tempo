@@ -144,6 +144,11 @@ try {
   equal(getForkDiagnostic([makeGame('illegal-reply', 'a1b1', ['c3d5', 'b6c7'])]).missed, 0, 'une PV contenant une réponse illégale doit être rejetée')
   equal(getForkDiagnostic([makeGame('malformed-pv', 'a1b1', ['c3d5', 'b6a6extra'])]).missed, 0, 'une PV mal formée doit être rejetée')
   equal(getForkDiagnostic([makeGame('played-found', 'c3d5')]).found, 1, 'un motif réellement joué doit être compté comme trouvé')
+  equal(getForkDiagnostic([makeGame('played-without-pv', 'c3d5', null)]).found, 1, 'un motif joué doit rester compté même sur une ancienne analyse sans PV')
+  const lowCostGame = makeGame('low-cost', 'a1b1')
+  lowCostGame.moves[0].beforeCp = 20
+  lowCostGame.moves[0].afterCp = 15
+  equal(getForkDiagnostic([lowCostGame]).missed, 0, 'une occasion proposée par Stockfish sans perte significative ne doit pas être comptée comme manquée')
 
   // 11. Seuils de preuve : trois parties distinctes pour une récurrence.
   equal(getForkDiagnostic([makeGame('miss-1', 'a1b1'), makeGame('miss-2', 'a1b1')]).evidence, 'isolated', 'deux parties ne suffisent pas à déclarer une faiblesse récurrente')
@@ -156,6 +161,14 @@ try {
     ...Array.from({ length: 10 }, (_, index) => makeGame('found-' + index, 'c3d5')),
   ]
   equal(getForkDiagnostic(lowRateGames).evidence, 'isolated', 'un taux d’occasions manquées inférieur à 25 % ne doit pas être récurrent')
+  const boundaryRateGames = [
+    makeGame('miss-boundary-a', 'a1b1'),
+    makeGame('miss-boundary-b', 'a1b1'),
+    makeGame('miss-boundary-c', 'a1b1'),
+    ...Array.from({ length: 9 }, (_, index) => makeGame('found-boundary-' + index, 'c3d5')),
+  ]
+  equal(getForkDiagnostic(boundaryRateGames).missedRate, 0.25, 'le taux de 25 % doit être calculé précisément')
+  equal(getForkDiagnostic(boundaryRateGames).evidence, 'recurring', 'un taux exactement égal à 25 % doit satisfaire le seuil de récurrence')
   equal(getForkDiagnostic(threeMisses).missedRate, 1, 'le taux doit être calculé sur les occasions observées')
   equal(diagnostics.detectSkillDiagnostics([makeGame('hanging-excluded', 'a1b1')]).find((item) => item.themeId === 'hanging-piece').opportunities, 0, 'le signal géométrique pièce en prise reste exclu des statistiques')
 
