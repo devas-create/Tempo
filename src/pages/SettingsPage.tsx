@@ -181,6 +181,13 @@ export function SettingsPage() {
           </button>
         </div>
         {backupMessage && <p className="muted" role="status" style={{ margin: 0, fontSize: 14 }}>{backupMessage}</p>}
+        {storageStatus.error && (
+          <p className="muted" role="status" style={{ margin: 0, fontSize: 13, color: 'var(--bad)' }}>
+            {s.lang === 'fr'
+              ? storageStatus.error
+              : 'Local storage warning: recent changes may not be safely saved. Export a backup as soon as possible.'}
+          </p>
+        )}
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>{s.lang === 'fr' ? 'La restauration remplace les parties et la progression actuellement présentes sur cet appareil.' : 'Restoring replaces the games and progress currently stored on this device.'}</p>
       </section>
     </main>
