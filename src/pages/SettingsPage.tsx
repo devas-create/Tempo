@@ -3,6 +3,9 @@ import { coachLine } from '../coach'
 import { Board } from '../components/Board'
 import { type BoardTheme, type Theme, type Tone } from '../settings'
 import type { MsgKey } from '../i18n'
+import { removeItems } from '../data/storage'
+import { GAMES_KEY } from '../data/games'
+import { TRAINING_KEY } from '../data/trainingProgress'
 
 const themes: Theme[] = ['auto', 'light', 'dark']
 const tones: Tone[] = ['kind', 'direct', 'tech', 'friend']
@@ -133,10 +136,10 @@ export function SettingsPage() {
         <div className="row" style={{ gap: 10 }}>
           <button className="btn ghost" disabled>{t('settings.export')}</button>
           <button className="btn ghost" style={{ color: 'var(--bad)', borderColor: 'var(--bad)' }}
-            onClick={() => {
+            onClick={async () => {
+              // Ne supprimer que les données Tempo, pas celles des autres applications du même site.
+              await removeItems([GAMES_KEY, TRAINING_KEY])
               try {
-                // Ne supprimer que les données Tempo, pas celles des autres applications du même site.
-                localStorage.removeItem('tempo.games')
                 localStorage.removeItem('tempo.settings')
               } catch {
                 // ignore

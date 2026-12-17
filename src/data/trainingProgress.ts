@@ -1,3 +1,5 @@
+import { getItem, setItem } from './storage'
+
 export type TrainingOutcome = 'independent' | 'assisted' | 'solution'
 
 export interface TrainingAttempt {
@@ -21,7 +23,7 @@ export interface ThemeProgress {
   trend: 'improving' | 'stable' | 'declining' | 'insufficient'
 }
 
-const STORAGE_KEY = 'tempo.training-progress'
+export const TRAINING_KEY = 'tempo.training-progress'
 const MAX_ATTEMPTS = 500
 const WINDOW_SIZE = 10
 const MIN_WINDOW_SAMPLE = 5
@@ -40,15 +42,9 @@ function isAttempt(value: unknown): value is TrainingAttempt {
 
 /** Lit uniquement les résultats d'entraînement valides, conservés localement. */
 export function loadTrainingAttempts(): TrainingAttempt[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return []
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter(isAttempt).slice(-MAX_ATTEMPTS)
-  } catch {
-    return []
-  }
+  const parsed = getItem<unknown>(TRAINING_KEY)
+  if (!Array.isArray(parsed)) return []
+  return parsed.filter(isAttempt).slice(-MAX_ATTEMPTS)
 }
 
 /** Enregistre une fin d'exercice, sans transmettre les données hors de l'appareil. */
@@ -62,7 +58,7 @@ export function recordTrainingAttempt(
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
       completedAt: Date.now(),
     })
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(attempts.slice(-MAX_ATTEMPTS)))
+    setItem(TRAINING_KEY, attempts.slice(-MAX_ATTEMPTS))
   } catch {
     // Le suivi est facultatif : un stockage indisponible ne bloque jamais l'exercice.
   }

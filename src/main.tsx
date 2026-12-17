@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createHashRouter, RouterProvider } from 'react-router-dom'
 import { SettingsProvider } from './SettingsProvider'
+import { initStorage } from './data/storage'
 import { Layout } from './components/Layout'
 import { Home } from './pages/Home'
 import { Import } from './pages/Import'
@@ -39,10 +40,13 @@ const router = createHashRouter([
   },
 ])
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <SettingsProvider>
-      <RouterProvider router={router} />
-    </SettingsProvider>
-  </StrictMode>,
-)
+// Les données (parties, progression) sont chargées une fois avant l'affichage : les pages les lisent ensuite sans attendre.
+initStorage().then(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <SettingsProvider>
+        <RouterProvider router={router} />
+      </SettingsProvider>
+    </StrictMode>,
+  )
+})
