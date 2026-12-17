@@ -65,6 +65,8 @@ try {
   check(fork.targets.includes('b6'), 'le roi doit être une cible de la fourchette')
   check(fork.targets.includes('e7'), 'la dame doit être une cible de la fourchette')
   equal(themes.detectForkAfterMove(forkPosition, 'c3b5'), null, 'un coup sans double attaque ne doit pas être une fourchette')
+  const unsafeForkPosition = '8/4q3/1k2p3/8/8/2N5/8/K7 w - - 0 1'
+  equal(themes.detectForkAfterMove(unsafeForkPosition, 'c3d5'), null, 'une fourchette dont la pièce attaquante peut être prise doit être rejetée')
   equal(themes.detectForkAfterMove(forkPosition, 'c3d5extra'), null, 'un coup mal formé ne doit pas être une fourchette')
 
   // 5. Double échec : le cavalier découvre la tour et donne lui-même échec.
@@ -100,6 +102,8 @@ try {
   equal(skewer.front, 'e1', 'le roi doit être la première cible de l’enfilade')
   equal(skewer.back, 'g1', 'la dame doit être derrière le roi')
   equal(patterns.detectSkewerAfterMove(skewerPosition, 'a2b2'), null, 'un coup sans alignement ne doit pas être une enfilade')
+  const unsafeSkewerPosition = '7K/8/8/8/8/8/R1n5/4k1q1 w - - 0 1'
+  equal(patterns.detectSkewerAfterMove(unsafeSkewerPosition, 'a2a1'), null, 'une enfilade portée par une pièce attaquée doit être rejetée')
 
   // 9. Pièce nouvellement exposée : signal géométrique testé séparément des diagnostics.
   const exposedPosition = '4r2k/8/8/8/8/8/4B3/K3R3 w - - 0 1'
