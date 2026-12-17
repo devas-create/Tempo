@@ -8,6 +8,7 @@ export interface MoveRecord {
   afterCp: number
   fen?: string // position avant mon coup
   bestUci?: string // meilleur coup selon Stockfish
+  bestPv?: string[] // variante principale Stockfish, en UCI (peut être absente sur les anciennes analyses)
   playedUci?: string // coup réellement joué, en UCI
 }
 
