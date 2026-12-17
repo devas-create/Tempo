@@ -61,7 +61,7 @@ export function buildPlayerProfile(games: AnalyzedGame[]): PlayerProfile {
   const previousMetrics = computeMetrics(previous)
   const previousByKey = new Map(previousMetrics.domains.map((domain) => [domain.key, domain]))
 
-  const skills = recentMetrics.domains.map((domain): PlayerSkillProfile => {
+  // La stabilité des pertes n'est pas une compétence : un score élevé peut aussi refléter des pertes constamment importantes.\n  const skills = recentMetrics.domains.filter((domain) => domain.key !== 'consistency').map((domain): PlayerSkillProfile => {
     const old = previousByKey.get(domain.key)
     const enough = recent.length >= MIN_GAMES
       && previous.length >= MIN_GAMES
