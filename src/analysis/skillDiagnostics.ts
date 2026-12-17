@@ -63,11 +63,11 @@ interface Counts {
 /**
  * Résume les motifs tactiques observables dans les parties importées.
  * Pour chaque coup, on compare le meilleur coup de Stockfish et le coup joué :
- * « trouvé » = le coup joué crée le motif ; « manqué » = seul le meilleur coup le crée
- * ET l'ignorer a coûté au moins MISSED_MIN_DROP_WP points de chances de gain.
- * Une faiblesse n'est dite récurrente qu'après au moins trois occasions manquées
- * réparties sur deux parties distinctes. Les motifs restent des heuristiques
- * géométriques, pas une preuve de gain forcé.
+ * « trouvé » = le coup joué crée le motif ; « manqué » = seul le meilleur coup le crée,
+ * sa PV Stockfish est présente et entièrement légale, ET l'ignorer a coûté au moins
+ * MISSED_MIN_DROP_WP points de chances de gain. Une faiblesse n'est dite récurrente
+ * qu'après au moins trois occasions manquées réparties sur trois parties distinctes.
+ * La PV valide la ligne calculée, pas la certitude d'un gain matériel ou forcé.
  */
 export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[] {
   const counts = new Map<DiagnosticThemeId, Counts>(
@@ -136,11 +136,14 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
     const played = themesCreatedBy(move.fen, playedUci)
     const best = themesCreatedBy(move.fen, move.bestUci)
     const costly = dropWp(move, game.color) >= MISSED_MIN_DROP_WP
+    // Les anciennes analyses n'ont pas de PV : elles peuvent compter les motifs joués,
+    // mais pas les occasions manquées, pour lesquelles le coup proposé doit être vérifié.
+    const bestLineVerified = isValidPrincipalVariation(move.fen, move.bestUci, move.bestPv)
 
     for (const id of DIAGNOSTIC_THEME_IDS) {
       if (id === 'hanging-piece') continue
       if (played.has(id)) result[id].found += 1
-      else if (best.has(id) && costly) result[id].missed += 1
+      else if (best.has(id) && costly && bestLineVerified) result[id].missed += 1
     }
 
     // Le signal géométrique « pièce en prise » est volontairement non comptabilisé.
@@ -184,5 +187,29 @@ function sanToUci(move: MoveRecord): string | undefined {
     return result ? result.from + result.to + (result.promotion ?? '') : undefined
   } catch {
     return undefined
+  }
+}
+
+/**
+ * Vérifie que la PV enregistrée commence par le meilleur coup annoncé et que chaque
+ * demi-coup peut être rejoué légalement depuis la position. Cela écarte les lignes
+ * absentes, tronquées de façon incohérente ou associées à un autre coup.
+ */
+function isValidPrincipalVariation(fen: string, bestUci: string, pv?: string[]): boolean {
+  if (!pv?.length || pv[0] !== bestUci) return false
+  try {
+    const position = new Chess(fen)
+    for (const uci of pv) {
+      if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return false
+      const move = position.move({
+        from: uci.slice(0, 2),
+        to: uci.slice(2, 4),
+        promotion: uci[4],
+      })
+      if (!move) return false
+    }
+    return true
+  } catch {
+    return false
   }
 }
