@@ -8,7 +8,7 @@ App d'entraînement aux échecs : entre ton pseudo Chess.com, Stockfish analyse 
 - react-router-dom (routing en mode hash, pas de serveur requis)
 - Moteur : Stockfish.js (WebAssembly, avec repli asm.js), tournant dans un Web Worker
 - chess.js (règles, PGN) + react-chessboard (échiquier)
-- Stockage dans `localStorage` : réglages (`tempo.settings` : langue fr/en, thème auto/clair/sombre, ton du coach, classement visé, pseudo, thème d'échiquier) et parties analysées (`tempo.games`, 30 maximum)
+- Stockage local, sans serveur : réglages dans `localStorage` (`tempo.settings` : langue fr/en, thème auto/clair/sombre, ton du coach, classement visé, pseudo, thème d'échiquier) ; parties analysées (200 maximum) et progression d'entraînement dans IndexedDB, avec migration automatique depuis `localStorage` et repli sur `localStorage` si IndexedDB est indisponible
 - Déploiement : GitHub Pages (workflow `deploy.yml`), PWA avec service worker (réseau d'abord, cache en secours)
 
 ## Démarrer
@@ -35,7 +35,7 @@ Ce même build est lancé automatiquement sur chaque pull request (`.github/work
 src/
   main.tsx              point d'entrée + routing
   SettingsProvider.tsx  contexte réglages
-  settings.ts           schéma des réglages, thèmes d'échiquier, localStorage
+  settings.ts           schéma des réglages, thèmes d'échiquier, localStorage (réglages uniquement)
   i18n.ts               traductions fr/en
   coach.ts              phrases du coach (gabarits ; à remplacer par un LLM plus tard)
   components/           Layout, Logo, Board (échiquier + flèches), Charts (radar, courbe d'Elo)
@@ -45,7 +45,7 @@ src/
   analysis/             analyse des parties, métriques, diagnostics de compétences,
                         détection de motifs tactiques (fourchette, échec double, pièce en prise, clouage),
                         recommandations d'entraînement
-  data/                 parties analysées (localStorage), progression d'entraînement, fiches concepts
+  data/                 storage.ts (IndexedDB + cache mémoire), parties analysées, progression d'entraînement, fiches concepts
 public/engine/          moteur Stockfish
 ```
 
@@ -67,7 +67,7 @@ public/engine/          moteur Stockfish
 - L'analyse est à profondeur fixe (12) : suffisante pour repérer les grosses erreurs, légère pour qualifier une tactique.
 - Seuls quatre motifs tactiques sont détectés, par géométrie : ce sont des indices, pas des preuves de gain forcé.
 - L'ouverture n'est pas traitée à part : Stockfish juge tous les coups de la même façon.
-- `localStorage` est limité en taille ; un stockage plus robuste (IndexedDB) est prévu.
+- Les données restent sur l'appareil et le navigateur utilisés : pas de synchronisation entre appareils (elle demandera des comptes et un serveur, plus tard).
 
 ## Licence
 
