@@ -2,6 +2,8 @@ export interface EngineScore {
   cp: number
   mate: number | null
   best?: string
+  /** Variante principale UCI fournie par Stockfish, depuis la position évaluée. */
+  pv?: string[]
 }
 
 interface Waiter {
@@ -84,10 +86,15 @@ export class StockfishEngine {
     const bm = await this.waitFor((l) => l.startsWith('bestmove'), 60000)
     const best = bm.split(' ')[1]
     const bestUci = best && best !== '(none)' ? best : undefined
+    // Stockfish émet la PV sur la même ligne info que son score de profondeur finale.
+    const pvMatch = this.lastInfoLine.match(/\bpv\s+(.+)$/)
+    const pv = pvMatch?.[1].trim().split(/\s+/).filter(Boolean)
     const m = this.lastInfoLine.match(/score (cp|mate) (-?\d+)/)
-    if (!m) return { cp: 0, mate: null, best: bestUci }
+    if (!m) return { cp: 0, mate: null, best: bestUci, pv }
     const v = parseInt(m[2], 10)
-    return m[1] === 'cp' ? { cp: v, mate: null, best: bestUci } : { cp: 0, mate: v, best: bestUci }
+    return m[1] === 'cp'
+      ? { cp: v, mate: null, best: bestUci, pv }
+      : { cp: 0, mate: v, best: bestUci, pv }
   }
 
   terminate(): void {
