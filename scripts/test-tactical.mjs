@@ -45,11 +45,11 @@ try {
   equal(patterns.detectPromotionAfterMove(promotionPosition, 'a7a8k'), false, 'un suffixe de promotion invalide doit être rejeté')
   equal(patterns.detectPromotionAfterMove(start, 'e2e4'), false, 'un coup ordinaire ne doit pas être une promotion')
 
-  // 4. Fourchette : cavalier d5 attaque le roi f6 et la dame e7.
+  // 4. Fourchette : cavalier d5 attaque le roi b6 et la dame e7.
   const forkPosition = '8/4q3/1k6/8/8/2N5/8/K7 w - - 0 1'
   const fork = themes.detectForkAfterMove(forkPosition, 'c3d5')
   check(fork, 'la fourchette doit être détectée')
-  check(fork.targets.includes('f6'), 'le roi doit être une cible de la fourchette')
+  check(fork.targets.includes('b6'), 'le roi doit être une cible de la fourchette')
   check(fork.targets.includes('e7'), 'la dame doit être une cible de la fourchette')
   equal(themes.detectForkAfterMove(forkPosition, 'c3b5'), null, 'un coup sans double attaque ne doit pas être une fourchette')
   equal(themes.detectForkAfterMove(forkPosition, 'c3d5extra'), null, 'un coup mal formé ne doit pas être une fourchette')
@@ -124,7 +124,7 @@ try {
   equal(getForkDiagnostic([makeGame('valid', 'a1b1')]).missed, 1, 'une PV légale et alignée doit permettre de compter une occasion manquée')
   equal(getForkDiagnostic([makeGame('missing', 'a1b1', undefined)]).missed, 0, 'une PV absente ne doit jamais compter comme occasion manquée')
   equal(getForkDiagnostic([makeGame('wrong-first', 'a1b1', ['a1b1', 'b6a6'])]).missed, 0, 'une PV qui ne commence pas par le meilleur coup doit être rejetée')
-  equal(getForkDiagnostic([makeGame('illegal-reply', 'a1b1', ['c3d5', 'b6b7'])]).missed, 0, 'une PV contenant une réponse illégale doit être rejetée')
+  equal(getForkDiagnostic([makeGame('illegal-reply', 'a1b1', ['c3d5', 'b6c7'])]).missed, 0, 'une PV contenant une réponse illégale doit être rejetée')
   equal(getForkDiagnostic([makeGame('malformed-pv', 'a1b1', ['c3d5', 'b6a6extra'])]).missed, 0, 'une PV mal formée doit être rejetée')
   equal(getForkDiagnostic([makeGame('played-found', 'c3d5')]).found, 1, 'un motif réellement joué doit être compté comme trouvé')
 
