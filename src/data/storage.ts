@@ -138,3 +138,18 @@ export async function removeItems(keys: string[]): Promise<void> {
     // ignore
   }
 }
+
+/** Écrit une valeur et attend la confirmation de persistance avant de poursuivre. */
+export async function setItemAndWait(key: string, value: unknown): Promise<void> {
+  if (db) {
+    await write((store) => store.put(value, key))
+    cache.set(key, value)
+    return
+  }
+  writeLegacy(key, value)
+  const persisted = readLegacy(key)
+  if (persisted === undefined || JSON.stringify(persisted) !== JSON.stringify(value)) {
+    throw new Error('Le stockage local ne peut pas confirmer cette sauvegarde.')
+  }
+  cache.set(key, value)
+}
