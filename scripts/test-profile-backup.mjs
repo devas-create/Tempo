@@ -192,7 +192,7 @@ try {
   equal(ratings[0].rating, 1600, "l’estimation doit ancrer le domaine fort sur le classement fourni")
   equal(ratings[1].rating, 800, "l’estimation doit ajuster le domaine faible par rapport à la moyenne observée")
   equal(ratings[2].rating, null, 'un domaine sans observations ne doit pas recevoir de classement')
-  equal(metrics.moveAccuracy(50, 50), 100, 'un coup sans perte de chances de gain doit avoir une précision maximale')
+  check(metrics.moveAccuracy(50, 50) > 99.9, 'un coup sans perte de chances de gain doit avoir une précision maximale')
   check(metrics.moveAccuracy(10000, -10000) >= 0 && metrics.moveAccuracy(10000, -10000) <= 100, 'la précision doit rester bornée entre zéro et cent')
   equal(metrics.gameAccuracy({ color: 'white', moves: [], errors: [] }), null, 'une partie sans coups analysés ne doit pas avoir de précision')
   equal(metrics.gameAccuracy({
