@@ -42,7 +42,6 @@ export interface AnalyzedGame {
 
 export const GAMES_KEY = 'tempo.games'
 // La limite de 30 venait de localStorage ; IndexedDB permet d'en garder bien plus.
-const MAX_GAMES = 200
 
 export function loadGames(): AnalyzedGame[] {
   const stored = getItem<unknown>(GAMES_KEY)
@@ -51,7 +50,7 @@ export function loadGames(): AnalyzedGame[] {
 
 export function saveGames(games: AnalyzedGame[]): void {
   const existing = loadGames().filter((g) => !games.some((n) => n.id === g.id))
-  setItem(GAMES_KEY, [...existing, ...games].slice(-MAX_GAMES))
+  setItem(GAMES_KEY, [...existing, ...games])
 }
 
 export function findGame(id: string): AnalyzedGame | undefined {
