@@ -39,7 +39,7 @@ export function getStorageStatus(): StorageStatus {
 /** S'abonne aux changements de disponibilité ou d'erreur du stockage. */
 export function subscribeStorageStatus(listener: (status: StorageStatus) => void): () => void {
   statusListeners.add(listener)
-  return () => statusListeners.delete(listener)
+  return () => { statusListeners.delete(listener) }
 }
 
 function openDb(): Promise<IDBDatabase> {
