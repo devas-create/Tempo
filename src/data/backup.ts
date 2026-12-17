@@ -1,6 +1,6 @@
 import { loadGames, GAMES_KEY } from './games'
 import { loadTrainingAttempts, TRAINING_KEY, type TrainingAttempt } from './trainingProgress'
-import { getItem, setItemAndWait } from './storage'
+import { setItemsAndWait } from './storage'
 import { defaultSettings, loadSettings, saveSettings, type Settings } from '../settings'
 
 const BACKUP_FORMAT = 'tempo-local-backup'
@@ -49,21 +49,32 @@ export async function restoreBackup(value: unknown): Promise<void> {
   if (!Array.isArray(backup.games) || !Array.isArray(backup.trainingAttempts) || !backup.settings || typeof backup.settings !== 'object') {
     throw new Error('La sauvegarde ne contient pas toutes les données attendues.')
   }
-  const gamesValid = backup.games.every((game) => !!game && typeof game.id === 'string'
-    && typeof game.date === 'string' && Array.isArray(game.errors))
+  const gamesValid = backup.games.every((game) => !!game
+    && typeof game.id === 'string'
+    && typeof game.opponent === 'string'
+    && (game.color === 'white' || game.color === 'black')
+    && (game.result === 'win' || game.result === 'loss' || game.result === 'draw')
+    && typeof game.date === 'string'
+    && typeof game.url === 'string'
+    && typeof game.timeClass === 'string'
+    && Array.isArray(game.errors)
+    && (game.moves === undefined || Array.isArray(game.moves)))
   if (!gamesValid || !backup.trainingAttempts.every(isTrainingAttempt)) {
     throw new Error('Certaines données de la sauvegarde sont invalides.')
   }
 
-  await setItemAndWait(GAMES_KEY, backup.games)
-  await setItemAndWait(TRAINING_KEY, backup.trainingAttempts)
   const settings = { ...defaultSettings, ...backup.settings }
+  const validSettings = (settings.lang === 'fr' || settings.lang === 'en')
+    && (settings.theme === 'auto' || settings.theme === 'light' || settings.theme === 'dark')
+    && (settings.tone === 'kind' || settings.tone === 'direct' || settings.tone === 'tech' || settings.tone === 'friend')
+    && Number.isFinite(settings.target)
+    && typeof settings.pseudo === 'string'
+    && (settings.board === 'tempo' || settings.board === 'classic' || settings.board === 'walnut' || settings.board === 'slate' || settings.board === 'onyx')
+  if (!validSettings) throw new Error('Les réglages de cette sauvegarde sont invalides.')
+
+  await setItemsAndWait({ [GAMES_KEY]: backup.games, [TRAINING_KEY]: backup.trainingAttempts })
   saveSettings(settings)
   if (JSON.stringify(loadSettings()) !== JSON.stringify(settings)) {
     throw new Error('Les réglages n’ont pas pu être restaurés.')
   }
-}
-
-export function hasLocalPlayerData(): boolean {
-  return loadGames().length > 0 || loadTrainingAttempts().length > 0 || getItem(GAMES_KEY) !== undefined
 }
