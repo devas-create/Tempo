@@ -33,6 +33,7 @@ try {
   equal(patterns.playUci(start, 'e7e8k'), null, 'un suffixe de promotion invalide doit être refusé')
 
   // Coups spéciaux : roque, prise en passant et variantes de promotion.
+  const promotionPosition = '4k3/P7/8/8/8/8/8/4K3 w - - 0 1'
   const castlingPosition = 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1'
   check(patterns.playUci(castlingPosition, 'e1g1'), 'le roque légal doit être accepté')
   const enPassantPosition = '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1'
@@ -52,7 +53,6 @@ try {
   equal(patterns.detectMateAfterMove(foolsMateBefore, 'd8h4x'), false, 'un coup mal formé ne doit pas produire de mat')
 
   // 3. Promotion : positive, absence de promotion et promotion illégale.
-  const promotionPosition = '4k3/P7/8/8/8/8/8/4K3 w - - 0 1'
   equal(patterns.detectPromotionAfterMove(promotionPosition, 'a7a8q'), true, 'une promotion légale doit être reconnue')
   equal(patterns.detectPromotionAfterMove(promotionPosition, 'a7a8'), false, 'une promotion sans suffixe doit être rejetée')
   equal(patterns.detectPromotionAfterMove(promotionPosition, 'a7a8k'), false, 'un suffixe de promotion invalide doit être rejeté')
