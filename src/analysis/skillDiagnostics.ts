@@ -79,12 +79,12 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
     for (const id of DIAGNOSTIC_THEME_IDS) {
       const { found, missed } = perTheme[id]
       const item = counts.get(id)!
-      item.found += found
-      item.missed += missed
       // Le détecteur « pièce en prise » est uniquement géométrique :
       // il ne vérifie ni les échanges ni les coups intermédiaires. On le retire
       // des statistiques jusqu'à disposer d'une validation par variante Stockfish.
       if (id === 'hanging-piece') continue
+      item.found += found
+      item.missed += missed
       if (found + missed > 0) item.games.add(game.id)
       if (missed > 0) item.missedGames.add(game.id)
     }
