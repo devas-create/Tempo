@@ -207,6 +207,11 @@ export function Bilan() {
               ? `Comparaison des ${playerProfile.recentGames} parties les plus récentes avec les ${playerProfile.previousGames} précédentes. Une tendance n’est affichée qu’avec assez de données dans les deux périodes.`
               : `Comparing your ${playerProfile.recentGames} most recent games with the ${playerProfile.previousGames} before them. Trends appear only when both periods have enough data.`}
           </span>
+          <span className="muted" style={{ fontSize: 12 }}>
+            {s.lang === 'fr'
+              ? 'La stabilité des pertes est volontairement exclue : elle ne mesure pas la qualité du jeu.'
+              : 'Loss stability is intentionally excluded: it does not measure playing strength.'}
+          </span>
         </div>
         <div className="ranking" style={{ marginTop: 14 }}>
           {playerProfile.skills.map((skill) => {
