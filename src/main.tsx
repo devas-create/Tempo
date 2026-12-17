@@ -13,6 +13,7 @@ import { Concepts } from './pages/Concepts'
 import { Concept } from './pages/Concept'
 import { Analyse } from './pages/Analyse'
 import { SettingsPage } from './pages/SettingsPage'
+import { StatisticsGuide } from './pages/StatisticsGuide'
 import './index.css'
 
 if ('serviceWorker' in navigator) {
@@ -30,6 +31,7 @@ const router = createHashRouter([
       { path: '/', element: <Home /> },
       { path: '/import', element: <Import /> },
       { path: '/bilan', element: <Bilan /> },
+      { path: '/statistiques', element: <StatisticsGuide /> },
       { path: '/parties', element: <Parties /> },
       { path: '/parties/:id', element: <Analyse /> },
       { path: '/exercices', element: <Exercices /> },
