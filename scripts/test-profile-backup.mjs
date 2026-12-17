@@ -229,7 +229,7 @@ try {
   const exported = backup.createBackup()
   equal(exported.format, 'tempo-local-backup', "l’export doit utiliser le format Tempo")
   equal(exported.version, 1, 'la version du format doit être présente')
-  equal(exported.games[0].id, 'new-game', 'l'export doit inclure les parties restaurées')
+  equal(exported.games[0].id, 'new-game', "l’export doit inclure les parties restaurées")
   equal(exported.trainingAttempts[0].id, 'new-attempt', 'l'export doit inclure la progression')
   equal(exported.settings.pseudo, 'nouveau', 'l'export doit inclure les réglages')
   check(Number.isFinite(Date.parse(exported.exportedAt)), "la date d’export doit être un horodatage ISO valide")
