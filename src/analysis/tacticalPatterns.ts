@@ -35,7 +35,9 @@ const contextCache = new Map<string, MoveContext | null>()
 
 /** Joue un coup UCI sur une position et renvoie les positions avant/après, ou null si le coup est illégal. */
 export function playUci(fen: string, uci?: string): MoveContext | null {
-  if (!uci || uci.length < 4) return null
+  // Refuser les UCI mal formés au lieu d'ignorer silencieusement les caractères en trop.
+  // Une promotion est représentée par exactement un suffixe q, r, b ou n.
+  if (!uci || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return null
   const key = fen + '|' + uci
   const cached = contextCache.get(key)
   if (cached !== undefined) return cached
