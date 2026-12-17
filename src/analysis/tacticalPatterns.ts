@@ -81,7 +81,8 @@ export function detectMateAfterMove(fen: string, uci?: string): boolean {
 /** Le coup est une promotion de pion. */
 export function detectPromotionAfterMove(fen: string, uci?: string): boolean {
   if (!uci || uci.length < 5) return false
-  return playUci(fen, uci) !== null
+  const played = playUci(fen, uci)
+  return !!played && played.moved.piece === 'p' && !!played.moved.promotion
 }
 
 export interface DiscoveredAttackCandidate {

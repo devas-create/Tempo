@@ -32,26 +32,41 @@ try {
   equal(patterns.playUci('FEN invalide', 'e2e4'), null, 'une FEN invalide doit être refusée')
   equal(patterns.playUci(start, 'e7e8k'), null, 'un suffixe de promotion invalide doit être refusé')
 
+  // Coups spéciaux : roque, prise en passant et variantes de promotion.
+  const promotionPosition = '4k3/P7/8/8/8/8/8/4K3 w - - 0 1'
+  const castlingPosition = 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1'
+  check(patterns.playUci(castlingPosition, 'e1g1'), 'le roque légal doit être accepté')
+  const enPassantPosition = '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1'
+  check(patterns.playUci(enPassantPosition, 'e5d6'), 'la prise en passant légale doit être acceptée')
+  equal(patterns.playUci(start, 'e2e2'), null, 'un coup sans déplacement doit être refusé')
+  for (const promotion of ['q', 'r', 'b', 'n']) {
+    equal(patterns.detectPromotionAfterMove(promotionPosition, 'a7a8' + promotion), true, 'la promotion ' + promotion + ' doit être reconnue')
+  }
+  const rookMovePosition = '4k3/8/8/8/8/8/8/4K2R w - - 0 1'
+  equal(patterns.detectPromotionAfterMove(rookMovePosition, 'h1h2q'), false, 'une pièce non pion ne doit jamais être classée comme promotion')
+
   // 2. Mat : positif, faux positif et coup illégal.
   const foolsMateBefore = 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2'
   equal(patterns.detectMateAfterMove(foolsMateBefore, 'd8h4'), true, 'le mat du berger inversé doit être reconnu')
-  equal(patterns.detectMateAfterMove(foolsMateBefore, 'd8h5'), false, 'un échec non mat ne doit pas être classé mat')
+  const nonMateCheckPosition = '4k3/8/8/8/8/8/8/K3R3 w - - 0 1'
+  equal(patterns.detectMateAfterMove(nonMateCheckPosition, 'e1e2'), false, 'un échec qui laisse des cases de fuite ne doit pas être classé mat')
   equal(patterns.detectMateAfterMove(foolsMateBefore, 'd8h4x'), false, 'un coup mal formé ne doit pas produire de mat')
 
   // 3. Promotion : positive, absence de promotion et promotion illégale.
-  const promotionPosition = '4k3/P7/8/8/8/8/8/4K3 w - - 0 1'
   equal(patterns.detectPromotionAfterMove(promotionPosition, 'a7a8q'), true, 'une promotion légale doit être reconnue')
   equal(patterns.detectPromotionAfterMove(promotionPosition, 'a7a8'), false, 'une promotion sans suffixe doit être rejetée')
   equal(patterns.detectPromotionAfterMove(promotionPosition, 'a7a8k'), false, 'un suffixe de promotion invalide doit être rejeté')
   equal(patterns.detectPromotionAfterMove(start, 'e2e4'), false, 'un coup ordinaire ne doit pas être une promotion')
 
-  // 4. Fourchette : cavalier d5 attaque le roi f6 et la dame e7.
-  const forkPosition = '8/4q3/5k2/8/8/2N5/8/K7 w - - 0 1'
+  // 4. Fourchette : cavalier d5 attaque le roi b6 et la dame e7.
+  const forkPosition = '8/4q3/1k6/8/8/2N5/8/K7 w - - 0 1'
   const fork = themes.detectForkAfterMove(forkPosition, 'c3d5')
   check(fork, 'la fourchette doit être détectée')
-  check(fork.targets.includes('f6'), 'le roi doit être une cible de la fourchette')
+  check(fork.targets.includes('b6'), 'le roi doit être une cible de la fourchette')
   check(fork.targets.includes('e7'), 'la dame doit être une cible de la fourchette')
   equal(themes.detectForkAfterMove(forkPosition, 'c3b5'), null, 'un coup sans double attaque ne doit pas être une fourchette')
+  const unsafeForkPosition = '8/4q3/1k2p3/8/8/2N5/8/K7 w - - 0 1'
+  equal(themes.detectForkAfterMove(unsafeForkPosition, 'c3d5'), null, 'une fourchette dont la pièce attaquante peut être prise doit être rejetée')
   equal(themes.detectForkAfterMove(forkPosition, 'c3d5extra'), null, 'un coup mal formé ne doit pas être une fourchette')
 
   // 5. Double échec : le cavalier découvre la tour et donne lui-même échec.
@@ -69,14 +84,15 @@ try {
   const relativePin = pins.detectPinsAfterMove(relativePinPosition, 'c4b5')
   check(relativePin.some((item) => item.pinner === 'b5' && item.pinned === 'c6' && item.target === 'e8' && item.pinType === 'relative'), 'le clouage relatif doit être reconnu')
   equal(pins.detectPinsAfterMove(absolutePinPosition, 'c4b5extra').length, 0, 'un coup mal formé ne doit pas créer de clouage')
-  equal(pins.detectPinsAfterMove(absolutePinPosition, 'c4c5').length, 0, 'un coup qui ne crée pas de ligne ne doit pas créer le clouage attendu')
+  equal(pins.detectPinsAfterMove(absolutePinPosition, 'c4d5').length, 0, 'un coup qui ne crée pas de ligne ne doit pas créer le clouage attendu')
 
   // 7. Attaque à la découverte : la tour a1 révèle une attaque sur la dame a8.
   const discoveredPosition = 'q3k3/8/8/8/8/8/N7/R3K3 w - - 0 1'
   const discovered = patterns.detectDiscoveredAttackAfterMove(discoveredPosition, 'a2b4')
   check(discovered, 'l’attaque à la découverte doit être détectée')
   check(discovered.targets.includes('a8'), 'la dame a8 doit être la cible révélée')
-  equal(patterns.detectDiscoveredAttackAfterMove(discoveredPosition, 'a2c3'), null, 'un déplacement qui ne révèle aucune ligne ne doit pas être classé')
+  const noDiscoveredLinePosition = 'q3k3/8/8/8/8/8/N7/4K3 w - - 0 1'
+  equal(patterns.detectDiscoveredAttackAfterMove(noDiscoveredLinePosition, 'a2c3'), null, 'sans pièce glissante derrière le cavalier, aucune attaque à la découverte ne doit être signalée')
   equal(patterns.detectDiscoveredAttackAfterMove(discoveredPosition, 'a2b4extra'), null, 'un coup mal formé ne doit pas déclencher le détecteur')
 
   // 8. Enfilade : la tour donne échec au roi et attaque la dame derrière lui.
@@ -86,6 +102,8 @@ try {
   equal(skewer.front, 'e1', 'le roi doit être la première cible de l’enfilade')
   equal(skewer.back, 'g1', 'la dame doit être derrière le roi')
   equal(patterns.detectSkewerAfterMove(skewerPosition, 'a2b2'), null, 'un coup sans alignement ne doit pas être une enfilade')
+  const unsafeSkewerPosition = '7K/8/8/8/8/8/R1n5/4k1q1 w - - 0 1'
+  equal(patterns.detectSkewerAfterMove(unsafeSkewerPosition, 'a2a1'), null, 'une enfilade portée par une pièce attaquée doit être rejetée')
 
   // 9. Pièce nouvellement exposée : signal géométrique testé séparément des diagnostics.
   const exposedPosition = '4r2k/8/8/8/8/8/4B3/K3R3 w - - 0 1'
@@ -97,7 +115,7 @@ try {
   // 10. Les diagnostics « manqués » exigent une PV présente, alignée et entièrement légale.
   // La meilleure suite c3-d5 crée une fourchette ; le coup joué a1-b1 ne la crée pas.
   const diagnosticFen = forkPosition
-  const validPv = ['c3d5', 'f6g7']
+  const validPv = ['c3d5', 'b6a6']
   const makeGame = (id, playedUci, bestPv = validPv, bestUci = 'c3d5') => ({
     id,
     opponent: 'test',
@@ -121,11 +139,16 @@ try {
   const getForkDiagnostic = (games) => diagnostics.detectSkillDiagnostics(games).find((item) => item.themeId === 'fork')
 
   equal(getForkDiagnostic([makeGame('valid', 'a1b1')]).missed, 1, 'une PV légale et alignée doit permettre de compter une occasion manquée')
-  equal(getForkDiagnostic([makeGame('missing', 'a1b1', undefined)]).missed, 0, 'une PV absente ne doit jamais compter comme occasion manquée')
-  equal(getForkDiagnostic([makeGame('wrong-first', 'a1b1', ['a1b1', 'f6g7'])]).missed, 0, 'une PV qui ne commence pas par le meilleur coup doit être rejetée')
-  equal(getForkDiagnostic([makeGame('illegal-reply', 'a1b1', ['c3d5', 'f6f7'])]).missed, 0, 'une PV contenant une réponse illégale doit être rejetée')
-  equal(getForkDiagnostic([makeGame('malformed-pv', 'a1b1', ['c3d5', 'f6g7extra'])]).missed, 0, 'une PV mal formée doit être rejetée')
+  equal(getForkDiagnostic([makeGame('missing', 'a1b1', null)]).missed, 0, 'une PV absente ne doit jamais compter comme occasion manquée')
+  equal(getForkDiagnostic([makeGame('wrong-first', 'a1b1', ['a1b1', 'b6a6'])]).missed, 0, 'une PV qui ne commence pas par le meilleur coup doit être rejetée')
+  equal(getForkDiagnostic([makeGame('illegal-reply', 'a1b1', ['c3d5', 'b6c7'])]).missed, 0, 'une PV contenant une réponse illégale doit être rejetée')
+  equal(getForkDiagnostic([makeGame('malformed-pv', 'a1b1', ['c3d5', 'b6a6extra'])]).missed, 0, 'une PV mal formée doit être rejetée')
   equal(getForkDiagnostic([makeGame('played-found', 'c3d5')]).found, 1, 'un motif réellement joué doit être compté comme trouvé')
+  equal(getForkDiagnostic([makeGame('played-without-pv', 'c3d5', null)]).found, 1, 'un motif joué doit rester compté même sur une ancienne analyse sans PV')
+  const lowCostGame = makeGame('low-cost', 'a1b1')
+  lowCostGame.moves[0].beforeCp = 20
+  lowCostGame.moves[0].afterCp = 15
+  equal(getForkDiagnostic([lowCostGame]).missed, 0, 'une occasion proposée par Stockfish sans perte significative ne doit pas être comptée comme manquée')
 
   // 11. Seuils de preuve : trois parties distinctes pour une récurrence.
   equal(getForkDiagnostic([makeGame('miss-1', 'a1b1'), makeGame('miss-2', 'a1b1')]).evidence, 'isolated', 'deux parties ne suffisent pas à déclarer une faiblesse récurrente')
@@ -138,8 +161,81 @@ try {
     ...Array.from({ length: 10 }, (_, index) => makeGame('found-' + index, 'c3d5')),
   ]
   equal(getForkDiagnostic(lowRateGames).evidence, 'isolated', 'un taux d’occasions manquées inférieur à 25 % ne doit pas être récurrent')
+  const boundaryRateGames = [
+    makeGame('miss-boundary-a', 'a1b1'),
+    makeGame('miss-boundary-b', 'a1b1'),
+    makeGame('miss-boundary-c', 'a1b1'),
+    ...Array.from({ length: 9 }, (_, index) => makeGame('found-boundary-' + index, 'c3d5')),
+  ]
+  equal(getForkDiagnostic(boundaryRateGames).missedRate, 0.25, 'le taux de 25 % doit être calculé précisément')
+  equal(getForkDiagnostic(boundaryRateGames).evidence, 'recurring', 'un taux exactement égal à 25 % doit satisfaire le seuil de récurrence')
   equal(getForkDiagnostic(threeMisses).missedRate, 1, 'le taux doit être calculé sur les occasions observées')
   equal(diagnostics.detectSkillDiagnostics([makeGame('hanging-excluded', 'a1b1')]).find((item) => item.themeId === 'hanging-piece').opportunities, 0, 'le signal géométrique pièce en prise reste exclu des statistiques')
+
+  // 12. Vérifie le passage complet des motifs jusqu'aux diagnostics, pas seulement les détecteurs isolés.
+  const diagnosticGame = ({ id, fen, bestUci, playedUci, color = 'white' }) => ({
+    id,
+    opponent: 'test',
+    color,
+    result: 'loss',
+    date: '2026-01-01',
+    url: '',
+    timeClass: 'rapid',
+    errors: [],
+    moves: [{
+      ply: 1,
+      san: 'test',
+      beforeCp: color === 'white' ? 500 : -500,
+      afterCp: color === 'white' ? -500 : 500,
+      fen,
+      bestUci,
+      bestPv: [bestUci],
+      playedUci,
+    }],
+  })
+  const assertMissedTheme = (themeId, game, label) => {
+    const item = diagnostics.detectSkillDiagnostics([game]).find((entry) => entry.themeId === themeId)
+    equal(item.missed, 1, label + ' doit traverser le pipeline de diagnostic avec une PV légale')
+    equal(item.evidence, 'isolated', label + ' sur une seule partie doit rester isolé')
+  }
+
+  assertMissedTheme('mate', diagnosticGame({
+    id: 'diag-mate',
+    fen: foolsMateBefore,
+    bestUci: 'd8h4',
+    playedUci: 'b8c6',
+    color: 'black',
+  }), 'le mat')
+  assertMissedTheme('promotion', diagnosticGame({
+    id: 'diag-promotion',
+    fen: promotionPosition,
+    bestUci: 'a7a8q',
+    playedUci: 'e1d1',
+  }), 'la promotion')
+  assertMissedTheme('double-check', diagnosticGame({
+    id: 'diag-double-check',
+    fen: doubleCheckPosition,
+    bestUci: 'e4f6',
+    playedUci: 'e4d2',
+  }), 'le double échec')
+  assertMissedTheme('pin', diagnosticGame({
+    id: 'diag-pin',
+    fen: absolutePinPosition,
+    bestUci: 'c4b5',
+    playedUci: 'c4d5',
+  }), 'le clouage')
+  assertMissedTheme('discovered-attack', diagnosticGame({
+    id: 'diag-discovered',
+    fen: discoveredPosition,
+    bestUci: 'a2b4',
+    playedUci: 'e1d1',
+  }), 'l’attaque à la découverte')
+  assertMissedTheme('skewer', diagnosticGame({
+    id: 'diag-skewer',
+    fen: skewerPosition,
+    bestUci: 'a2a1',
+    playedUci: 'a2b2',
+  }), 'l’enfilade')
 
   console.log(`Tactical regression checks: ${checks} assertions passed`)
 } finally {
