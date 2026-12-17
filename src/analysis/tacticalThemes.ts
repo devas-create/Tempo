@@ -1,5 +1,6 @@
-import { Chess } from 'chess.js'
+import { Chess, type Square } from 'chess.js'
 import type { AnalyzedGame, MoveRecord } from '../data/games'
+import { isSafe, playUci, value } from './tacticalPatterns'
 
 export interface ForkCandidate {
   moveUci: string
@@ -24,49 +25,45 @@ export interface TacticalThemeReport {
 }
 
 /**
- * Détecte un motif géométrique de fourchette après un coup candidat.
- * Ce détecteur identifie les pièces attaquées, mais ne prétend pas prouver
- * que la fourchette gagne du matériel : les défenses adverses demandent
- * une validation tactique plus poussée.
+ * Détecte une fourchette après un coup candidat : la pièce jouée attaque au moins deux cibles
+ * qui « valent le coup » (le roi, une pièce plus chère qu'elle, ou une pièce importante non
+ * défendue) et elle reste en sécurité sur sa case. Ce n'est pas une preuve de gain forcé :
+ * clouages et coups intermédiaires peuvent encore changer l'issue.
  */
 export function detectForkAfterMove(fen: string, uci?: string): ForkCandidate | null {
   if (!uci || uci.length < 4) return null
 
   try {
-    const chess = new Chess(fen)
+    const played = playUci(fen, uci)
+    if (!played) return null
+    const chess = played.after
     const from = uci.slice(0, 2)
     const to = uci.slice(2, 4)
-    const moved = chess.move({ from, to, promotion: uci[4] })
-    if (!moved) return null
 
     const board = chess.board()
     const file = to.charCodeAt(0) - 97
     const rank = Number(to[1])
     const row = 8 - rank
     const attacker = board[row]?.[file]
-    if (!attacker) return null
+    if (!attacker || attacker.type === 'k') return null
 
+    const attackerValue = value(attacker.type)
     const targets: string[] = []
     for (let r = 0; r < 8; r++) {
       for (let f = 0; f < 8; f++) {
         const target = board[r][f]
         if (!target || target.color === attacker.color) continue
-        const targetSquare = String.fromCharCode(97 + f) + String(8 - r)
-        if (pieceAttacks(attacker.type, attacker.color, file, rank, f, 8 - r, board)) {
-          targets.push(targetSquare)
-        }
+        if (!pieceAttacks(attacker.type, attacker.color, file, rank, f, 8 - r, board)) continue
+        const targetSquare = (String.fromCharCode(97 + f) + String(8 - r)) as Square
+        const worthIt =
+          target.type === 'k' ||
+          value(target.type) > attackerValue ||
+          (value(target.type) >= 3 && chess.attackers(targetSquare, target.color).length === 0)
+        if (worthIt) targets.push(targetSquare)
       }
     }
 
-    const attackerValue = pieceValue(attacker.type)
-    const hasValuableTarget = targets.some((square) => {
-      const targetFile = square.charCodeAt(0) - 97
-      const targetRank = Number(square[1])
-      const target = board[8 - targetRank][targetFile]
-      return target && (target.type === 'k' || pieceValue(target.type) > attackerValue)
-    })
-
-    if (targets.length < 2 || !hasValuableTarget) return null
+    if (targets.length < 2 || !isSafe(chess, to as Square, attacker.color)) return null
     return { moveUci: from + to + (uci[4] ?? ''), attacker: to, targets }
   } catch {
     return null
@@ -88,13 +85,10 @@ export interface DoubleCheckCandidate {
 export function detectDoubleCheckAfterMove(fen: string, uci?: string): DoubleCheckCandidate | null {
   if (!uci || uci.length < 4) return null
   try {
-    const chess = new Chess(fen)
-    const moved = chess.move({
-      from: uci.slice(0, 2),
-      to: uci.slice(2, 4),
-      promotion: uci[4],
-    })
-    if (!moved || !chess.isCheck()) return null
+    const played = playUci(fen, uci)
+    if (!played || !played.after.isCheck()) return null
+    const chess = played.after
+    const moved = played.moved
 
     const board = chess.board()
     const kingColor = chess.turn()
@@ -161,17 +155,6 @@ function sanToUci(move: MoveRecord): string | undefined {
   }
 }
 
-function pieceValue(type: string): number {
-  switch (type) {
-    case 'q': return 9
-    case 'r': return 5
-    case 'b':
-    case 'n': return 3
-    case 'p': return 1
-    default: return 0
-  }
-}
-
 function pieceAttacks(
   type: string,
   color: 'w' | 'b',
@@ -224,7 +207,9 @@ export interface HangingPieceCandidate {
 export function detectNewlyHangingPiecesAfterMove(fen: string, uci?: string): HangingPieceCandidate | null {
   if (!uci || uci.length < 4) return null
   try {
-    const before = new Chess(fen)
+    const played = playUci(fen, uci)
+    if (!played) return null
+    const before = played.before
     const movingColor = before.turn()
     const wasLoose = new Set<string>()
     const isLoose = (position: Chess, square: string, color: 'w' | 'b') => {
@@ -241,13 +226,9 @@ export function detectNewlyHangingPiecesAfterMove(fen: string, uci?: string): Ha
     }
 
     const movingPieceWasLoose = isLoose(before, uci.slice(0, 2), movingColor)
-    const after = new Chess(fen)
-    const moved = after.move({
-      from: uci.slice(0, 2),
-      to: uci.slice(2, 4),
-      promotion: uci[4],
-    })
-    if (!moved || after.isCheck()) return null
+    const after = played.after
+    const moved = played.moved
+    if (after.isCheck()) return null
 
     const exposed: string[] = []
     for (const row of after.board()) {

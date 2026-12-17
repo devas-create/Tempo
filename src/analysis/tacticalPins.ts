@@ -1,4 +1,5 @@
-import { Chess } from 'chess.js'
+import type { Chess } from 'chess.js'
+import { playUci } from './tacticalPatterns'
 
 export type PinType = 'absolute' | 'relative'
 
@@ -22,13 +23,10 @@ export function detectPinsAfterMove(fen: string, uci?: string): PinCandidate[] {
   if (!uci || uci.length < 4) return []
 
   try {
-    const chess = new Chess(fen)
-    const moved = chess.move({
-      from: uci.slice(0, 2),
-      to: uci.slice(2, 4),
-      promotion: uci[4],
-    })
-    if (!moved) return []
+    const played = playUci(fen, uci)
+    if (!played) return []
+    const chess = played.after
+    const moved = played.moved
 
     const board = chess.board()
     const result: PinCandidate[] = []
@@ -53,6 +51,7 @@ export function detectPinsAfterMove(fen: string, uci?: string): PinCandidate[] {
           if (!first) continue
           const pinnedPiece = board[first.row][first.file]
           if (!pinnedPiece || pinnedPiece.color === pinner.color) continue
+          if (pinnedPiece.type === 'k') continue // un roi attaqué en premier = échec ou enfilade, pas un clouage
 
           const second = findNextPiece(board, first.row, first.file, dr, df)
           if (!second) continue

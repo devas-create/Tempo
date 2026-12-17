@@ -14,6 +14,7 @@ import {
   type RatingMode,
 } from '../analysis/metrics'
 import { Radar, RatingChart, Sparkline } from '../components/Charts'
+import { getSkillTheme } from '../analysis/skillTaxonomy'
 import type { MsgKey } from '../i18n'
 
 export function Bilan() {
@@ -39,6 +40,11 @@ export function Bilan() {
   const skillRatings = anchorRating === null ? [] : estimateSkillRatings(metrics.domains, anchorRating)
   const skillByKey = new Map(skillRatings.map((item) => [item.key, item] as const))
   const observedDomains = metrics.domains.filter((domain) => domain.sampleSize > 0)
+  // Motifs réellement observés, les faiblesses d'abord (récurrentes, puis isolées), puis par nombre d'occasions manquées.
+  const evidenceRank = { recurring: 0, isolated: 1, insufficient: 2 } as const
+  const tacticRows = metrics.skillDiagnostics
+    .filter((item) => item.opportunities > 0)
+    .sort((a, b) => evidenceRank[a.evidence] - evidenceRank[b.evidence] || b.missed - a.missed || b.opportunities - a.opportunities)
   const translate = (key: string) => t(key as MsgKey)
 
   if (games.length === 0) {
@@ -255,6 +261,43 @@ export function Bilan() {
         <span className="muted" style={{ fontSize: 13 }}>
           {t('bilan.plan.refresh')}
         </span>
+      </section>
+
+      <section className="card tactics-card">
+        <div className="chart-head">
+          <h2 className="section-title">{t('bilan.tactics.title')}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>
+            {t('bilan.tactics.sub')}
+          </span>
+        </div>
+        {tacticRows.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            {t('bilan.tactics.empty')}
+          </p>
+        ) : (
+          <ul className="tactic-list">
+            {tacticRows.map((row) => (
+              <li key={row.themeId} className="tactic-row">
+                <span className="strong tactic-name">{getSkillTheme(row.themeId)?.label[s.lang] ?? row.themeId}</span>
+                <span className="tactic-bar" aria-hidden="true">
+                  <span className="tactic-bar-found" style={{ width: `${(row.found / row.opportunities) * 100}%` }} />
+                  <span className="tactic-bar-missed" style={{ width: `${(row.missed / row.opportunities) * 100}%` }} />
+                </span>
+                <span className="mono tactic-counts">
+                  <span style={{ color: 'var(--good)' }}>{row.found} {t(row.found > 1 ? 'bilan.tactics.found.many' : 'bilan.tactics.found.one')}</span>
+                  {' · '}
+                  <span style={{ color: row.missed > 0 ? 'var(--bad)' : 'var(--muted)' }}>{row.missed} {t(row.missed > 1 ? 'bilan.tactics.missed.many' : 'bilan.tactics.missed.one')}</span>
+                </span>
+                <span className={`pill tactic-pill ${row.evidence}`}>
+                  {t(row.evidence === 'recurring' ? 'bilan.tactics.recurring' : row.evidence === 'isolated' ? 'bilan.tactics.isolated' : 'bilan.tactics.ok')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+          {t('bilan.tactics.method')}
+        </p>
       </section>
 
       <section className="card games-card">

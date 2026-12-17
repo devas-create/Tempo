@@ -6,9 +6,41 @@ import {
   detectNewlyHangingPiecesAfterMove,
 } from './tacticalThemes'
 import { detectPinsAfterMove } from './tacticalPins'
+import {
+  detectDiscoveredAttackAfterMove,
+  detectMateAfterMove,
+  detectPromotionAfterMove,
+  detectSkewerAfterMove,
+} from './tacticalPatterns'
+import { winPercent } from './winPercent'
 
-export type DiagnosticThemeId = 'fork' | 'double-check' | 'hanging-piece' | 'pin'
+export type DiagnosticThemeId =
+  | 'fork'
+  | 'double-check'
+  | 'hanging-piece'
+  | 'pin'
+  | 'mate'
+  | 'promotion'
+  | 'discovered-attack'
+  | 'skewer'
 export type DiagnosticEvidence = 'insufficient' | 'isolated' | 'recurring'
+
+export const DIAGNOSTIC_THEME_IDS: DiagnosticThemeId[] = [
+  'fork',
+  'double-check',
+  'hanging-piece',
+  'pin',
+  'mate',
+  'promotion',
+  'discovered-attack',
+  'skewer',
+]
+
+/**
+ * Une occasion n'est « manquée » que si la ignorer a vraiment coûté : au moins 10 points de chances
+ * de gain (le seuil d'une imprécision). Sinon le coup joué était à peu près aussi bon, ce n'est pas une faiblesse.
+ */
+export const MISSED_MIN_DROP_WP = 10
 
 export interface SkillDiagnostic {
   themeId: DiagnosticThemeId
@@ -29,52 +61,31 @@ interface Counts {
 
 /**
  * Résume les motifs tactiques observables dans les parties importées.
- * Une faiblesse n'est dite récurrente qu'après au moins trois occasions
- * manquées réparties sur deux parties distinctes. Les motifs restent des
- * heuristiques géométriques, pas une preuve de gain forcé.
+ * Pour chaque coup, on compare le meilleur coup de Stockfish et le coup joué :
+ * « trouvé » = le coup joué crée le motif ; « manqué » = seul le meilleur coup le crée
+ * ET l'ignorer a coûté au moins MISSED_MIN_DROP_WP points de chances de gain.
+ * Une faiblesse n'est dite récurrente qu'après au moins trois occasions manquées
+ * réparties sur deux parties distinctes. Les motifs restent des heuristiques
+ * géométriques, pas une preuve de gain forcé.
  */
 export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[] {
-  const ids: DiagnosticThemeId[] = ['fork', 'double-check', 'hanging-piece', 'pin']
   const counts = new Map<DiagnosticThemeId, Counts>(
-    ids.map((id) => [id, { found: 0, missed: 0, games: new Set(), missedGames: new Set() }]),
+    DIAGNOSTIC_THEME_IDS.map((id) => [id, { found: 0, missed: 0, games: new Set(), missedGames: new Set() }]),
   )
 
-  const record = (id: DiagnosticThemeId, gameId: string, status: 'found' | 'missed') => {
-    const item = counts.get(id)!
-    item[status] += 1
-    item.games.add(gameId)
-    if (status === 'missed') item.missedGames.add(gameId)
-  }
-
   for (const game of games) {
-    for (const move of game.moves ?? []) {
-      if (!move.fen || !move.bestUci) continue
-      const playedUci = move.playedUci ?? sanToUci(move)
-      if (!playedUci) continue
-
-      const bestFork = detectForkAfterMove(move.fen, move.bestUci)
-      const playedFork = detectForkAfterMove(move.fen, playedUci)
-      if (playedFork) record('fork', game.id, 'found')
-      else if (bestFork) record('fork', game.id, 'missed')
-
-      const bestDouble = detectDoubleCheckAfterMove(move.fen, move.bestUci)
-      const playedDouble = detectDoubleCheckAfterMove(move.fen, playedUci)
-      if (playedDouble) record('double-check', game.id, 'found')
-      else if (bestDouble) record('double-check', game.id, 'missed')
-
-      const bestHanging = detectNewlyHangingPiecesAfterMove(move.fen, move.bestUci)
-      const playedHanging = detectNewlyHangingPiecesAfterMove(move.fen, playedUci)
-      if (playedHanging && !bestHanging) record('hanging-piece', game.id, 'missed')
-      else if (bestHanging && !playedHanging) record('hanging-piece', game.id, 'found')
-
-      const bestPins = detectPinsAfterMove(move.fen, move.bestUci)
-      const playedPins = detectPinsAfterMove(move.fen, playedUci)
-      if (bestPins.length > 0 && playedPins.length === 0) record('pin', game.id, 'missed')
-      else if (playedPins.length > 0 && bestPins.length === 0) record('pin', game.id, 'found')
+    const perTheme = diagnoseGame(game)
+    for (const id of DIAGNOSTIC_THEME_IDS) {
+      const { found, missed } = perTheme[id]
+      const item = counts.get(id)!
+      item.found += found
+      item.missed += missed
+      if (found + missed > 0) item.games.add(game.id)
+      if (missed > 0) item.missedGames.add(game.id)
     }
   }
 
-  return ids.map((themeId) => {
+  return DIAGNOSTIC_THEME_IDS.map((themeId) => {
     const item = counts.get(themeId)!
     const evidence: DiagnosticEvidence = item.missed >= 3 && item.missedGames.size >= 2
       ? 'recurring'
@@ -91,6 +102,70 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
       evidence,
     }
   })
+}
+
+type GameCounts = Record<DiagnosticThemeId, { found: number; missed: number }>
+
+// Le calcul d'une partie ne change pas tant que la partie ne change pas : on le garde pour les autres écrans.
+// (WeakMap : l'entrée disparaît avec la partie, rien à nettoyer.)
+const gameCache = new WeakMap<AnalyzedGame, GameCounts>()
+
+function diagnoseGame(game: AnalyzedGame): GameCounts {
+  const cached = gameCache.get(game)
+  if (cached) return cached
+
+  const result = Object.fromEntries(
+    DIAGNOSTIC_THEME_IDS.map((id) => [id, { found: 0, missed: 0 }]),
+  ) as GameCounts
+
+  for (const move of game.moves ?? []) {
+    if (!move.fen || !move.bestUci) continue
+    const playedUci = move.playedUci ?? sanToUci(move)
+    if (!playedUci) continue
+
+    const played = themesCreatedBy(move.fen, playedUci)
+    const best = themesCreatedBy(move.fen, move.bestUci)
+    const costly = dropWp(move, game.color) >= MISSED_MIN_DROP_WP
+
+    for (const id of DIAGNOSTIC_THEME_IDS) {
+      if (id === 'hanging-piece') continue
+      if (played.has(id)) result[id].found += 1
+      else if (best.has(id) && costly) result[id].missed += 1
+    }
+
+    // Pièce laissée en prise : c'est déjà une erreur en soi, on ne la conditionne pas au coût.
+    if (played.has('hanging-piece') && !best.has('hanging-piece')) result['hanging-piece'].missed += 1
+    else if (best.has('hanging-piece') && !played.has('hanging-piece')) result['hanging-piece'].found += 1
+  }
+
+  gameCache.set(game, result)
+  return result
+}
+
+/** Motifs que crée un coup (les détecteurs partagent la même position, calculée une seule fois). */
+function themesCreatedBy(fen: string, uci: string): Set<DiagnosticThemeId> {
+  const themes = new Set<DiagnosticThemeId>()
+  if (detectForkAfterMove(fen, uci)) themes.add('fork')
+  if (detectDoubleCheckAfterMove(fen, uci)) themes.add('double-check')
+  if (createsPin(fen, uci)) themes.add('pin')
+  if (detectMateAfterMove(fen, uci)) themes.add('mate')
+  if (detectPromotionAfterMove(fen, uci)) themes.add('promotion')
+  if (detectDiscoveredAttackAfterMove(fen, uci)) themes.add('discovered-attack')
+  if (detectSkewerAfterMove(fen, uci)) themes.add('skewer')
+  if (detectNewlyHangingPiecesAfterMove(fen, uci)) themes.add('hanging-piece')
+  return themes
+}
+
+/** Points de chances de gain perdus par le coup joué, du point de vue du joueur. */
+function dropWp(move: MoveRecord, color: 'white' | 'black'): number {
+  const mine = (cp: number) => (color === 'white' ? cp : -cp)
+  return Math.max(0, winPercent(mine(move.beforeCp)) - winPercent(mine(move.afterCp)))
+}
+
+/** Le coup crée un clouage avec la pièce jouée (et non un clouage déjà présent avant le coup). */
+function createsPin(fen: string, uci: string): boolean {
+  const to = uci.slice(2, 4)
+  return detectPinsAfterMove(fen, uci).some((pin) => pin.pinner === to)
 }
 
 function sanToUci(move: MoveRecord): string | undefined {

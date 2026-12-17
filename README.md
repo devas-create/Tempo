@@ -43,7 +43,8 @@ src/
   chess/                import Chess.com / Lichess, lecture des PGN, classement des erreurs
   engine/               enveloppe autour du worker Stockfish
   analysis/             analyse des parties, métriques, diagnostics de compétences,
-                        détection de motifs tactiques (fourchette, échec double, pièce en prise, clouage),
+                        détection de motifs tactiques (fourchette, échec double, pièce en prise, clouage, mat en un coup,
+                        promotion, attaque à la découverte, enfilade),
                         recommandations d'entraînement
   data/                 storage.ts (IndexedDB + cache mémoire), parties analysées, progression d'entraînement, fiches concepts
 public/engine/          moteur Stockfish
@@ -55,7 +56,7 @@ public/engine/          moteur Stockfish
 |---|---|---|
 | `/` | Accueil | Saisie du pseudo Chess.com, démo |
 | `/import` | Import | Récupère les dernières parties rapides Chess.com et les analyse avec Stockfish (profondeur 12) |
-| `/bilan` | Bilan | Profil du joueur : courbe d'Elo, radar de compétences, priorités, plan d'entraînement |
+| `/bilan` | Bilan | Profil du joueur : courbe d'Elo, radar de compétences, priorités, plan d'entraînement, tactique motif par motif (jouées / manquées) |
 | `/parties` | Parties | Liste des parties analysées |
 | `/parties/:id` | Analyse | Rejouer une partie, courbe d'évaluation, moments clés (balayage tactile sur mobile) |
 | `/exercices` | Exercices | Entraînement sur tes propres erreurs et occasions tactiques manquées, avec suivi de progression |
@@ -65,7 +66,7 @@ public/engine/          moteur Stockfish
 ## Limites connues
 
 - L'analyse est à profondeur fixe (12) : suffisante pour repérer les grosses erreurs, légère pour qualifier une tactique.
-- Seuls quatre motifs tactiques sont détectés, par géométrie : ce sont des indices, pas des preuves de gain forcé.
+- Huit motifs tactiques sont détectés (fourchette, échec double, pièce en prise, clouage, mat en un coup, promotion, attaque à la découverte, enfilade), par géométrie validée par chess.js : ce sont des indices, pas des preuves de gain forcé. Une occasion n'est comptée « manquée » que si elle a coûté au moins 10 points de chances de gain. Restent à faire : déviation, attraction, sacrifice, coup silencieux, zugzwang, pièce enfermée (ils demandent la ligne complète de Stockfish, aujourd'hui seul le meilleur coup est conservé).
 - L'ouverture n'est pas traitée à part : Stockfish juge tous les coups de la même façon.
 - Les données restent sur l'appareil et le navigateur utilisés : pas de synchronisation entre appareils (elle demandera des comptes et un serveur, plus tard).
 
