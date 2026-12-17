@@ -1,3 +1,4 @@
+import { winPercent } from './winPercent'
 import type { AnalyzedGame, MoveRecord } from '../data/games'
 import type { ErrorCategory } from '../chess/parse'
 import { detectTacticalThemes, type TacticalThemeReport } from './tacticalThemes'
@@ -45,9 +46,7 @@ export function estimateSkillRatings(domains: DomainScore[], anchorRating: numbe
 
 const MATE_CP = 10000
 
-export function winPercent(cp: number): number {
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1)
-}
+export { winPercent }
 
 export function moveAccuracy(wpBefore: number, wpAfter: number): number {
   return accuracyFromDrop(Math.max(0, wpBefore - wpAfter))

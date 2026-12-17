@@ -87,3 +87,16 @@
   .swipe-hint{display:inline}
   .swipe-zone{touch-action:pan-y}
 }
+.tactics-card{display:flex;flex-direction:column;gap:16px}
+.tactic-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.tactic-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(80px,2fr) 175px 195px;min-width:0;align-items:center;gap:6px 16px;padding:10px 0;border-top:1px solid var(--line)}
+.tactic-row:first-child{border-top:0}
+.tactic-name{font-size:15px}
+.tactic-bar{display:flex;min-width:0;height:8px;border-radius:99px;overflow:hidden;background:var(--raised)}
+.tactic-bar-found{background:var(--good)}
+.tactic-bar-missed{background:var(--bad)}
+.tactic-counts{font-size:13px;white-space:nowrap;text-align:right}
+.tactic-pill{align-self:center;justify-self:end;white-space:nowrap}
+.tactic-pill.recurring{color:var(--bad);border-color:var(--bad)}
+.tactic-pill.isolated{color:var(--warn);border-color:var(--warn)}
+@media (max-width:900px){.tactic-row{grid-template-columns:minmax(0,1fr) auto}.tactic-bar{grid-column:1 / -1;order:3}.tactic-counts{grid-column:1;order:2;text-align:left}.tactic-pill{grid-column:2;order:1;justify-self:end}.tactic-name{order:1}}

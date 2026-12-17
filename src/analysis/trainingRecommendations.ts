@@ -34,6 +34,22 @@ const themeCopy: Record<DiagnosticThemeId, {
     title: 'Créer des clouages',
     practiceGoal: 'Quand deux pièces adverses sont alignées, regarde ce qu’il y a derrière : roi ou pièce chère, et cherche le coup qui cloue.',
   },
+  mate: {
+    title: 'Voir les mats',
+    practiceGoal: 'À chaque coup, passe en revue tous les échecs possibles : combien de cases de fuite reste-t-il au roi adverse ?',
+  },
+  promotion: {
+    title: 'Réussir les promotions',
+    practiceGoal: 'Quand un pion approche de la dernière rangée, compte les coups qui lui manquent et ceux de l’adversaire pour l’arrêter.',
+  },
+  'discovered-attack': {
+    title: 'Jouer les attaques à la découverte',
+    practiceGoal: 'Cherche une pièce qui en cache une autre (tour, fou, dame) : en la déplaçant avec une menace, tu en crées deux.',
+  },
+  skewer: {
+    title: 'Repérer les enfilades',
+    practiceGoal: 'Quand une pièce chère (roi, dame, tour) est alignée avec une pièce moins chère derrière, attaque-la : elle devra s’écarter et tu prendras l’autre.',
+  },
 }
 
 /**
