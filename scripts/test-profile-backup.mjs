@@ -205,7 +205,7 @@ try {
     timeClass: 'rapid',
     errors: [],
     moves: [{ ply: 1, san: 'Ke2', beforeCp: 0, afterCp: 0 }],
-  }), 100, 'une partie sans perte d'évaluation doit avoir une précision maximale')
+  }), 100, "une partie sans perte d’évaluation doit avoir une précision maximale")
   const ratingGames = [
     { myRating: 1300, timeClass: 'rapid', date: '2026-02-01' },
     { myRating: 1200, timeClass: 'blitz', date: '2026-01-01' },
