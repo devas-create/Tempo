@@ -46,7 +46,7 @@ try {
   equal(patterns.detectPromotionAfterMove(start, 'e2e4'), false, 'un coup ordinaire ne doit pas être une promotion')
 
   // 4. Fourchette : cavalier d5 attaque le roi f6 et la dame e7.
-  const forkPosition = '8/4q3/5k2/8/8/2N5/8/K7 w - - 0 1'
+  const forkPosition = '8/4q3/1k6/8/8/2N5/8/K7 w - - 0 1'
   const fork = themes.detectForkAfterMove(forkPosition, 'c3d5')
   check(fork, 'la fourchette doit être détectée')
   check(fork.targets.includes('f6'), 'le roi doit être une cible de la fourchette')
@@ -76,7 +76,8 @@ try {
   const discovered = patterns.detectDiscoveredAttackAfterMove(discoveredPosition, 'a2b4')
   check(discovered, 'l’attaque à la découverte doit être détectée')
   check(discovered.targets.includes('a8'), 'la dame a8 doit être la cible révélée')
-  equal(patterns.detectDiscoveredAttackAfterMove(discoveredPosition, 'a2c3'), null, 'un déplacement qui ne révèle aucune ligne ne doit pas être classé')
+  const noDiscoveredLinePosition = 'q3k3/8/8/8/8/8/N7/4K3 w - - 0 1'
+  equal(patterns.detectDiscoveredAttackAfterMove(noDiscoveredLinePosition, 'a2c3'), null, 'sans pièce glissante derrière le cavalier, aucune attaque à la découverte ne doit être signalée')
   equal(patterns.detectDiscoveredAttackAfterMove(discoveredPosition, 'a2b4extra'), null, 'un coup mal formé ne doit pas déclencher le détecteur')
 
   // 8. Enfilade : la tour donne échec au roi et attaque la dame derrière lui.
@@ -97,7 +98,7 @@ try {
   // 10. Les diagnostics « manqués » exigent une PV présente, alignée et entièrement légale.
   // La meilleure suite c3-d5 crée une fourchette ; le coup joué a1-b1 ne la crée pas.
   const diagnosticFen = forkPosition
-  const validPv = ['c3d5', 'f6g7']
+  const validPv = ['c3d5', 'b6a6']
   const makeGame = (id, playedUci, bestPv = validPv, bestUci = 'c3d5') => ({
     id,
     opponent: 'test',
@@ -122,9 +123,9 @@ try {
 
   equal(getForkDiagnostic([makeGame('valid', 'a1b1')]).missed, 1, 'une PV légale et alignée doit permettre de compter une occasion manquée')
   equal(getForkDiagnostic([makeGame('missing', 'a1b1', undefined)]).missed, 0, 'une PV absente ne doit jamais compter comme occasion manquée')
-  equal(getForkDiagnostic([makeGame('wrong-first', 'a1b1', ['a1b1', 'f6g7'])]).missed, 0, 'une PV qui ne commence pas par le meilleur coup doit être rejetée')
-  equal(getForkDiagnostic([makeGame('illegal-reply', 'a1b1', ['c3d5', 'f6f7'])]).missed, 0, 'une PV contenant une réponse illégale doit être rejetée')
-  equal(getForkDiagnostic([makeGame('malformed-pv', 'a1b1', ['c3d5', 'f6g7extra'])]).missed, 0, 'une PV mal formée doit être rejetée')
+  equal(getForkDiagnostic([makeGame('wrong-first', 'a1b1', ['a1b1', 'b6a6'])]).missed, 0, 'une PV qui ne commence pas par le meilleur coup doit être rejetée')
+  equal(getForkDiagnostic([makeGame('illegal-reply', 'a1b1', ['c3d5', 'b6b7'])]).missed, 0, 'une PV contenant une réponse illégale doit être rejetée')
+  equal(getForkDiagnostic([makeGame('malformed-pv', 'a1b1', ['c3d5', 'b6a6extra'])]).missed, 0, 'une PV mal formée doit être rejetée')
   equal(getForkDiagnostic([makeGame('played-found', 'c3d5')]).found, 1, 'un motif réellement joué doit être compté comme trouvé')
 
   // 11. Seuils de preuve : trois parties distinctes pour une récurrence.
