@@ -206,7 +206,10 @@ export async function setItemsAndWait(items: Record<string, unknown>): Promise<v
       }
     }
     entries.forEach(([key, value]) => cache.set(key, value))
-    updateStorageStatus({ mode: 'localstorage', error: null })
+    updateStorageStatus({
+      mode: 'localstorage',
+      error: storageStatus.error ?? 'IndexedDB indisponible : la capacité de stockage est réduite. Exporte régulièrement une sauvegarde.',
+    })
   } catch (error) {
     updateStorageStatus({
       mode: 'localstorage',
