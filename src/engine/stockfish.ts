@@ -41,8 +41,8 @@ export class StockfishEngine {
       if (!line) return
       // Ne garder que les lignes d'analyse scorées, et retenir la profondeur la plus élevée.
       // Les messages « info string » ou les lignes incomplètes ne doivent pas écraser la PV utile.
-      const depthMatch = line.match(/^info depth (\\d+)\\b/)
-      if (depthMatch && /\\bscore (?:cp|mate) -?\\d+\\b/.test(line)) {
+      const depthMatch = line.match(/^info depth (\d+)\b/)
+      if (depthMatch && /\bscore (?:cp|mate) -?\d+\b/.test(line)) {
         const infoDepth = Number(depthMatch[1])
         if (infoDepth >= this.lastInfoDepth) {
           this.lastInfoDepth = infoDepth
