@@ -65,9 +65,9 @@ try {
   const absolutePinPosition = '4k3/8/2n5/8/2B5/8/8/4K3 w - - 0 1'
   const absolutePin = pins.detectPinsAfterMove(absolutePinPosition, 'c4b5')
   check(absolutePin.some((item) => item.pinner === 'b5' && item.pinned === 'c6' && item.target === 'e8' && item.pinType === 'absolute'), 'le clouage absolu doit être reconnu')
-  const relativePinPosition = '4r1k1/8/8/8/2B5/8/8/6K1 w - - 0 1'
+  const relativePinPosition = '4q2k/8/2n5/8/2B5/8/8/K7 w - - 0 1'
   const relativePin = pins.detectPinsAfterMove(relativePinPosition, 'c4b5')
-  check(relativePin.some((item) => item.pinner === 'b5' && item.pinned === 'e8' && item.target === 'e8' && item.pinType === 'relative') === false, 'une position sans pièce intermédiaire ne doit pas inventer de clouage')
+  check(relativePin.some((item) => item.pinner === 'b5' && item.pinned === 'c6' && item.target === 'e8' && item.pinType === 'relative'), 'le clouage relatif doit être reconnu')
   equal(pins.detectPinsAfterMove(absolutePinPosition, 'c4b5extra').length, 0, 'un coup mal formé ne doit pas créer de clouage')
   equal(pins.detectPinsAfterMove(absolutePinPosition, 'c4c5').length, 0, 'un coup qui ne crée pas de ligne ne doit pas créer le clouage attendu')
 
@@ -88,8 +88,11 @@ try {
   equal(patterns.detectSkewerAfterMove(skewerPosition, 'a2b2'), null, 'un coup sans alignement ne doit pas être une enfilade')
 
   // 9. Pièce nouvellement exposée : signal géométrique testé séparément des diagnostics.
-  const exposedPosition = '4k3/8/8/8/8/8/4R3/4K3 w - - 0 1'
-  equal(themes.detectNewlyHangingPiecesAfterMove(exposedPosition, 'e2f2'), null, 'un déplacement sans pièce alliée exposée ne doit rien signaler')
+  const exposedPosition = '4r2k/8/8/8/8/8/4B3/K3R3 w - - 0 1'
+  const exposed = themes.detectNewlyHangingPiecesAfterMove(exposedPosition, 'e2f3')
+  check(exposed?.exposed.includes('e1'), 'la tour e1 libérée sur la colonne doit être signalée comme exposée')
+  const safePosition = 'k7/8/8/8/8/8/4R3/4K3 w - - 0 1'
+  equal(themes.detectNewlyHangingPiecesAfterMove(safePosition, 'e2f2'), null, 'un déplacement sans pièce alliée exposée ne doit rien signaler')
 
   // 10. Les diagnostics « manqués » exigent une PV présente, alignée et entièrement légale.
   // La meilleure suite c3-d5 crée une fourchette ; le coup joué a1-b1 ne la crée pas.
