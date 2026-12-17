@@ -32,6 +32,18 @@ try {
   equal(patterns.playUci('FEN invalide', 'e2e4'), null, 'une FEN invalide doit être refusée')
   equal(patterns.playUci(start, 'e7e8k'), null, 'un suffixe de promotion invalide doit être refusé')
 
+  // Coups spéciaux : roque, prise en passant et variantes de promotion.
+  const castlingPosition = 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1'
+  check(patterns.playUci(castlingPosition, 'e1g1'), 'le roque légal doit être accepté')
+  const enPassantPosition = '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1'
+  check(patterns.playUci(enPassantPosition, 'e5d6'), 'la prise en passant légale doit être acceptée')
+  equal(patterns.playUci(start, 'e2e2'), null, 'un coup sans déplacement doit être refusé')
+  for (const promotion of ['q', 'r', 'b', 'n']) {
+    equal(patterns.detectPromotionAfterMove(promotionPosition, 'a7a8' + promotion), true, 'la promotion ' + promotion + ' doit être reconnue')
+  }
+  const rookMovePosition = '4k3/8/8/8/8/8/8/4K2R w - - 0 1'
+  equal(patterns.detectPromotionAfterMove(rookMovePosition, 'h1h2q'), false, 'une pièce non pion ne doit jamais être classée comme promotion')
+
   // 2. Mat : positif, faux positif et coup illégal.
   const foolsMateBefore = 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2'
   equal(patterns.detectMateAfterMove(foolsMateBefore, 'd8h4'), true, 'le mat du berger inversé doit être reconnu')
