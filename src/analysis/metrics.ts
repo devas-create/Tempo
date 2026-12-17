@@ -223,8 +223,12 @@ function computeDomains(
   return (Object.keys(scores) as DomainKey[]).map((key) => ({ key, score: scores[key], sampleSize: sampleSizes[key] }))
 }
 
+// Un domaine n'entre dans le classement d'entraînement qu'après 20 observations.
+// Cela évite qu'un thème rare, mesuré sur quelques positions, devienne artificiellement prioritaire.
+export const MIN_DOMAIN_SAMPLE_SIZE = 20
+
 export function worstDomains(domains: DomainScore[], count: number): DomainScore[] {
-  return domains.filter((domain) => domain.sampleSize > 0).slice().sort((a, b) => a.score - b.score).slice(0, count)
+  return domains.filter((domain) => domain.sampleSize >= MIN_DOMAIN_SAMPLE_SIZE).slice().sort((a, b) => a.score - b.score).slice(0, count)
 }
 
 export function categoryCounts(games: AnalyzedGame[]): Record<ErrorCategory, number> {

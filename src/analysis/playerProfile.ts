@@ -40,7 +40,7 @@ export interface PlayerProfile {
 
 const WINDOW_SIZE = 10
 const MIN_GAMES = 5
-const MIN_POSITIONS = 8
+const MIN_POSITIONS = 20
 const IMPROVEMENT_THRESHOLD = 5
 const STRENGTH_THRESHOLD = 70
 const WEAKNESS_THRESHOLD = 55

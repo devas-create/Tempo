@@ -289,7 +289,7 @@ export function Bilan() {
                     {t(`domainDetail.${d.key}` as MsgKey)}
                   </span>
                   <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
-                    {t('bilan.skills.sample').replace('{n}', String(skill?.sampleSize ?? 0))} · {t((skill?.sampleSize ?? 0) < 10 ? 'bilan.skills.lowSample' : (skill?.sampleSize ?? 0) < 30 ? 'bilan.skills.mediumSample' : 'bilan.skills.highSample')}
+                    {t(`bilan.skills.sample.${d.key}` as MsgKey).replace('{n}', String(skill?.sampleSize ?? 0))} · {t((skill?.sampleSize ?? 0) < 10 ? 'bilan.skills.lowSample' : (skill?.sampleSize ?? 0) < 30 ? 'bilan.skills.mediumSample' : 'bilan.skills.highSample')}
                   </span>
                 </div>
               )
@@ -307,11 +307,19 @@ export function Bilan() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <h2 className="section-title">{t('bilan.plan.title')}</h2>
           <span className="muted" style={{ fontSize: 14 }}>
-            {t('bilan.plan.sub')}
+            {s.lang === 'fr'
+            ? 'Les domaines les moins bien notés parmi ceux qui ont assez d’observations. C’est un repère, pas une preuve de faiblesse ni une prédiction des points que tu vas gagner.'
+            : 'The lowest-scoring areas among those with enough observations. This is a guide, not proof of a weakness or a prediction of rating gains.'}
           </span>
         </div>
         <div className="plan-row">
-          {plan.map((d, i) => (
+          {plan.length === 0 ? (
+            <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+              {s.lang === 'fr'
+                ? 'Pas encore assez d’observations dans un domaine pour établir une priorité fiable. Tempo préfère attendre plutôt que de te donner une fausse faiblesse.'
+                : 'There are not enough observations in any area to set a reliable priority yet. Tempo would rather wait than label a false weakness.'}
+            </p>
+          ) : plan.map((d, i) => (
             <div key={d.key} className="card plan-card">
               <div className="plan-head">
                 <span className="overline">{t('bilan.plan.priority').replace('{n}', String(i + 1))}</span>
