@@ -18,6 +18,30 @@ const cache = new Map<string, unknown>()
 let db: IDBDatabase | null = null
 let ready: Promise<void> | null = null
 
+export interface StorageStatus {
+  mode: 'starting' | 'indexeddb' | 'localstorage'
+  error: string | null
+}
+
+let storageStatus: StorageStatus = { mode: 'starting', error: null }
+const statusListeners = new Set<(status: StorageStatus) => void>()
+
+function updateStorageStatus(next: StorageStatus): void {
+  storageStatus = next
+  statusListeners.forEach((listener) => listener(storageStatus))
+}
+
+/** État de persistance local, consultable par l'interface. */
+export function getStorageStatus(): StorageStatus {
+  return storageStatus
+}
+
+/** S'abonne aux changements de disponibilité ou d'erreur du stockage. */
+export function subscribeStorageStatus(listener: (status: StorageStatus) => void): () => void {
+  statusListeners.add(listener)
+  return () => { statusListeners.delete(listener) }
+}
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
@@ -65,11 +89,12 @@ function readLegacy(key: string): unknown {
   }
 }
 
-function writeLegacy(key: string, value: unknown): void {
+function writeLegacy(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value))
+    return true
   } catch {
-    // Stockage plein ou indisponible : les données restent en mémoire pour cette session.
+    return false
   }
 }
 
@@ -91,7 +116,12 @@ export function initStorage(): Promise<void> {
       keys.forEach((key, i) => cache.set(String(key), values[i]))
     } catch {
       db = null
+      updateStorageStatus({
+        mode: 'localstorage',
+        error: 'IndexedDB indisponible : la capacité de stockage est réduite. Exporte régulièrement une sauvegarde.',
+      })
     }
+    if (db) updateStorageStatus({ mode: 'indexeddb', error: null })
 
     for (const key of LEGACY_KEYS) {
       if (cache.has(key)) continue
@@ -117,11 +147,20 @@ export function getItem<T>(key: string): T | undefined {
 export function setItem(key: string, value: unknown): void {
   cache.set(key, value)
   if (!db) {
-    writeLegacy(key, value)
+    const persisted = writeLegacy(key, value)
+    updateStorageStatus({
+      mode: 'localstorage',
+      error: persisted ? storageStatus.error : 'Écriture impossible : le stockage local est peut-être plein. Tes changements ne sont pas sauvegardés durablement ; exporte tes données dès que possible.',
+    })
     return
   }
-  write((store) => store.put(value, key)).catch(() => {
-    // Écriture refusée (quota, etc.) : les données restent disponibles en mémoire pour cette session.
+  write((store) => store.put(value, key)).then(() => {
+    if (storageStatus.error) updateStorageStatus({ mode: 'indexeddb', error: null })
+  }).catch(() => {
+    updateStorageStatus({
+      mode: 'indexeddb',
+      error: 'Écriture IndexedDB impossible. Tes changements récents peuvent ne pas être sauvegardés ; libère de l’espace et exporte une sauvegarde dès que possible.',
+    })
   })
 }
 
@@ -143,9 +182,18 @@ export async function removeItems(keys: string[]): Promise<void> {
 export async function setItemsAndWait(items: Record<string, unknown>): Promise<void> {
   const entries = Object.entries(items)
   if (db) {
-    await write((store) => entries.forEach(([key, value]) => store.put(value, key)))
-    entries.forEach(([key, value]) => cache.set(key, value))
-    return
+    try {
+      await write((store) => entries.forEach(([key, value]) => store.put(value, key)))
+      entries.forEach(([key, value]) => cache.set(key, value))
+      updateStorageStatus({ mode: 'indexeddb', error: null })
+      return
+    } catch (error) {
+      updateStorageStatus({
+        mode: 'indexeddb',
+        error: 'Écriture IndexedDB impossible. La sauvegarde n’a pas été confirmée.',
+      })
+      throw error
+    }
   }
 
   const previous = new Map(entries.map(([key]) => [key, readLegacy(key)] as const))
@@ -158,7 +206,15 @@ export async function setItemsAndWait(items: Record<string, unknown>): Promise<v
       }
     }
     entries.forEach(([key, value]) => cache.set(key, value))
+    updateStorageStatus({
+      mode: 'localstorage',
+      error: storageStatus.error ?? 'IndexedDB indisponible : la capacité de stockage est réduite. Exporte régulièrement une sauvegarde.',
+    })
   } catch (error) {
+    updateStorageStatus({
+      mode: 'localstorage',
+      error: 'Écriture impossible : le stockage local est peut-être plein. La restauration a été annulée.',
+    })
     for (const [key, value] of previous) {
       if (value === undefined) removeLegacy(key)
       else writeLegacy(key, value)
