@@ -232,6 +232,9 @@ export function Bilan() {
         <p className="muted" style={{ margin: '14px 0 0', fontSize: 12 }}>
           {t('bilan.skills.method')}
         </p>
+        <Link className="navlink" to="/statistiques" style={{ display: 'inline-flex', marginTop: 10 }}>
+          {t('statsGuide.title')}
+        </Link>
       </section>
 
       <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
