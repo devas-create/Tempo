@@ -143,6 +143,71 @@ try {
   equal(getForkDiagnostic(threeMisses).missedRate, 1, 'le taux doit être calculé sur les occasions observées')
   equal(diagnostics.detectSkillDiagnostics([makeGame('hanging-excluded', 'a1b1')]).find((item) => item.themeId === 'hanging-piece').opportunities, 0, 'le signal géométrique pièce en prise reste exclu des statistiques')
 
+  // 12. Vérifie le passage complet des motifs jusqu'aux diagnostics, pas seulement les détecteurs isolés.
+  const diagnosticGame = ({ id, fen, bestUci, playedUci, color = 'white' }) => ({
+    id,
+    opponent: 'test',
+    color,
+    result: 'loss',
+    date: '2026-01-01',
+    url: '',
+    timeClass: 'rapid',
+    errors: [],
+    moves: [{
+      ply: 1,
+      san: 'test',
+      beforeCp: color === 'white' ? 500 : -500,
+      afterCp: color === 'white' ? -500 : 500,
+      fen,
+      bestUci,
+      bestPv: [bestUci],
+      playedUci,
+    }],
+  })
+  const assertMissedTheme = (themeId, game, label) => {
+    const item = diagnostics.detectSkillDiagnostics([game]).find((entry) => entry.themeId === themeId)
+    equal(item.missed, 1, label + ' doit traverser le pipeline de diagnostic avec une PV légale')
+    equal(item.evidence, 'isolated', label + ' sur une seule partie doit rester isolé')
+  }
+
+  assertMissedTheme('mate', diagnosticGame({
+    id: 'diag-mate',
+    fen: foolsMateBefore,
+    bestUci: 'd8h4',
+    playedUci: 'b8c6',
+    color: 'black',
+  }), 'le mat')
+  assertMissedTheme('promotion', diagnosticGame({
+    id: 'diag-promotion',
+    fen: promotionPosition,
+    bestUci: 'a7a8q',
+    playedUci: 'e1d1',
+  }), 'la promotion')
+  assertMissedTheme('double-check', diagnosticGame({
+    id: 'diag-double-check',
+    fen: doubleCheckPosition,
+    bestUci: 'e4f6',
+    playedUci: 'e4d2',
+  }), 'le double échec')
+  assertMissedTheme('pin', diagnosticGame({
+    id: 'diag-pin',
+    fen: absolutePinPosition,
+    bestUci: 'c4b5',
+    playedUci: 'c4d5',
+  }), 'le clouage')
+  assertMissedTheme('discovered-attack', diagnosticGame({
+    id: 'diag-discovered',
+    fen: discoveredPosition,
+    bestUci: 'a2b4',
+    playedUci: 'e1d1',
+  }), 'l’attaque à la découverte')
+  assertMissedTheme('skewer', diagnosticGame({
+    id: 'diag-skewer',
+    fen: skewerPosition,
+    bestUci: 'a2a1',
+    playedUci: 'a2b2',
+  }), 'l’enfilade')
+
   console.log(`Tactical regression checks: ${checks} assertions passed`)
 } finally {
   await server.close()
