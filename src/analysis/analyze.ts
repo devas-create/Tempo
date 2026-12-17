@@ -20,11 +20,13 @@ export async function analyzeGame(
   // Chaque position n'est évaluée qu'une fois : l'après d'un coup est l'avant du suivant.
   const cps: number[] = []
   const bests: (string | undefined)[] = []
+  const principalVariations: (string[] | undefined)[] = []
   for (let k = 0; k < n; k++) {
     onPly(k, n - 1)
     const score = await engine.evalPosition(parsed.fens[k], ANALYSIS_DEPTH)
     cps.push(toWhiteCp(score, parsed.turns[k]))
     bests.push(score.best)
+    principalVariations.push(score.pv)
   }
 
   const errors: MoveError[] = []
@@ -34,7 +36,16 @@ export async function analyzeGame(
     if (moverIsWhite !== iAmWhite) continue
     const before = cps[k]
     const after = cps[k + 1]
-    moves.push({ ply: k, san: parsed.sans[k], beforeCp: before, afterCp: after, fen: parsed.fens[k], bestUci: bests[k], playedUci: playedUci(parsed.fens[k], parsed.sans[k]) })
+    moves.push({
+      ply: k,
+      san: parsed.sans[k],
+      beforeCp: before,
+      afterCp: after,
+      fen: parsed.fens[k],
+      bestUci: bests[k],
+      bestPv: principalVariations[k],
+      playedUci: playedUci(parsed.fens[k], parsed.sans[k]),
+    })
     const loss = iAmWhite ? before - after : after - before
     const mine = (cp: number) => (iAmWhite ? cp : -cp)
     const category = classifyDrop(winPercent(mine(before)) - winPercent(mine(after)))
