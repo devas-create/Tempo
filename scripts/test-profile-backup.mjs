@@ -47,6 +47,7 @@ const equal = (actual, expected, message) => {
 
 try {
   const { buildPlayerProfile } = await server.ssrLoadModule('/src/analysis/playerProfile.ts')
+  const metrics = await server.ssrLoadModule('/src/analysis/metrics.ts')
   const gamesModule = await server.ssrLoadModule('/src/data/games.ts')
   const training = await server.ssrLoadModule('/src/data/trainingProgress.ts')
   const backup = await server.ssrLoadModule('/src/data/backup.ts')
@@ -143,6 +144,82 @@ try {
   equal(sortedProfile.previousGames, 10, 'la fenêtre précédente doit contenir au plus dix parties')
   check(!sortedProfile.skills.some((item) => item.key === 'consistency'), 'la stabilité des pertes ne doit pas être présentée comme une compétence')
   equal(sortedProfile.skills.find((item) => item.key === 'tactics').status, 'insufficient', 'la tactique sans observations dédiées doit rester insuffisante')
+
+  // Seuil de cinq parties par fenêtre, avec vingt positions exactement.
+  const makeWindowGame = (id, day, beforeCp, moveCount) => ({
+    id,
+    opponent: 'test',
+    color: 'white',
+    result: 'draw',
+    date: new Date(Date.UTC(2026, 0, day)).toISOString(),
+    url: '',
+    timeClass: 'rapid',
+    errors: [],
+    moves: Array.from({ length: moveCount }, (_, index) => ({
+      ply: index + 1,
+      san: 'Ke2',
+      beforeCp,
+      afterCp: 0,
+      fen: endgameFen,
+    })),
+  })
+  const exactMinimumProfile = buildPlayerProfile([
+    ...Array.from({ length: 5 }, (_, index) => makeWindowGame('min-old-' + index, index + 1, 50, 4)),
+    ...Array.from({ length: 10 }, (_, index) => makeWindowGame('min-new-' + index, index + 6, 50, 2)),
+  ])
+  equal(exactMinimumProfile.previousGames, 5, 'cinq parties doivent constituer la fenêtre précédente minimale')
+  equal(exactMinimumProfile.skills.find((item) => item.key === 'endgame').status, 'strength', 'cinq parties et vingt positions doivent suffire exactement')
+  const tooFewGamesProfile = buildPlayerProfile([
+    ...Array.from({ length: 4 }, (_, index) => makeWindowGame('few-old-' + index, index + 1, 50, 5)),
+    ...Array.from({ length: 10 }, (_, index) => makeWindowGame('few-new-' + index, index + 5, 50, 2)),
+  ])
+  equal(tooFewGamesProfile.previousGames, 4, 'quatre parties doivent rester sous le seuil de comparaison')
+  equal(tooFewGamesProfile.skills.find((item) => item.key === 'endgame').status, 'insufficient', 'vingt positions ne compensent pas une fenêtre avec trop peu de parties')
+
+  // Métriques générales : seuils d'échantillon, estimation et séries.
+  const worst = metrics.worstDomains([
+    { key: 'opening', score: 10, sampleSize: 19 },
+    { key: 'middlegame', score: 60, sampleSize: 20 },
+    { key: 'endgame', score: 30, sampleSize: 40 },
+  ], 3)
+  equal(worst.length, 2, 'les domaines sous vingt observations doivent être exclus des priorités')
+  equal(worst[0].key, 'endgame', 'les domaines éligibles doivent être triés du score le plus faible au plus élevé')
+  const ratings = metrics.estimateSkillRatings([
+    { key: 'opening', score: 100, sampleSize: 10 },
+    { key: 'middlegame', score: 0, sampleSize: 10 },
+    { key: 'endgame', score: 50, sampleSize: 0 },
+  ], 1200)
+  equal(ratings[0].rating, 1600, 'l'estimation doit ancrer le domaine fort sur le classement fourni')
+  equal(ratings[1].rating, 800, 'l'estimation doit ajuster le domaine faible par rapport à la moyenne observée')
+  equal(ratings[2].rating, null, 'un domaine sans observations ne doit pas recevoir de classement')
+  equal(metrics.moveAccuracy(50, 50), 100, 'un coup sans perte de chances de gain doit avoir une précision maximale')
+  check(metrics.moveAccuracy(10000, -10000) >= 0 && metrics.moveAccuracy(10000, -10000) <= 100, 'la précision doit rester bornée entre zéro et cent')
+  equal(metrics.gameAccuracy({ color: 'white', moves: [], errors: [] }), null, 'une partie sans coups analysés ne doit pas avoir de précision')
+  equal(metrics.gameAccuracy({
+    id: 'perfect',
+    opponent: 'test',
+    color: 'white',
+    result: 'draw',
+    date: '2026-01-01',
+    url: '',
+    timeClass: 'rapid',
+    errors: [],
+    moves: [{ ply: 1, san: 'Ke2', beforeCp: 0, afterCp: 0 }],
+  }), 100, 'une partie sans perte d'évaluation doit avoir une précision maximale')
+  const ratingGames = [
+    { myRating: 1300, timeClass: 'rapid', date: '2026-02-01' },
+    { myRating: 1200, timeClass: 'blitz', date: '2026-01-01' },
+    { myRating: 1250, timeClass: 'rapid', date: '2026-01-15' },
+  ]
+  const rapidSeries = metrics.ratingSeries(ratingGames, 'rapid')
+  equal(rapidSeries.length, 2, 'la série de classement doit respecter le mode demandé')
+  equal(rapidSeries[0].rating, 1250, 'la série de classement doit être triée chronologiquement')
+  equal(metrics.sparklinePath([5], 100, 100), '', 'une seule valeur ne doit pas produire de tracé')
+  equal(metrics.sparklinePath([1, 2], 100, 100), 'M2.0 98.0 L98.0 2.0', 'le tracé doit respecter les bornes et le padding')
+  const sanitizedWhite = metrics.sanitizeCpSeries([{ beforeCp: 15000, afterCp: 0, ply: 1, san: 'x' }], 'white')
+  const sanitizedBlack = metrics.sanitizeCpSeries([{ beforeCp: 15000, afterCp: 0, ply: 1, san: 'x' }], 'black')
+  equal(sanitizedWhite[0], 10000, 'les évaluations extrêmes doivent être bornées pour les blancs')
+  equal(sanitizedBlack[0], -10000, 'les évaluations doivent être inversées et bornées pour les noirs')
 
   // Progression des exercices : fenêtres, taux, tendances et filtrage des données invalides.
   const makeAttempt = (id, completedAt, outcome, theme = 'fork', hintUsed = false) => ({
