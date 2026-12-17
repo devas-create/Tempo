@@ -87,9 +87,9 @@ export class StockfishEngine {
     const best = bm.split(' ')[1]
     const bestUci = best && best !== '(none)' ? best : undefined
     // Stockfish émet la PV sur la même ligne info que son score de profondeur finale.
-    const pvMatch = this.lastInfoLine.match(/\\bpv\\s+(.+)$/)
-    const pv = pvMatch?.[1].trim().split(/\\s+/).filter(Boolean)
-    const m = this.lastInfoLine.match(/score (cp|mate) (-?\\d+)/)
+    const pvMatch = this.lastInfoLine.match(/\bpv\s+(.+)$/)
+    const pv = pvMatch?.[1].trim().split(/\s+/).filter(Boolean)
+    const m = this.lastInfoLine.match(/score (cp|mate) (-?\d+)/)
     if (!m) return { cp: 0, mate: null, best: bestUci, pv }
     const v = parseInt(m[2], 10)
     return m[1] === 'cp'
