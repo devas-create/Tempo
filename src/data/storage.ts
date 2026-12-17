@@ -139,17 +139,35 @@ export async function removeItems(keys: string[]): Promise<void> {
   }
 }
 
-/** Écrit une valeur et attend la confirmation de persistance avant de poursuivre. */
-export async function setItemAndWait(key: string, value: unknown): Promise<void> {
+/** Écrit plusieurs valeurs dans une seule transaction IndexedDB. */
+export async function setItemsAndWait(items: Record<string, unknown>): Promise<void> {
+  const entries = Object.entries(items)
   if (db) {
-    await write((store) => store.put(value, key))
-    cache.set(key, value)
+    await write((store) => entries.forEach(([key, value]) => store.put(value, key)))
+    entries.forEach(([key, value]) => cache.set(key, value))
     return
   }
-  writeLegacy(key, value)
-  const persisted = readLegacy(key)
-  if (persisted === undefined || JSON.stringify(persisted) !== JSON.stringify(value)) {
-    throw new Error('Le stockage local ne peut pas confirmer cette sauvegarde.')
+
+  const previous = new Map(entries.map(([key]) => [key, readLegacy(key)] as const))
+  try {
+    for (const [key, value] of entries) {
+      localStorage.setItem(key, JSON.stringify(value))
+      const persisted = readLegacy(key)
+      if (persisted === undefined || JSON.stringify(persisted) !== JSON.stringify(value)) {
+        throw new Error('Le stockage local ne peut pas confirmer cette sauvegarde.')
+      }
+    }
+    entries.forEach(([key, value]) => cache.set(key, value))
+  } catch (error) {
+    for (const [key, value] of previous) {
+      if (value === undefined) removeLegacy(key)
+      else writeLegacy(key, value)
+    }
+    throw error
   }
-  cache.set(key, value)
+}
+
+/** Écrit une valeur et attend la confirmation de persistance avant de poursuivre. */
+export async function setItemAndWait(key: string, value: unknown): Promise<void> {
+  await setItemsAndWait({ [key]: value })
 }
