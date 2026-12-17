@@ -204,8 +204,8 @@ export function Bilan() {
           <h2 className="section-title">{s.lang === 'fr' ? 'Ton profil de progression' : 'Your development profile'}</h2>
           <span className="muted" style={{ fontSize: 14 }}>
             {s.lang === 'fr'
-              ? `Comparaison des ${playerProfile.recentGames} parties les plus récentes avec les ${playerProfile.previousGames} précédentes. Une tendance n’est affichée qu’avec assez de données dans les deux périodes.`
-              : `Comparing your ${playerProfile.recentGames} most recent games with the ${playerProfile.previousGames} before them. Trends appear only when both periods have enough data.`}
+              ? `Comparaison des ${playerProfile.recentGames} parties rapides les plus récentes avec les ${playerProfile.previousGames} précédentes. Une tendance n’est affichée qu’avec assez de données dans les deux périodes.`
+              : `Comparing your ${playerProfile.recentGames} most recent rapid games with the ${playerProfile.previousGames} before them. Trends appear only when both periods have enough data.`}
           </span>
           <span className="muted" style={{ fontSize: 12 }}>
             {s.lang === 'fr'
