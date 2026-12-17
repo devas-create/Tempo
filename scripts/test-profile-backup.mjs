@@ -154,21 +154,25 @@ try {
     completedAt,
   })
   const attempts = [
-    makeAttempt('old-1', 1, 'independent'),
-    makeAttempt('old-2', 2, 'independent'),
-    makeAttempt('old-3', 3, 'assisted', 'fork', true),
-    makeAttempt('old-4', 4, 'assisted'),
-    makeAttempt('old-5', 5, 'solution'),
-    makeAttempt('new-1', 6, 'independent'),
-    makeAttempt('new-2', 7, 'independent'),
-    makeAttempt('new-3', 8, 'independent', 'fork', true),
-    makeAttempt('new-4', 9, 'assisted'),
-    makeAttempt('new-5', 10, 'solution'),
-    makeAttempt('other-1', 11, 'independent', 'pin'),
+    ...Array.from({ length: 10 }, (_, index) => makeAttempt(
+      'old-' + index,
+      index + 1,
+      index < 4 ? 'independent' : index === 4 ? 'assisted' : 'solution',
+      'fork',
+      index === 4,
+    )),
+    ...Array.from({ length: 10 }, (_, index) => makeAttempt(
+      'new-' + index,
+      index + 11,
+      index < 6 ? 'independent' : index === 6 ? 'assisted' : 'solution',
+      'fork',
+      index === 6,
+    )),
+    makeAttempt('other-1', 21, 'independent', 'pin'),
   ]
   const progress = training.summarizeTrainingProgress(attempts)
   const forkProgress = progress.find((item) => item.theme === 'fork')
-  equal(forkProgress.attempts, 10, 'les tentatives doivent être regroupées par thème')
+  equal(forkProgress.attempts, 20, 'les tentatives doivent être regroupées par thème')
   equal(forkProgress.recentIndependentRate, 0.6, 'le taux récent doit refléter les réussites autonomes')
   equal(forkProgress.previousIndependentRate, 0.4, 'le taux précédent doit refléter les réussites autonomes')
   equal(forkProgress.trend, 'improving', 'une progression autonome nette doit être identifiée')
