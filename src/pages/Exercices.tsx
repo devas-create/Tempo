@@ -9,6 +9,7 @@ import { winPercent } from '../analysis/metrics'
 import { detectDoubleCheckAfterMove, detectForkAfterMove, detectNewlyHangingPiecesAfterMove } from '../analysis/tacticalThemes'
 import { detectSkillDiagnostics } from '../analysis/skillDiagnostics'
 import { buildTrainingRecommendations } from '../analysis/trainingRecommendations'
+import { buildPlayerProfile } from '../analysis/playerProfile'
 import { recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
 
@@ -159,6 +160,12 @@ function build(): Exercise[] {
   // Les thèmes récurrents passent avant les signaux isolés ; à priorité égale,
   // les positions qui ont coûté le plus cher sont proposées en premier.
   const recommendations = buildTrainingRecommendations(detectSkillDiagnostics(games))
+  // Le profil peut prioriser les exercices liés à une faiblesse persistante, sans écarter les autres.
+  const profilePriority = new Map(buildPlayerProfile(games).trainingFocus.map((item, index) => [item.key, index] as const))
+  const domainForCategory = (category: Exercise['category']) =>
+    category === 'blunder' || category === 'mistake' || category === 'inaccuracy' || category === 'hanging-piece'
+      ? 'antiblunder' as const
+      : 'tactics' as const
   const themePriority = new Map(recommendations.map((item, index) => [item.themeId, index]))
   const categoryTheme = {
     fork: 'fork',
@@ -169,6 +176,9 @@ function build(): Exercise[] {
   return out
     .filter((item, index, all) => all.findIndex((other) => other.fen === item.fen && other.bestUci === item.bestUci) === index)
     .sort((a, b) => {
+      const aProfilePriority = profilePriority.get(domainForCategory(a.category)) ?? Number.MAX_SAFE_INTEGER
+      const bProfilePriority = profilePriority.get(domainForCategory(b.category)) ?? Number.MAX_SAFE_INTEGER
+      if (aProfilePriority !== bProfilePriority) return aProfilePriority - bProfilePriority
       const priority = (item: Exercise) => {
         const theme = categoryTheme[item.category as keyof typeof categoryTheme]
         return theme ? themePriority.get(theme) ?? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER

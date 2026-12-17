@@ -24,7 +24,6 @@ export interface ThemeProgress {
 }
 
 export const TRAINING_KEY = 'tempo.training-progress'
-const MAX_ATTEMPTS = 500
 const WINDOW_SIZE = 10
 const MIN_WINDOW_SAMPLE = 5
 
@@ -44,7 +43,7 @@ function isAttempt(value: unknown): value is TrainingAttempt {
 export function loadTrainingAttempts(): TrainingAttempt[] {
   const parsed = getItem<unknown>(TRAINING_KEY)
   if (!Array.isArray(parsed)) return []
-  return parsed.filter(isAttempt).slice(-MAX_ATTEMPTS)
+  return parsed.filter(isAttempt)
 }
 
 /** Enregistre une fin d'exercice, sans transmettre les données hors de l'appareil. */
@@ -58,7 +57,7 @@ export function recordTrainingAttempt(
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
       completedAt: Date.now(),
     })
-    setItem(TRAINING_KEY, attempts.slice(-MAX_ATTEMPTS))
+    setItem(TRAINING_KEY, attempts)
   } catch {
     // Le suivi est facultatif : un stockage indisponible ne bloque jamais l'exercice.
   }

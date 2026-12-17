@@ -15,6 +15,7 @@ import {
 } from '../analysis/metrics'
 import { Radar, RatingChart, Sparkline } from '../components/Charts'
 import { getSkillTheme } from '../analysis/skillTaxonomy'
+import { buildPlayerProfile } from '../analysis/playerProfile'
 import type { MsgKey } from '../i18n'
 
 export function Bilan() {
@@ -31,6 +32,7 @@ export function Bilan() {
   }, [s.pseudo])
 
   const metrics = useMemo(() => computeMetrics(games), [games])
+  const playerProfile = useMemo(() => buildPlayerProfile(games), [games])
   const counts = useMemo(() => categoryCounts(games), [games])
   const series = useMemo(() => ratingSeries(games, mode), [games, mode])
   const rapidSeries = useMemo(() => ratingSeries(games, 'rapid'), [games])
@@ -195,6 +197,70 @@ export function Bilan() {
             return rating ? rating.toLocaleString() : ''
           }}
         />
+      </section>
+
+      <section className="card">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <h2 className="section-title">{s.lang === 'fr' ? 'Ton profil de progression' : 'Your development profile'}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>
+            {s.lang === 'fr'
+              ? `Comparaison des ${playerProfile.recentGames} parties rapides les plus récentes avec les ${playerProfile.previousGames} précédentes. Une tendance n’est affichée qu’avec assez de données dans les deux périodes.`
+              : `Comparing your ${playerProfile.recentGames} most recent rapid games with the ${playerProfile.previousGames} before them. Trends appear only when both periods have enough data.`}
+          </span>
+          <span className="muted" style={{ fontSize: 12 }}>
+            {s.lang === 'fr'
+              ? 'La stabilité des pertes est volontairement exclue : elle ne mesure pas la qualité du jeu.'
+              : 'Loss stability is intentionally excluded: it does not measure playing strength.'}
+          </span>
+        </div>
+        <div className="ranking" style={{ marginTop: 14 }}>
+          {playerProfile.skills.map((skill) => {
+            const statusLabels = {
+              strength: s.lang === 'fr' ? 'Point fort à entretenir' : 'Strength to maintain',
+              'strength-improving': s.lang === 'fr' ? 'Point fort en progrès' : 'Strength improving',
+              'strength-declining': s.lang === 'fr' ? 'Point fort en recul' : 'Strength declining',
+              'persistent-weakness': s.lang === 'fr' ? 'Difficulté persistante' : 'Persistent weakness',
+              'weakness-improving': s.lang === 'fr' ? 'Difficulté en amélioration' : 'Weakness improving',
+              declining: s.lang === 'fr' ? 'En recul' : 'Declining',
+              progressing: s.lang === 'fr' ? 'En progression' : 'Progressing',
+              stable: s.lang === 'fr' ? 'Stable' : 'Stable',
+              insufficient: s.lang === 'fr' ? 'Données insuffisantes' : 'Not enough data',
+            }
+            return (
+              <div key={skill.key} className="ranking-row">
+                <span className="ranking-name">{t(`domain.${skill.key}` as MsgKey)}</span>
+                <span className="mono strong">{skill.score === null ? '—' : `${skill.score}/100`}</span>
+                <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 13 }}>
+                  {statusLabels[skill.status]}
+                  {skill.change !== null ? ` · ${skill.change > 0 ? '+' : ''}${skill.change} pts` : ''}
+                </span>
+                <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                  {s.lang === 'fr'
+                    ? `${skill.recentPositions} positions récentes · ${skill.previousPositions} dans la période précédente`
+                    : `${skill.recentPositions} recent positions · ${skill.previousPositions} in the previous period`}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 18 }}>
+          <h3 style={{ margin: 0, fontSize: 16 }}>{s.lang === 'fr' ? 'Axes d’entraînement proposés' : 'Suggested training focus'}</h3>
+          {playerProfile.trainingFocus.length === 0 ? (
+            <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+              {s.lang === 'fr' ? 'Il faut davantage de parties comparables avant de proposer un programme personnalisé fiable.' : 'More comparable games are needed before suggesting a reliable personalized plan.'}
+            </p>
+          ) : playerProfile.trainingFocus.map((focus) => (
+            <div key={focus.key} className="row" style={{ justifyContent: 'space-between', gap: 12 }}>
+              <span className="strong">{t(`domain.${focus.key}` as MsgKey)}</span>
+              <span className="muted" style={{ fontSize: 13, textAlign: 'right' }}>
+                {s.lang === 'fr'
+                  ? focus.kind === 'target' ? 'Travail ciblé' : focus.kind === 'consolidate' ? 'Consolider' : 'Entretenir'
+                  : focus.kind === 'target' ? 'Targeted work' : focus.kind === 'consolidate' ? 'Consolidate' : 'Maintain'}
+                {' · '}{s.lang === 'fr' ? focus.reason : focus.kind === 'target' ? 'Observed weakness across two comparable periods.' : focus.kind === 'consolidate' ? 'Consolidate progress or review a recent decline.' : 'Maintain this strength to prevent regression.'}
+              </span>
+            </div>
+          ))}
+        </div>
       </section>
 
       <section className="card">

@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import { useSettings } from '../SettingsProvider'
 import { coachLine } from '../coach'
 import { Board } from '../components/Board'
@@ -6,6 +7,7 @@ import type { MsgKey } from '../i18n'
 import { removeItems } from '../data/storage'
 import { GAMES_KEY } from '../data/games'
 import { TRAINING_KEY } from '../data/trainingProgress'
+import { createBackup, restoreBackup } from '../data/backup'
 
 const themes: Theme[] = ['auto', 'light', 'dark']
 const tones: Tone[] = ['kind', 'direct', 'tech', 'friend']
@@ -14,6 +16,30 @@ const boardList: BoardTheme[] = ['tempo', 'classic', 'walnut', 'slate', 'onyx']
 
 export function SettingsPage() {
   const { s, set, t } = useSettings()
+  const backupInput = useRef<HTMLInputElement>(null)
+  const [backupMessage, setBackupMessage] = useState('')
+
+  const exportBackup = () => {
+    const data = JSON.stringify(createBackup(), null, 2)
+    const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `tempo-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`
+    link.click()
+    URL.revokeObjectURL(url)
+    setBackupMessage(s.lang === 'fr' ? 'Sauvegarde exportée.' : 'Backup exported.')
+  }
+
+  const importBackup = async (file?: File) => {
+    if (!file) return
+    try {
+      const parsed: unknown = JSON.parse(await file.text())
+      await restoreBackup(parsed)
+      location.reload()
+    } catch (error) {
+      setBackupMessage(error instanceof Error ? error.message : (s.lang === 'fr' ? 'Impossible de restaurer cette sauvegarde.' : 'Could not restore this backup.'))
+    }
+  }
 
   return (
     <main className="page" style={{ maxWidth: 800 }}>
@@ -133,8 +159,10 @@ export function SettingsPage() {
           <h2 style={{ fontSize: 18 }}>{t('settings.data')}</h2>
           <span className="muted" style={{ fontSize: 14 }}>{t('settings.dataSub')}</span>
         </div>
-        <div className="row" style={{ gap: 10 }}>
-          <button className="btn ghost" disabled>{t('settings.export')}</button>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <button className="btn ghost" onClick={exportBackup}>{s.lang === 'fr' ? 'Exporter mes données' : 'Export my data'}</button>
+          <button className="btn ghost" onClick={() => backupInput.current?.click()}>{s.lang === 'fr' ? 'Restaurer une sauvegarde' : 'Restore a backup'}</button>
+          <input ref={backupInput} type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={(event) => { void importBackup(event.target.files?.[0]); event.currentTarget.value = '' }} />
           <button className="btn ghost" style={{ color: 'var(--bad)', borderColor: 'var(--bad)' }}
             onClick={async () => {
               // Ne supprimer que les données Tempo, pas celles des autres applications du même site.
@@ -149,6 +177,8 @@ export function SettingsPage() {
             {t('settings.clear')}
           </button>
         </div>
+        {backupMessage && <p className="muted" role="status" style={{ margin: 0, fontSize: 14 }}>{backupMessage}</p>}
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>{s.lang === 'fr' ? 'La restauration remplace les parties et la progression actuellement présentes sur cet appareil.' : 'Restoring replaces the games and progress currently stored on this device.'}</p>
       </section>
     </main>
   )
