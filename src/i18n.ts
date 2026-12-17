@@ -455,7 +455,7 @@ export const messages = {
     'bilan.tactics.isolated': 'Keep an eye on it',
     'bilan.tactics.ok': 'Not enough evidence',
     'bilan.tactics.empty': 'Not enough tactical moves spotted yet. Analyze a few more games.',
-    'bilan.tactics.method': 'Pattern detection on Stockfish\'s best move. An opportunity only counts as missed if it cost you at least 10 points of winning chances. These are hints, not proofs.',
+    'bilan.tactics.method': 'The percentage is missed moves among detected patterns, not among every position where a pattern might have existed. A recurring signal requires at least 3 missed moves across 3 games and 25% of detected opportunities. “Hanging piece” is temporarily excluded: the current detector only spots an attacked, undefended piece; it does not prove that the piece can be won.',
     'bilan.games.title': 'Your latest games',
     'bilan.games.sub': 'Click a game to see its key moments',
     'bilan.games.opp': 'Opponent',
