@@ -35,7 +35,8 @@ try {
   // 2. Mat : positif, faux positif et coup illégal.
   const foolsMateBefore = 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2'
   equal(patterns.detectMateAfterMove(foolsMateBefore, 'd8h4'), true, 'le mat du berger inversé doit être reconnu')
-  equal(patterns.detectMateAfterMove(foolsMateBefore, 'd8h5'), false, 'un échec non mat ne doit pas être classé mat')
+  const nonMateCheckPosition = '4k3/8/8/8/8/8/8/K3R3 w - - 0 1'
+  equal(patterns.detectMateAfterMove(nonMateCheckPosition, 'e1e2'), false, 'un échec qui laisse des cases de fuite ne doit pas être classé mat')
   equal(patterns.detectMateAfterMove(foolsMateBefore, 'd8h4x'), false, 'un coup mal formé ne doit pas produire de mat')
 
   // 3. Promotion : positive, absence de promotion et promotion illégale.
@@ -69,7 +70,7 @@ try {
   const relativePin = pins.detectPinsAfterMove(relativePinPosition, 'c4b5')
   check(relativePin.some((item) => item.pinner === 'b5' && item.pinned === 'c6' && item.target === 'e8' && item.pinType === 'relative'), 'le clouage relatif doit être reconnu')
   equal(pins.detectPinsAfterMove(absolutePinPosition, 'c4b5extra').length, 0, 'un coup mal formé ne doit pas créer de clouage')
-  equal(pins.detectPinsAfterMove(absolutePinPosition, 'c4c5').length, 0, 'un coup qui ne crée pas de ligne ne doit pas créer le clouage attendu')
+  equal(pins.detectPinsAfterMove(absolutePinPosition, 'c4d5').length, 0, 'un coup qui ne crée pas de ligne ne doit pas créer le clouage attendu')
 
   // 7. Attaque à la découverte : la tour a1 révèle une attaque sur la dame a8.
   const discoveredPosition = 'q3k3/8/8/8/8/8/N7/R3K3 w - - 0 1'
@@ -122,7 +123,7 @@ try {
   const getForkDiagnostic = (games) => diagnostics.detectSkillDiagnostics(games).find((item) => item.themeId === 'fork')
 
   equal(getForkDiagnostic([makeGame('valid', 'a1b1')]).missed, 1, 'une PV légale et alignée doit permettre de compter une occasion manquée')
-  equal(getForkDiagnostic([makeGame('missing', 'a1b1', undefined)]).missed, 0, 'une PV absente ne doit jamais compter comme occasion manquée')
+  equal(getForkDiagnostic([makeGame('missing', 'a1b1', null)]).missed, 0, 'une PV absente ne doit jamais compter comme occasion manquée')
   equal(getForkDiagnostic([makeGame('wrong-first', 'a1b1', ['a1b1', 'b6a6'])]).missed, 0, 'une PV qui ne commence pas par le meilleur coup doit être rejetée')
   equal(getForkDiagnostic([makeGame('illegal-reply', 'a1b1', ['c3d5', 'b6c7'])]).missed, 0, 'une PV contenant une réponse illégale doit être rejetée')
   equal(getForkDiagnostic([makeGame('malformed-pv', 'a1b1', ['c3d5', 'b6a6extra'])]).missed, 0, 'une PV mal formée doit être rejetée')
