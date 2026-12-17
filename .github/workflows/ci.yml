@@ -22,3 +22,4 @@ jobs:
       - run: npm ci
       # Vérifie les types (tsc) puis construit l'app : une PR qui casse le build est détectée avant le merge.
       - run: npm run build
+      - run: npm test
