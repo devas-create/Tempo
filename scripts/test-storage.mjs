@@ -22,6 +22,10 @@ Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
   value: localStorageMock,
 })
+Object.defineProperty(globalThis, 'indexedDB', {
+  configurable: true,
+  value: undefined,
+})
 if (!('navigator' in globalThis)) {
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,
