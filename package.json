@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node scripts/test-tactical.mjs && node scripts/test-profile-backup.mjs"
+    "test": "node scripts/test-tactical.mjs && node scripts/test-profile-backup.mjs && node scripts/test-chesscom-import.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",
