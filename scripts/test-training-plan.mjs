@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const server = await createServer({
+  configFile: false,
+  server: { middlewareMode: true },
+  appType: 'custom',
+})
+let checks = 0
+const equal = (actual, expected, message) => {
+  checks += 1
+  assert.equal(actual, expected, message)
+}
+const check = (condition, message) => {
+  checks += 1
+  assert.ok(condition, message)
+}
+
+try {
+  const { rankTrainingThemes } = await server.ssrLoadModule('/src/analysis/trainingPlan.ts')
+  const recommendation = (themeId, confidence, missed = 1) => ({
+    themeId,
+    title: themeId,
+    reason: '',
+    practiceGoal: '',
+    confidence,
+    missed,
+    opportunities: missed,
+    gamesWithMisses: missed,
+    priority: confidence === 'recurring' ? 1 : 2,
+  })
+  const progress = (theme, attempts, independent, recentIndependentRate = null) => ({
+    theme,
+    attempts,
+    independent,
+    assisted: 0,
+    solutionsShown: attempts - independent,
+    hintsUsed: 0,
+    recentIndependentRate,
+    previousIndependentRate: null,
+    trend: 'insufficient',
+  })
+
+  const ranked = rankTrainingThemes(
+    ['fork', 'double-check', 'blunder', 'mistake', 'hanging-piece'],
+    [
+      recommendation('fork', 'early-signal', 1),
+      recommendation('double-check', 'recurring', 4),
+    ],
+    [
+      progress('blunder', 4, 1),
+      progress('mistake', 4, 3),
+      progress('hanging-piece', 2, 0),
+    ],
+  )
+  equal(ranked[0].theme, 'double-check', 'une faiblesse tactique récurrente doit rester prioritaire')
+  equal(ranked[1].theme, 'fork', 'un signal tactique isolé doit précéder les seules difficultés d’exercice')
+  equal(ranked[2].theme, 'blunder', 'un faible taux de réussite après trois essais doit déclencher du renforcement')
+  equal(ranked[3].theme, 'mistake', 'un taux autonome moyen doit rester derrière les thèmes plus difficiles')
+  equal(ranked[4].theme, 'hanging-piece', 'moins de trois tentatives ne doivent pas influencer la priorité')
+  equal(ranked[2].tier, 2, 'un taux autonome inférieur à 50 % doit déclencher le niveau de renforcement fort')
+  equal(ranked[3].tier, 3, 'un taux autonome inférieur à 75 % doit déclencher un renforcement modéré')
+  equal(ranked[4].tier, 4, 'un petit échantillon doit rester neutre')
+
+  const recentBeatsLifetime = rankTrainingThemes(
+    ['fork', 'pin'],
+    [],
+    [
+      progress('fork', 20, 15, 0.2),
+      progress('pin', 20, 8, 0.8),
+    ],
+  )
+  equal(recentBeatsLifetime[0].theme, 'fork', 'les dix dernières tentatives doivent primer sur la moyenne historique')
+  equal(recentBeatsLifetime[0].independentRate, 0.2, 'le taux récent doit être utilisé quand il est disponible')
+
+  const noAttempts = rankTrainingThemes(['fork', 'pin'], [], [])
+  equal(noAttempts[0].tier, 4, 'sans résultats, les thèmes restent neutres')
+  equal(noAttempts[1].tier, 4, 'sans résultats, aucun thème ne doit être artificiellement pénalisé')
+
+  const stableOrder = rankTrainingThemes(
+    ['pin', 'fork', 'pin', 'fork'],
+    [],
+    [progress('fork', 3, 1), progress('pin', 3, 1)],
+  )
+  equal(stableOrder.length, 2, 'les thèmes doivent être dédupliqués')
+  equal(stableOrder[0].theme, 'fork', 'les égalités doivent être départagées de façon déterministe')
+
+  const enoughIndependent = rankTrainingThemes(
+    ['fork'],
+    [],
+    [progress('fork', 10, 9, 0.9)],
+  )
+  equal(enoughIndependent[0].tier, 4, 'une bonne autonomie récente ne doit pas créer une priorité artificielle')
+
+  const recurringDespiteHighSuccess = rankTrainingThemes(
+    ['fork'],
+    [recommendation('fork', 'recurring', 3)],
+    [progress('fork', 10, 9, 0.9)],
+  )
+  equal(recurringDespiteHighSuccess[0].tier, 0, 'un diagnostic récurrent issu des parties ne doit pas être effacé par les exercices réussis')
+
+  console.log(`Training plan regression checks: ${checks} assertions passed`)
+} finally {
+  await server.close()
+}
