@@ -10,6 +10,7 @@ import { detectDoubleCheckAfterMove, detectForkAfterMove, detectNewlyHangingPiec
 import { detectSkillDiagnostics } from '../analysis/skillDiagnostics'
 import { buildTrainingRecommendations } from '../analysis/trainingRecommendations'
 import { buildPlayerProfile } from '../analysis/playerProfile'
+import { rankTrainingThemes } from '../analysis/trainingPlan'
 import { recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
 
@@ -162,25 +163,19 @@ function build(): Exercise[] {
   const recommendations = buildTrainingRecommendations(detectSkillDiagnostics(games))
   // Le profil peut prioriser les exercices liés à une faiblesse persistante, sans écarter les autres.
   const profilePriority = new Map(buildPlayerProfile(games).trainingFocus.map((item, index) => [item.key, index] as const))
-  // Les résultats précédents affinent l'ordre : les thèmes encore difficiles reviennent plus tôt.
-  const trainingProgressByTheme = new Map(summarizeTrainingProgress().map((item) => [item.theme, item] as const))
-  const learningPriority = (category: Exercise['category']) => {
-    const progress = trainingProgressByTheme.get(category)
-    if (!progress || progress.attempts < 3) return 0
-    const independentRate = progress.recentIndependentRate
-      ?? progress.independent / progress.attempts
-    return 1 - independentRate
-  }
+  // Les priorités pédagogiques combinent les signaux des parties et les réussites autonomes.
+  // Une faiblesse récurrente reste prioritaire ; les résultats d'exercices n'agissent qu'après trois essais.
+  const trainingProgress = summarizeTrainingProgress()
+  const themeOrder = rankTrainingThemes(
+    out.map((item) => item.category),
+    recommendations,
+    trainingProgress,
+  )
+  const themePriority = new Map(themeOrder.map((item, index) => [item.theme, index] as const))
   const domainForCategory = (category: Exercise['category']) =>
     category === 'blunder' || category === 'mistake' || category === 'inaccuracy' || category === 'hanging-piece'
       ? 'antiblunder' as const
       : 'tactics' as const
-  const themePriority = new Map(recommendations.map((item, index) => [item.themeId, index]))
-  const categoryTheme = {
-    fork: 'fork',
-    'double-check': 'double-check',
-    'hanging-piece': 'hanging-piece',
-  } as const
 
   return out
     .filter((item, index, all) => all.findIndex((other) => other.fen === item.fen && other.bestUci === item.bestUci) === index)
@@ -188,15 +183,8 @@ function build(): Exercise[] {
       const aProfilePriority = profilePriority.get(domainForCategory(a.category)) ?? Number.MAX_SAFE_INTEGER
       const bProfilePriority = profilePriority.get(domainForCategory(b.category)) ?? Number.MAX_SAFE_INTEGER
       if (aProfilePriority !== bProfilePriority) return aProfilePriority - bProfilePriority
-      const aLearningPriority = learningPriority(a.category)
-      const bLearningPriority = learningPriority(b.category)
-      if (aLearningPriority !== bLearningPriority) return bLearningPriority - aLearningPriority
-      const priority = (item: Exercise) => {
-        const theme = categoryTheme[item.category as keyof typeof categoryTheme]
-        return theme ? themePriority.get(theme) ?? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER
-      }
-      const aPriority = priority(a)
-      const bPriority = priority(b)
+      const aPriority = themePriority.get(a.category) ?? Number.MAX_SAFE_INTEGER
+      const bPriority = themePriority.get(b.category) ?? Number.MAX_SAFE_INTEGER
       if (aPriority !== bPriority) return aPriority - bPriority
       return b.loss - a.loss
     })
