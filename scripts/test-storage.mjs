@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const values = new Map()
+let failNextWriteFor = null
+const localStorageMock = {
+  getItem(key) {
+    return values.has(key) ? values.get(key) : null
+  },
+  setItem(key, value) {
+    if (failNextWriteFor === key) {
+      failNextWriteFor = null
+      throw new Error('Simulated quota error')
+    }
+    values.set(key, String(value))
+  },
+  removeItem(key) {
+    values.delete(key)
+  },
+}
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: localStorageMock,
+})
+Object.defineProperty(globalThis, 'indexedDB', {
+  configurable: true,
+  value: undefined,
+})
+if (!('navigator' in globalThis)) {
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { language: 'fr-FR' },
+  })
+}
+
+// Pas d'IndexedDB dans cet environnement : on exerce explicitement le repli localStorage.
+values.set('tempo.games', JSON.stringify([{ id: 'legacy-game' }]))
+values.set('tempo.training-progress', JSON.stringify([{ id: 'legacy-attempt' }]))
+values.set('tempo.broken', '{invalid json')
+
+const server = await createServer({
+  configFile: false,
+  server: { middlewareMode: true },
+  appType: 'custom',
+})
+
+let checks = 0
+const equal = (actual, expected, message) => {
+  checks += 1
+  assert.equal(actual, expected, message)
+}
+const check = (condition, message) => {
+  checks += 1
+  assert.ok(condition, message)
+}
+
+try {
+  const storage = await server.ssrLoadModule('/src/data/storage.ts')
+  const unsubscribe = storage.subscribeStorageStatus(() => {})
+  await storage.initStorage()
+
+  equal(storage.getStorageStatus().mode, 'localstorage', 'sans IndexedDB, le stockage local doit être activé')
+  check(storage.getStorageStatus().error?.includes('capacité'), 'le mode de secours doit signaler sa capacité réduite')
+  equal(storage.getItem('tempo.games')[0].id, 'legacy-game', 'les anciennes parties doivent être chargées')
+  equal(storage.getItem('tempo.training-progress')[0].id, 'legacy-attempt', 'les anciens résultats doivent être chargés')
+  equal(values.get('tempo.games'), JSON.stringify([{ id: 'legacy-game' }]), 'en mode de secours, les données historiques doivent rester dans localStorage')
+  equal(storage.getItem('tempo.broken'), undefined, 'un JSON historique illisible ne doit pas être chargé')
+
+  storage.setItem('tempo.games', [{ id: 'new-game' }])
+  equal(JSON.parse(values.get('tempo.games'))[0].id, 'new-game', 'setItem doit persister dans localStorage en mode de secours')
+  equal(storage.getStorageStatus().mode, 'localstorage', 'une écriture réussie doit conserver le mode de secours')
+
+  const beforeGames = storage.getItem('tempo.games')
+  const beforeTraining = storage.getItem('tempo.training-progress')
+  failNextWriteFor = 'tempo.training-progress'
+  await assert.rejects(
+    () => storage.setItemsAndWait({
+      'tempo.games': [{ id: 'replacement-game' }],
+      'tempo.training-progress': [{ id: 'replacement-attempt' }],
+    }),
+    /Simulated quota error/,
+  )
+  checks += 1
+  equal(storage.getItem('tempo.games'), beforeGames, 'un échec de sauvegarde groupée ne doit pas modifier le cache')
+  equal(storage.getItem('tempo.training-progress'), beforeTraining, 'un échec ne doit pas modifier le cache des résultats')
+  equal(JSON.parse(values.get('tempo.games'))[0].id, 'new-game', 'un échec partiel doit restaurer la première clé')
+  equal(JSON.parse(values.get('tempo.training-progress'))[0].id, 'legacy-attempt', 'un échec partiel doit préserver la seconde clé')
+  check(storage.getStorageStatus().error?.includes('restauration a été annulée'), 'un rollback doit être signalé explicitement')
+
+  await storage.setItemsAndWait({
+    'tempo.games': [{ id: 'committed-game' }],
+    'tempo.training-progress': [{ id: 'committed-attempt' }],
+  })
+  equal(storage.getItem('tempo.games')[0].id, 'committed-game', 'une sauvegarde groupée réussie doit mettre à jour le cache')
+  equal(JSON.parse(values.get('tempo.training-progress'))[0].id, 'committed-attempt', 'une sauvegarde groupée réussie doit persister toutes les clés')
+
+  await storage.setItemAndWait('tempo.single', { ok: true })
+  equal(storage.getItem('tempo.single').ok, true, 'setItemAndWait doit attendre et confirmer une écriture')
+  await storage.removeItems(['tempo.games', 'tempo.single'])
+  equal(storage.getItem('tempo.games'), undefined, 'removeItems doit supprimer la donnée du cache')
+  equal(values.has('tempo.single'), false, 'removeItems doit supprimer la donnée persistée')
+
+  unsubscribe()
+  console.log(`Local storage regression checks: ${checks} assertions passed`)
+} finally {
+  await server.close()
+}
