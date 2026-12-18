@@ -49,7 +49,7 @@ try {
     ],
     [
       progress('blunder', 4, 1),
-      progress('mistake', 4, 3),
+      progress('mistake', 5, 3),
       progress('hanging-piece', 2, 0),
     ],
   )
