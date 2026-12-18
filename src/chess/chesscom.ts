@@ -46,26 +46,76 @@ export async function fetchProfile(pseudo: string): Promise<ChessComProfile> {
   return profile
 }
 
+function isChessComGame(value: unknown): value is ChessComGame {
+  if (!value || typeof value !== 'object') return false
+  const game = value as Partial<ChessComGame>
+  const player = (item: unknown): boolean => !!item
+    && typeof item === 'object'
+    && typeof (item as { username?: unknown }).username === 'string'
+    && typeof (item as { result?: unknown }).result === 'string'
+  return typeof game.url === 'string'
+    && game.url.length > 0
+    && typeof game.pgn === 'string'
+    && game.pgn.trim().length > 0
+    && typeof game.end_time === 'number'
+    && Number.isFinite(game.end_time)
+    && typeof game.time_class === 'string'
+    && player(game.white)
+    && player(game.black)
+}
+
 export async function fetchRecentGames(
   pseudo: string,
   count: number,
   timeClass: TimeClass = 'rapid',
 ): Promise<ChessComGame[]> {
-  const user = encodeURIComponent(pseudo.trim().toLowerCase())
+  const normalizedUser = pseudo.trim().toLowerCase()
+  if (!normalizedUser) throw new Error('Chess.com username is required')
+  if (!Number.isSafeInteger(count) || count < 1) throw new Error('Game count must be a positive integer')
+
+  const user = encodeURIComponent(normalizedUser)
   const archivesRes = await fetch(`https://api.chess.com/pub/player/${user}/games/archives`)
   if (!archivesRes.ok) throw new Error(`chess.com archives: HTTP ${archivesRes.status}`)
-  const archives: string[] = (await archivesRes.json()).archives ?? []
-  const collected: ChessComGame[] = []
-
-  for (let i = archives.length - 1; i >= 0 && collected.length < count; i--) {
-    const res = await fetch(archives[i])
-    if (!res.ok) continue
-    const monthly = await res.json()
-    const matching = ((monthly.games ?? []) as ChessComGame[])
-      .filter((game) => game.time_class === timeClass)
-      .sort((a, b) => a.end_time - b.end_time)
-    collected.unshift(...matching)
+  const archivePayload: unknown = await archivesRes.json()
+  const archives = archivePayload && typeof archivePayload === 'object'
+    ? (archivePayload as { archives?: unknown }).archives
+    : undefined
+  if (!Array.isArray(archives) || !archives.every((archive) => typeof archive === 'string')) {
+    throw new Error('chess.com archives: invalid response')
   }
 
-  return collected.slice(-count)
+  const collected = new Map<string, ChessComGame>()
+  for (let i = archives.length - 1; i >= 0; i--) {
+    if (collected.size >= count) break
+    let response: Response
+    try {
+      response = await fetch(archives[i])
+    } catch {
+      continue
+    }
+    if (!response.ok) continue
+
+    let monthly: unknown
+    try {
+      monthly = await response.json()
+    } catch {
+      continue
+    }
+    const games = monthly && typeof monthly === 'object'
+      ? (monthly as { games?: unknown }).games
+      : undefined
+    if (!Array.isArray(games)) continue
+
+    for (const candidate of games) {
+      if (!isChessComGame(candidate) || candidate.time_class !== timeClass) continue
+      const isPlayer = candidate.white.username.trim().toLowerCase() === normalizedUser
+        || candidate.black.username.trim().toLowerCase() === normalizedUser
+      if (!isPlayer) continue
+      collected.set(candidate.url, candidate)
+    }
+  }
+
+  return [...collected.values()]
+    .sort((a, b) => a.end_time - b.end_time || a.url.localeCompare(b.url))
+    .slice(-count)
 }
