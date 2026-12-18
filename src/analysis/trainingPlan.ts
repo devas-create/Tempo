@@ -25,8 +25,10 @@ export function rankTrainingThemes(
   return [...new Set(themes)].map((theme): TrainingPriority => {
     const recommendation = recommendationByTheme.get(theme as TrainingRecommendation['themeId'])
     const record = progressByTheme.get(theme)
-    const rate = record
-      ? record.recentIndependentRate ?? (record.attempts > 0 ? record.independent / record.attempts : null)
+    // Un taux issu de moins de trois tentatives n'est pas une preuve :
+    // il ne doit ni abaisser la priorité ni départager les thèmes.
+    const rate = record && record.attempts >= 3
+      ? record.recentIndependentRate ?? record.independent / record.attempts
       : null
     const tier = recommendation?.confidence === 'recurring'
       ? 0

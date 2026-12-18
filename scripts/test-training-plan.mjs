@@ -61,6 +61,7 @@ try {
   equal(ranked[2].tier, 2, 'un taux autonome inférieur à 50 % doit déclencher le niveau de renforcement fort')
   equal(ranked[3].tier, 3, 'un taux autonome inférieur à 75 % doit déclencher un renforcement modéré')
   equal(ranked[4].tier, 4, 'un petit échantillon doit rester neutre')
+  equal(ranked[4].independentRate, null, 'un taux calculé sur moins de trois tentatives ne doit pas servir au classement')
 
   const recentBeatsLifetime = rankTrainingThemes(
     ['fork', 'pin'],

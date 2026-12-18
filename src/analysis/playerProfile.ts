@@ -46,6 +46,31 @@ const STRENGTH_THRESHOLD = 70
 const WEAKNESS_THRESHOLD = 55
 
 /**
+ * Produit un plan complet à partir du profil comparé.
+ * Toutes les faiblesses persistantes restent visibles ; aucune limite arbitraire
+ * ne masque les autres domaines. Les axes sont ordonnés par action pédagogique.
+ */
+export function buildTrainingFocus(skills: PlayerSkillProfile[]): PlayerTrainingFocus[] {
+  const focus: PlayerTrainingFocus[] = []
+  const ordered = (statuses: PlayerSkillStatus[], compare: (a: PlayerSkillProfile, b: PlayerSkillProfile) => number) =>
+    skills.filter((skill) => statuses.includes(skill.status)).sort(compare)
+
+  for (const skill of ordered(['persistent-weakness'], (a, b) => (a.score ?? 100) - (b.score ?? 100))) {
+    focus.push({ key: skill.key, kind: 'target', reason: 'Faiblesse observée sur deux périodes comparables.' })
+  }
+  for (const skill of ordered(['weakness-improving'], (a, b) => (a.score ?? 0) - (b.score ?? 0))) {
+    focus.push({ key: skill.key, kind: 'consolidate', reason: 'La compétence progresse : consolider sans surentraîner.' })
+  }
+  for (const skill of ordered(['strength-declining', 'declining'], (a, b) => (a.change ?? 0) - (b.change ?? 0))) {
+    focus.push({ key: skill.key, kind: 'consolidate', reason: 'Une compétence montre un recul récent à vérifier.' })
+  }
+  for (const skill of ordered(['strength', 'strength-improving'], (a, b) => (b.score ?? 0) - (a.score ?? 0))) {
+    focus.push({ key: skill.key, kind: 'maintain', reason: 'Entretenir ce point fort pour éviter la régression.' })
+  }
+  return focus
+}
+
+/**
  * Construit un profil à partir de deux fenêtres chronologiques comparables.
  * Les scores de domaines différents ne sont jamais comparés entre eux.
  * Les domaines sans échantillon suffisant restent explicitement indéterminés.
@@ -96,34 +121,7 @@ export function buildPlayerProfile(games: AnalyzedGame[]): PlayerProfile {
     }
   })
 
-  const trainingFocus: PlayerTrainingFocus[] = []
-  const persistent = skills
-    .filter((skill) => skill.status === 'persistent-weakness')
-    .sort((a, b) => (a.score ?? 100) - (b.score ?? 100))
-  const improvingWeaknesses = skills
-    .filter((skill) => skill.status === 'weakness-improving')
-    .sort((a, b) => (a.score ?? 0) - (b.score ?? 0))
-  const decliningStrengths = skills
-    .filter((skill) => skill.status === 'strength-declining')
-    .sort((a, b) => (a.change ?? 0) - (b.change ?? 0))
-  const strengths = skills
-    .filter((skill) => skill.status === 'strength' || skill.status === 'strength-improving')
-    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
-
-  for (const skill of persistent.slice(0, 2)) {
-    trainingFocus.push({ key: skill.key, kind: 'target', reason: 'Faiblesse observée sur deux périodes comparables.' })
-  }
-  for (const skill of improvingWeaknesses.slice(0, 1)) {
-    trainingFocus.push({ key: skill.key, kind: 'consolidate', reason: 'La compétence progresse : consolider sans surentraîner.' })
-  }
-  for (const skill of decliningStrengths.slice(0, 1)) {
-    trainingFocus.push({ key: skill.key, kind: 'consolidate', reason: 'Une compétence forte montre un recul récent à vérifier.' })
-  }
-  for (const skill of strengths.slice(0, 1)) {
-    if (!trainingFocus.some((item) => item.key === skill.key)) {
-      trainingFocus.push({ key: skill.key, kind: 'maintain', reason: 'Entretenir ce point fort pour éviter la régression.' })
-    }
-  }
+  const trainingFocus = buildTrainingFocus(skills)
 
   return {
     analyzedGames: ordered.length,

@@ -46,7 +46,7 @@ const equal = (actual, expected, message) => {
 }
 
 try {
-  const { buildPlayerProfile } = await server.ssrLoadModule('/src/analysis/playerProfile.ts')
+  const { buildPlayerProfile, buildTrainingFocus } = await server.ssrLoadModule('/src/analysis/playerProfile.ts')
   const metrics = await server.ssrLoadModule('/src/analysis/metrics.ts')
   const gamesModule = await server.ssrLoadModule('/src/data/games.ts')
   const training = await server.ssrLoadModule('/src/data/trainingProgress.ts')
@@ -89,6 +89,27 @@ try {
       skill: profile.skills.find((item) => item.key === 'endgame'),
     }
   }
+
+  // Le plan longitudinal doit conserver tous les axes établis, sans couper les faiblesses à deux.
+  const completeFocus = buildTrainingFocus([
+    { key: 'opening', status: 'persistent-weakness', score: 30, previousScore: 32, change: -2, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'middlegame', status: 'persistent-weakness', score: 40, previousScore: 42, change: -2, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'endgame', status: 'persistent-weakness', score: 50, previousScore: 52, change: -2, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'conversion', status: 'weakness-improving', score: 54, previousScore: 48, change: 6, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'recovery', status: 'declining', score: 60, previousScore: 68, change: -8, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'tactics', status: 'strength', score: 85, previousScore: 83, change: 2, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'antiblunder', status: 'strength-improving', score: 90, previousScore: 82, change: 8, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'consistency', status: 'insufficient', score: null, previousScore: null, change: null, recentGames: 10, previousGames: 10, recentPositions: 0, previousPositions: 0 },
+  ])
+  equal(completeFocus.length, 7, 'le plan doit inclure toutes les compétences établies et ignorer les données insuffisantes')
+  equal(completeFocus.filter((item) => item.kind === 'target').length, 3, 'aucune faiblesse persistante ne doit être masquée par une limite arbitraire')
+  equal(completeFocus[0].key, 'opening', 'la faiblesse persistante la plus basse passe en premier')
+  equal(completeFocus[1].key, 'middlegame', 'la deuxième faiblesse persistante reste visible')
+  equal(completeFocus[2].key, 'endgame', 'la troisième faiblesse persistante reste visible')
+  check(completeFocus.some((item) => item.key === 'recovery' && item.kind === 'consolidate'), 'une compétence intermédiaire en recul doit entrer dans le plan')
+  check(completeFocus.some((item) => item.key === 'conversion' && item.kind === 'consolidate'), 'une difficulté en amélioration doit être consolidée')
+  equal(completeFocus.at(-1).kind, 'maintain', 'les points forts doivent être entretenus après les cibles et consolidations')
+  check(!completeFocus.some((item) => item.key === 'consistency'), 'un domaine sans preuve ne doit pas recevoir de plan')
 
   // Profil : les neuf états possibles et les seuils d'échantillon.
   const strength = profileStatus(50, 50)
