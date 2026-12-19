@@ -15,6 +15,24 @@ export interface MoveRecord {
   afterMate?: number | null // après le coup joué : N >= 0 = je garde un mat forcé (0 = mat donné) ; null = plus de mat
 }
 
+export interface AnalyzedPly {
+  ply: number
+  color: 'white' | 'black'
+  san: string
+  fen: string
+  beforeCp: number
+  afterCp: number
+  lossCp: number
+  dropWinPct: number
+  category: ErrorCategory | null
+  playedUci?: string
+  bestUci?: string
+  bestSan?: string
+  bestPv?: string[]
+  bestMate: number | null
+  afterMate: number | null
+}
+
 export interface MoveError {
   ply: number
   san: string
@@ -37,6 +55,8 @@ export interface AnalyzedGame {
   myRating?: number
   oppRating?: number
   moves?: MoveRecord[]
+  // Analyse Stockfish de chaque demi-coup, pour les deux camps (absente sur les anciennes parties).
+  allMoves?: AnalyzedPly[]
   errors: MoveError[]
   // partie complète, pour la rejouer et tracer la courbe (absent des anciennes analyses)
   allSans?: string[]
