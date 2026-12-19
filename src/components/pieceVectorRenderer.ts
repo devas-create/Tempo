@@ -121,7 +121,7 @@ export interface PieceStyle {
 }
 
 /** Style des pièces de l'app. */
-export const PIECE_STYLE: PieceStyle = {}
+export const PIECE_STYLE: PieceStyle = { strokeScale: 0.7 }
 
 /** Dessine la pièce dans un carré de `pixels` pixels de côté. */
 export function drawVectorPiece(
