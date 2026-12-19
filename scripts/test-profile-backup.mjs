@@ -233,6 +233,38 @@ try {
   equal(ratings[0].rating, 1600, "l’estimation doit ancrer le domaine fort sur le classement fourni")
   equal(ratings[1].rating, 800, "l’estimation doit ajuster le domaine faible par rapport à la moyenne observée")
   equal(ratings[2].rating, null, 'un domaine sans observations ne doit pas recevoir de classement')
+  const analyzedBlunderGame = {
+    id: 'analyzed-blunder',
+    opponent: 'test',
+    color: 'white',
+    result: 'loss',
+    date: '2026-03-01',
+    url: '',
+    timeClass: 'rapid',
+    errors: [{ category: 'blunder' }],
+    moves: [{ ply: 1, san: 'e4', beforeCp: 0, afterCp: 0, fen: openingFen }],
+  }
+  const unanalysedGames = Array.from({ length: 9 }, (_, index) => ({
+    id: 'unanalysed-' + index,
+    opponent: 'test',
+    color: 'white',
+    result: 'draw',
+    date: '2026-03-' + String(index + 2).padStart(2, '0'),
+    url: '',
+    timeClass: 'rapid',
+    errors: [],
+    moves: [],
+  }))
+  equal(
+    metrics.computeMetrics([analyzedBlunderGame, ...unanalysedGames]).blundersPerGame,
+    1,
+    'les parties sans coups analysés ne doivent pas diluer le taux de gaffes par partie analysée',
+  )
+  equal(
+    metrics.computeMetrics(unanalysedGames).blundersPerGame,
+    0,
+    'sans partie analysée, le taux de gaffes doit rester neutre',
+  )
   check(metrics.moveAccuracy(50, 50) > 99.9, 'un coup sans perte de chances de gain doit avoir une précision maximale')
   check(metrics.moveAccuracy(10000, -10000) >= 0 && metrics.moveAccuracy(10000, -10000) <= 100, 'la précision doit rester bornée entre zéro et cent')
   equal(metrics.gameAccuracy({ color: 'white', moves: [], errors: [] }), null, 'une partie sans coups analysés ne doit pas avoir de précision')
