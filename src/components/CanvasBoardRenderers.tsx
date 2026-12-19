@@ -1,5 +1,4 @@
-import { useEffect, useRef } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { cloneElement, type ReactElement, useEffect, useRef } from 'react'
 import { defaultPieces } from './chessPieces'
 
 type PieceCode = keyof typeof defaultPieces
@@ -12,43 +11,30 @@ type SquareProps = {
 }
 type BoardColors = { light: string; dark: string }
 
-// Keep the original SVG as an image instead of reinterpreting its paths.
-// The browser's SVG renderer preserves every path, fill, stroke and transform.
-const pieceImageSources = new Map<PieceCode, string>()
-function getPieceImageSource(piece: PieceCode) {
-  let source = pieceImageSources.get(piece)
-  if (!source) {
-    const markup = renderToStaticMarkup(defaultPieces[piece])
-    source = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`
-    pieceImageSources.set(piece, source)
-  }
-  return source
-}
-
-function ImagePiece({ piece, squareWidth }: PieceArgs & { piece: PieceCode }) {
-  return (
-    <img
-      src={getPieceImageSource(piece)}
-      alt=""
-      aria-hidden="true"
-      draggable={false}
-      style={{
-        display: 'block',
-        width: squareWidth,
-        height: squareWidth,
-        objectFit: 'contain',
-        pointerEvents: 'none',
-        colorScheme: 'only light',
-        forcedColorAdjust: 'none',
-      }}
-    />
-  )
+// Render the original React SVG directly in the board DOM.
+// No SVG data URL, raster image, font glyph, or canvas conversion.
+function SvgPiece({ piece, squareWidth }: PieceArgs & { piece: PieceCode }) {
+  const artwork = defaultPieces[piece] as ReactElement<React.SVGProps<SVGSVGElement>>
+  return cloneElement(artwork, {
+    width: squareWidth,
+    height: squareWidth,
+    style: {
+      display: 'block',
+      width: squareWidth,
+      height: squareWidth,
+      maxWidth: '100%',
+      maxHeight: '100%',
+      colorScheme: 'only light',
+      forcedColorAdjust: 'none',
+      pointerEvents: 'none',
+    },
+  })
 }
 
 export const canvasPieces = Object.fromEntries(
   (Object.keys(defaultPieces) as PieceCode[]).map((piece) => [
     piece,
-    (args: PieceArgs) => <ImagePiece {...args} piece={piece} />,
+    (args: PieceArgs) => <SvgPiece {...args} piece={piece} />,
   ]),
 ) as Record<PieceCode, (args: PieceArgs) => React.ReactElement>
 
