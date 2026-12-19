@@ -144,10 +144,13 @@ export function Radar({
   t: (key: string) => string
   valueLabel?: (d: DomainScore) => string
 }) {
+  // Viewbox plus large que haute et rayon modeste : les libellés disposent de gouttières
+  // latérales (~23 % chacune) et ne sortent jamais de l'écran, même à 320 px.
   const size = 400
+  const height = 330
   const cx = size / 2
-  const cy = size / 2
-  const radius = 140
+  const cy = height / 2
+  const radius = 88
   const n = domains.length
   const angle = (i: number) => (Math.PI * 2 * i) / n - Math.PI / 2
 
@@ -180,43 +183,47 @@ export function Radar({
     .join(' ')
 
   return (
-    <div style={{ position: 'relative', width: '100%', maxWidth: 560, aspectRatio: '1', margin: '24px auto 0' }}>
-      <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
-        <path d={rings} fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1 }} />
-        <path d={spokes} fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1 }} />
-        <polygon points={points} style={{ fill: 'var(--accent)', fillOpacity: 0.22, stroke: 'var(--accent)', strokeWidth: 2, strokeLinejoin: 'round' }} />
-        <path d={dots} fill="none" style={{ stroke: 'var(--accent)', strokeWidth: 9, strokeLinecap: 'round' }} />
-      </svg>
-      {domains.map((d, i) => {
-        const r = radius + 24
-        const x = cx + r * Math.cos(angle(i))
-        const y = cy + r * Math.sin(angle(i))
-        const xPct = (x / size) * 100
-        const left = x < cx - 10 ? `calc(${xPct}% - 8px)` : x > cx + 10 ? `calc(${xPct}% + 8px)` : `${xPct}%`
-        const tx = x < cx - 10 ? '-100%' : x > cx + 10 ? '-100%' : '-50%'
-        const label = valueLabel ? valueLabel(d) : String(d.score)
-        return (
-          <div
-            key={d.key}
-            style={{
-              position: 'absolute',
-              left,
-              top: `${(y / size) * 100}%`,
-              transform: `translate(${tx}, -50%)`,
-              whiteSpace: 'nowrap',
-              font: "600 13px 'Inter', sans-serif",
-              display: 'flex',
-              gap: 6,
-              alignItems: 'baseline',
-            }}
-          >
-            <span>{t(`domain.${d.key}`)}</span>
-            {label && (
-              <span style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--muted)', fontWeight: 500 }}>{label}</span>
-            )}
-          </div>
-        )
-      })}
+    <div style={{ width: '100%', maxWidth: 560, margin: '24px auto 0' }}>
+      {/* Le ratio vit dans un enfant : un padding en % se calcule sur la largeur du parent, pas sur max-width. */}
+      <div style={{ position: 'relative', width: '100%', paddingBottom: `${(height / size) * 100}%`, height: 0 }}>
+        <svg viewBox={`0 0 ${size} ${height}`} aria-hidden="true" style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }}>
+          <path d={rings} fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1 }} />
+          <path d={spokes} fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1 }} />
+          <polygon points={points} style={{ fill: 'var(--accent)', fillOpacity: 0.22, stroke: 'var(--accent)', strokeWidth: 2, strokeLinejoin: 'round' }} />
+          <path d={dots} fill="none" style={{ stroke: 'var(--accent)', strokeWidth: 9, strokeLinecap: 'round' }} />
+        </svg>
+        {domains.map((d, i) => {
+          const r = radius + 16
+          const x = cx + r * Math.cos(angle(i))
+          const y = cy + r * Math.sin(angle(i))
+          const side = x < cx - 10 ? 'left' : x > cx + 10 ? 'right' : 'middle'
+          // Les libellés de gauche finissent à l'ancre, ceux de droite commencent à l'ancre, les autres sont centrés :
+          // chacun s'étend à l'opposé du graphique, jamais au travers ni hors de l'écran.
+          const tx = side === 'left' ? '-100%' : side === 'right' ? '0' : '-50%'
+          const align = side === 'left' ? 'right' : side === 'right' ? 'left' : 'center'
+          const maxW = side === 'middle' ? 34 : Math.max(10, ((side === 'left' ? x : size - x) / size) * 100 - 1)
+          const label = valueLabel ? valueLabel(d) : String(d.score)
+          return (
+            <div
+              key={d.key}
+              style={{
+                position: 'absolute',
+                left: `${(x / size) * 100}%`,
+                top: `${(y / height) * 100}%`,
+                transform: `translate(${tx}, -50%)`,
+                width: 'max-content',
+                maxWidth: `${maxW}%`,
+                textAlign: align,
+                overflowWrap: 'break-word',
+                font: "600 clamp(10px, 3vw, 13px)/1.25 'Inter', sans-serif",
+              }}
+            >
+              <div>{t(`domain.${d.key}`)}</div>
+              {label && <div style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--muted)', fontWeight: 500 }}>{label}</div>}
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }
