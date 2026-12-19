@@ -36,7 +36,16 @@ function moveFacts(chess: Chess, move: ReturnType<Chess['move']>): string[] {
   if (move.isKingsideCastle()) facts.push('castleKingside')
   if (move.isQueensideCastle()) facts.push('castleQueenside')
   if (move.isEnPassant()) facts.push('enPassant')
-  else if (move.isCapture()) facts.push('capture')
+  if (move.isCapture() && move.captured) {
+    const capturedNames: Record<string, string> = {
+      p: 'capturePawn',
+      n: 'captureKnight',
+      b: 'captureBishop',
+      r: 'captureRook',
+      q: 'captureQueen',
+    }
+    facts.push(capturedNames[move.captured] ?? 'capture')
+  }
   if (move.isPromotion()) facts.push('promotion')
   if (chess.isCheckmate()) facts.push('mate')
   else if (chess.isCheck()) facts.push('check')
