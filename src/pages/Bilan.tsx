@@ -6,11 +6,9 @@ import { fetchProfile, type ChessComProfile } from '../chess/chesscom'
 import {
   categoryCounts,
   computeMetrics,
-  estimateSkillRatings,
   gameAccuracy,
   ratingSeries,
   sanitizeCpSeries,
-  worstDomains,
   type RatingMode,
 } from '../analysis/metrics'
 import { Radar, RatingChart, Sparkline } from '../components/Charts'
@@ -39,11 +37,8 @@ export function Bilan() {
   const counts = useMemo(() => categoryCounts(games), [games])
   const series = useMemo(() => ratingSeries(games, mode), [games, mode])
   const rapidSeries = useMemo(() => ratingSeries(games, 'rapid'), [games])
-  const plan = useMemo(() => worstDomains(metrics.domains, 3), [metrics.domains])
+  const plan = playerProfile.trainingFocus.slice(0, 3)
   const priority = plan[0]
-  const anchorRating = profile?.rapid ?? (rapidSeries.length ? rapidSeries[rapidSeries.length - 1].rating : null)
-  const skillRatings = anchorRating === null ? [] : estimateSkillRatings(metrics.domains, anchorRating)
-  const skillByKey = new Map(skillRatings.map((item) => [item.key, item] as const))
   const observedDomains = metrics.domains.filter((domain) => domain.sampleSize > 0)
   // Motifs réellement observés, les faiblesses d'abord (récurrentes, puis isolées), puis par nombre d'occasions manquées.
   const evidenceRank = { recurring: 0, isolated: 1, insufficient: 2 } as const
@@ -53,6 +48,16 @@ export function Bilan() {
     .filter((item) => item.themeId !== 'hanging-piece' && item.opportunities > 0)
     .sort((a, b) => evidenceRank[a.evidence] - evidenceRank[b.evidence] || b.missed - a.missed || b.opportunities - a.opportunities)
   const translate = (key: string) => t(key as MsgKey)
+  const focusLabel = (focus: (typeof plan)[number]) => s.lang === 'fr'
+    ? focus.kind === 'target' ? 'Travail ciblé' : focus.kind === 'consolidate' ? 'Consolider' : 'Entretenir'
+    : focus.kind === 'target' ? 'Targeted work' : focus.kind === 'consolidate' ? 'Consolidate' : 'Maintain'
+  const focusReason = (focus: (typeof plan)[number]) => s.lang === 'fr'
+    ? focus.reason
+    : focus.kind === 'target'
+      ? 'A weakness observed across two comparable periods.'
+      : focus.kind === 'consolidate'
+        ? 'Consolidate progress or review a recent decline.'
+        : 'Maintain this strength to prevent regression.'
 
   if (games.length === 0) {
     return (
@@ -173,7 +178,7 @@ export function Bilan() {
             <span className="overline">{t('bilan.priority.overline')}</span>
             <h2 className="priority-title">{t(`domain.${priority.key}` as MsgKey)}</h2>
             <p className="muted" style={{ margin: 0, fontSize: 15 }}>
-              {t(`plan.${priority.key}` as MsgKey)}
+              {focusReason(priority)}
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <Link className="btn block" to="/exercices">
@@ -197,10 +202,7 @@ export function Bilan() {
         <Radar
           domains={observedDomains}
           t={translate}
-          valueLabel={(d) => {
-            const rating = skillByKey.get(d.key)?.rating
-            return rating ? rating.toLocaleString() : ''
-          }}
+          valueLabel={(d) => String(d.score)}
         />
       </section>
 
@@ -258,10 +260,7 @@ export function Bilan() {
             <div key={focus.key} className="row" style={{ justifyContent: 'space-between', gap: 12 }}>
               <span className="strong">{t(`domain.${focus.key}` as MsgKey)}</span>
               <span className="muted" style={{ fontSize: 13, textAlign: 'right' }}>
-                {s.lang === 'fr'
-                  ? focus.kind === 'target' ? 'Travail ciblé' : focus.kind === 'consolidate' ? 'Consolider' : 'Entretenir'
-                  : focus.kind === 'target' ? 'Targeted work' : focus.kind === 'consolidate' ? 'Consolidate' : 'Maintain'}
-                {' · '}{s.lang === 'fr' ? focus.reason : focus.kind === 'target' ? 'Observed weakness across two comparable periods.' : focus.kind === 'consolidate' ? 'Consolidate progress or review a recent decline.' : 'Maintain this strength to prevent regression.'}
+                {focusLabel(focus)}{' · '}{focusReason(focus)}
               </span>
             </div>
           ))}
@@ -277,16 +276,12 @@ export function Bilan() {
         </div>
         <div className="ranking" style={{ marginTop: 14 }}>
           {observedDomains
-            .slice()
-            .sort((a, b) => (skillByKey.get(b.key)?.rating ?? -Infinity) - (skillByKey.get(a.key)?.rating ?? -Infinity))
             .map((d) => {
-              const skill = skillByKey.get(d.key)
-              const rating = skill?.rating ?? null
-              const width = rating === null ? 0 : Math.max(0, Math.min(100, ((rating - 400) / 2600) * 100))
+              const width = Math.max(0, Math.min(100, d.score))
               return (
                 <div key={d.key} className="ranking-row">
                   <span className="ranking-name">{t(`domain.${d.key}` as MsgKey)}</span>
-                  <span className="mono strong">{rating === null ? '—' : rating.toLocaleString()} <span className="muted">Tempo</span></span>
+                  <span className="mono strong">{d.score}<span className="muted"> / 100</span></span>
                   <div className="ranking-bar">
                     <div style={{ height: '100%', width: `${width}%`, background: 'var(--accent)', borderRadius: 99 }} />
                   </div>
@@ -294,7 +289,7 @@ export function Bilan() {
                     {t(`domainDetail.${d.key}` as MsgKey)}
                   </span>
                   <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
-                    {t(`bilan.skills.sample.${d.key}` as MsgKey).replace('{n}', String(skill?.sampleSize ?? 0))} · {t((skill?.sampleSize ?? 0) < 10 ? 'bilan.skills.lowSample' : (skill?.sampleSize ?? 0) < 30 ? 'bilan.skills.mediumSample' : 'bilan.skills.highSample')}
+                    {t(`bilan.skills.sample.${d.key}` as MsgKey).replace('{n}', String(d.sampleSize))} · {t(d.sampleSize < 10 ? 'bilan.skills.lowSample' : d.sampleSize < 30 ? 'bilan.skills.mediumSample' : 'bilan.skills.highSample')}
                   </span>
                 </div>
               )
@@ -321,18 +316,18 @@ export function Bilan() {
           {plan.length === 0 ? (
             <p className="muted" style={{ margin: 0, fontSize: 14 }}>
               {s.lang === 'fr'
-                ? 'Pas encore assez d’observations dans un domaine pour établir une priorité fiable. Tempo préfère attendre plutôt que de te donner une fausse faiblesse.'
-                : 'There are not enough observations in any area to set a reliable priority yet. Tempo would rather wait than label a false weakness.'}
+                ? 'Pas encore assez de parties comparables pour proposer des axes fiables. Tempo préfère attendre plutôt que d’inventer une faiblesse.'
+                : 'There are not enough comparable games to suggest reliable training areas yet. Tempo would rather wait than invent a weakness.'}
             </p>
           ) : plan.map((d, i) => (
             <div key={d.key} className="card plan-card">
               <div className="plan-head">
                 <span className="overline">{t('bilan.plan.priority').replace('{n}', String(i + 1))}</span>
-                <span className="mono strong">{skillByKey.get(d.key)?.rating ?? '—'} Tempo</span>
+                <span className="mono strong">{focusLabel(d)}</span>
               </div>
               <h3 className="plan-title">{t(`domain.${d.key}` as MsgKey)}</h3>
               <p className="muted" style={{ margin: 0, fontSize: 15 }}>
-                {t(`plan.${d.key}` as MsgKey)}
+                {focusReason(d)}
               </p>
               <Link className="btn ghost block" to="/exercices" style={{ marginTop: 'auto' }}>
                 {t('bilan.plan.cta')}
