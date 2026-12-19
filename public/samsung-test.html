@@ -31,12 +31,14 @@ a{color:#72d6dc}
 <section class="card"><h2>B — Moderne géométrique</h2><p>Volumes simples, formes angulaires et lecture très nette.</p><canvas id="b" width="640" height="640" aria-label="Échiquier avec pièces géométriques"></canvas></section>
 <section class="card"><h2>C — Silhouette pleine</h2><p>Pièces compactes, pleines, sans petits détails fragiles.</p><canvas id="c" width="640" height="640" aria-label="Échiquier avec pièces en silhouette pleine"></canvas></section>
 <section class="card"><h2>D — Contour premium</h2><p>Dessin plus fin, double contour et détails intérieurs.</p><canvas id="d" width="640" height="640" aria-label="Échiquier avec pièces à contour"></canvas></section>
+<section class="card"><h2>E — Géométrique sculpté</h2><p>La base B, avec des silhouettes plus nobles, des volumes mieux équilibrés et des détails propres à chaque pièce.</p><canvas id="e" width="640" height="640" aria-label="Échiquier avec pièces géométriques sculptées"></canvas></section>
+<section class="card"><h2>F — Silhouette classique</h2><p>La lisibilité de C, avec des formes d'échecs plus traditionnelles et immédiatement reconnaissables.</p><canvas id="f" width="640" height="640" aria-label="Échiquier avec silhouettes classiques"></canvas></section>
 <p class="intro">Retour à <a href="./">Tempo</a></p>
 <script>
 (() => {
  const pale='#e4edf0',teal='#4f8793',white='#ffffff',black='#151b22';
  const pieces=['K','Q','R','B','N','P'];
- const boards=[['a','classic'],['b','geo'],['c','solid'],['d','outline']];
+ const boards=[['a','classic'],['b','geo'],['c','solid'],['d','outline'],['e','geo2'],['f','solid2']];
  function path(ctx,pts,close=true){ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));if(close)ctx.closePath()}
  function base(ctx,x,y,s,fill,stroke,lw=5){ctx.fillStyle=fill;ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.lineJoin='round';ctx.lineCap='round'}
  function drawPiece(ctx,type,x,y,size,isWhite,style){
@@ -52,6 +54,47 @@ a{color:#72d6dc}
      path(ctx,[[-32,38],[32,38],[29,30],[-29,30]]);ctx.fill();ctx.stroke();
      path(ctx,[[-25,29],[-22,23],[22,23],[25,29]]);ctx.fill();ctx.stroke();
      if(style!=='solid'){ctx.beginPath();ctx.moveTo(-26,33);ctx.lineTo(26,33);ctx.strokeStyle=detail;ctx.lineWidth=2;ctx.stroke()}
+   }
+   if(style==='geo2'||style==='solid2'){
+     // Refined silhouettes: a recognisable chess-piece profile, not a generic icon.
+     const compact=style==='solid2';
+     const line=compact?3:4;
+     ctx.lineWidth=line;
+     const crownY=compact?-30:-34;
+     if(type==='P'){
+       ctx.beginPath();ctx.arc(0,-17,compact?14:13,0,Math.PI*2);ctx.fill();ctx.stroke();
+       path(ctx,[[-19,18],[-16,7],[-10,0],[10,0],[16,7],[19,18]]);ctx.fill();ctx.stroke();
+       if(!compact){ctx.beginPath();ctx.moveTo(-9,8);ctx.quadraticCurveTo(0,2,9,8);ctx.strokeStyle=detail;ctx.lineWidth=2;ctx.stroke()}
+     }
+     if(type==='R'){
+       path(ctx,[[-24,20],[-21,-20],[-30,-20],[-30,-34],[-18,-34],[-18,-26],[-6,-26],[-6,-34],[6,-34],[6,-26],[18,-26],[18,-34],[30,-34],[30,-20],[21,-20],[24,20]]);ctx.fill();ctx.stroke();
+       path(ctx,[[-13,-14],[13,-14],[13,12],[-13,12]]);ctx.strokeStyle=detail;ctx.lineWidth=compact?2:3;ctx.stroke();
+     }
+     if(type==='B'){
+       path(ctx,[[-20,19],[-17,4],[-11,-8],[-7,-23],[0,-39],[7,-23],[11,-8],[17,4],[20,19]]);ctx.fill();ctx.stroke();
+       ctx.beginPath();ctx.ellipse(0,-18,5,12,-.35,0,Math.PI*2);ctx.fillStyle=detail;ctx.fill();
+       if(!compact){ctx.beginPath();ctx.moveTo(-5,-35);ctx.lineTo(5,-35);ctx.strokeStyle=edge;ctx.lineWidth=2.5;ctx.stroke()}
+     }
+     if(type==='N'){
+       path(ctx,[[-23,20],[-22,8],[-15,0],[-20,-12],[-15,-24],[-4,-33],[8,-30],[17,-20],[25,-15],[16,-8],[20,20]]);ctx.fill();ctx.stroke();
+       ctx.beginPath();ctx.arc(8,-21,2.7,0,Math.PI*2);ctx.fillStyle=isWhite?'#17232b':'#ffffff';ctx.fill();
+       path(ctx,[[-13,-7],[-5,-2],[6,-4],[15,-11]],false);ctx.strokeStyle=detail;ctx.lineWidth=2.5;ctx.stroke();
+       if(!compact){ctx.beginPath();ctx.moveTo(-14,-22);ctx.lineTo(-5,-30);ctx.lineTo(5,-30);ctx.strokeStyle=edge;ctx.lineWidth=2;ctx.stroke()}
+     }
+     if(type==='Q'){
+       path(ctx,[[-23,19],[-26,4],[-22,-10],[-13,-3],[-9,-23],[0,-10],[9,-23],[13,-3],[22,-10],[26,4],[23,19]]);ctx.fill();ctx.stroke();
+       [-22,-10,0,10,22].forEach((dx,i)=>{const yy=[-10,-24,-39,-24,-10][i];ctx.beginPath();ctx.arc(dx,yy,compact?4.5:5,0,Math.PI*2);ctx.fill();ctx.stroke()});
+       if(!compact){ctx.beginPath();ctx.moveTo(-17,11);ctx.lineTo(17,11);ctx.strokeStyle=detail;ctx.lineWidth=2;ctx.stroke()}
+     }
+     if(type==='K'){
+       path(ctx,[[-22,19],[-20,3],[-15,-9],[-10,-20],[10,-20],[15,-9],[20,3],[22,19]]);ctx.fill();ctx.stroke();
+       ctx.lineWidth=compact?6:5;ctx.strokeStyle=edge;ctx.beginPath();ctx.moveTo(0,-49);ctx.lineTo(0,-20);ctx.moveTo(-10,-40);ctx.lineTo(10,-40);ctx.stroke();
+       ctx.beginPath();ctx.arc(0,-49,3,0,Math.PI*2);ctx.fillStyle=edge;ctx.fill();
+     }
+     if(!compact){
+       ctx.beginPath();ctx.moveTo(-27,29);ctx.lineTo(27,29);ctx.strokeStyle=detail;ctx.lineWidth=2;ctx.stroke();
+     }
+     ctx.restore();return;
    }
    if(type==='P'){
      ctx.beginPath();ctx.arc(0,-14,12,0,Math.PI*2);ctx.fill();ctx.stroke();
