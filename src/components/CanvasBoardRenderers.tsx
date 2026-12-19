@@ -72,7 +72,7 @@ function paintSquare(
 
   const background = String(style.background ?? '')
   const rgba = background.match(/rgba?\([^)]+\)/)
-  if (rgba) {
+  if (rgba && !background.includes('radial-gradient')) {
     ctx.fillStyle = rgba[0]
     ctx.fillRect(0, 0, width, height)
   }
