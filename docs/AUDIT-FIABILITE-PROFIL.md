@@ -53,9 +53,11 @@ Cela ne démontre pas que le joueur a récupéré la partie, annulé le désavan
 
 ### Tactique
 
-Le score de domaine tactique n'est pas calculé à partir d'une mesure dédiée dans `computeDomains` : sa valeur interne de repli est 50 avec un échantillon de zéro. Les écrans qui filtrent correctement les domaines par taille d'échantillon ne doivent pas l'afficher comme une compétence mesurée.
+Le score de domaine tactique n'est pas calculé à partir d'une mesure agrégée dans `computeDomains` : sa valeur interne de repli est 50 avec un échantillon de zéro. Les écrans qui filtrent correctement les domaines par taille d'échantillon ne doivent pas l'afficher comme une compétence mesurée.
 
-Les diagnostics tactiques par motif constituent un système séparé. Ils comptent des occasions détectées, avec des règles d'évidence propres ; ils ne transforment pas automatiquement ces comptes en note globale de tactique.
+En parallèle, `skillDiagnostics` fournit déjà des diagnostics par motif (fourchette, double échec, clouage, mat, promotion, attaque à la découverte, enfilade et sacrifice). Les motifs joués et les occasions manquées sont comptés séparément. Une occasion manquée exige une perte d'au moins 10 points de chances de gain ; pour les motifs concernés, la variante principale de Stockfish doit être présente, commencer par le meilleur coup et être entièrement légale. Une faiblesse n'est dite récurrente qu'avec au moins trois occasions manquées dans trois parties et un taux d'au moins 25 % parmi les occasions détectées.
+
+Ces diagnostics ne couvrent que les occasions reconnues par les détecteurs et ne constituent pas une mesure exhaustive de toute la vision tactique. Ils ne doivent pas être convertis automatiquement en note globale. Le signal géométrique « pièce en prise » reste exclu tant qu'il ne prouve pas qu'une pièce peut réellement être gagnée.
 
 ### Stabilité des pertes
 
@@ -75,10 +77,10 @@ Conséquences :
 
 Les scores des domaines sont tous présentés sur 100, mais leurs définitions ne sont pas identiques : précision par phase, fréquence de gaffes, conservation d'un avantage et précision après une erreur ne mesurent pas exactement le même construit.
 
-Le classement actuel des domaines et la conversion en « Elo Tempo » sont donc des **estimations internes exploratoires**, pas des mesures étalonnées ni une comparaison scientifique entre compétences. L'ancrage sur l'Elo rapide ne transforme pas ces scores en Elo réel.
+Depuis la PR #105, le bilan n'affiche plus de conversion en « Elo Tempo » ni de classement transversal fondé sur ces scores. Il présente les scores descriptifs par domaine et utilise le profil longitudinal pour orienter le plan. La fonction historique `estimateSkillRatings` subsiste dans le module de métriques, mais elle ne doit pas être réintroduite dans l'interface comme mesure étalonnée.
 
-Avant d'utiliser ces valeurs pour arbitrer finement le temps d'entraînement entre domaines, il faudra :
-1. valider la comparabilité des scores ou définir des références propres à chaque domaine ;
+Pour arbitrer plus finement le temps d'entraînement entre domaines, il faudra :
+1. définir des références propres à chaque domaine plutôt que supposer les scores comparables ;
 2. vérifier les seuils sur des corpus diversifiés et des niveaux de jeu variés ;
 3. afficher séparément la quantité et la qualité des preuves ;
 4. conserver « inconnu » lorsqu'un domaine n'a pas de mesure fiable.
@@ -89,7 +91,7 @@ Aucun seuil ou score ne doit être modifié sans tests et justification empiriqu
 
 La comparaison avant/après utilise jusqu'à dix parties analysées de chaque côté du bloc d'exercices associé à un domaine. Elle exige au moins trois exercices, cinq parties de chaque côté et vingt positions mesurées dans chaque période.
 
-C'est un signal descriptif, pas une preuve de causalité : d'autres facteurs peuvent expliquer une évolution. Les tentatives anciennes sans domaine sont ignorées plutôt que réattribuées. Le transfert tactique reste insuffisant tant qu'une mesure tactique dédiée n'existe pas dans les parties.
+C'est un signal descriptif, pas une preuve de causalité : d'autres facteurs peuvent expliquer une évolution. Les tentatives anciennes sans domaine sont ignorées plutôt que réattribuées. Les diagnostics tactiques par motif existent, mais ils ne sont pas encore reliés à une mesure agrégée de transfert vers les parties : ce chantier reste ouvert.
 
 ## Suites recommandées
 
