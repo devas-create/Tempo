@@ -19,6 +19,7 @@ import { buildPlayerProfile } from '../analysis/playerProfile'
 import { computeTacticalRatings } from '../analysis/tacticalRating'
 import { PUZZLE_THEMES } from '../analysis/puzzleSelection'
 import { loadTrainingAttempts } from '../data/trainingProgress'
+import { summarizeTrainingTransfer } from '../analysis/trainingTransfer'
 import type { MsgKey } from '../i18n'
 
 export function Bilan() {
@@ -47,7 +48,9 @@ export function Bilan() {
   const observedDomains = metrics.domains.filter((domain) => domain.sampleSize > 0)
   // Motifs réellement observés, les faiblesses d'abord (récurrentes, puis isolées), puis par nombre d'occasions manquées.
   const evidenceRank = { recurring: 0, isolated: 1, insufficient: 2 } as const
-  const tactical = useMemo(() => computeTacticalRatings(loadTrainingAttempts()), [])
+  const trainingAttempts = useMemo(() => loadTrainingAttempts(), [])
+  const tactical = useMemo(() => computeTacticalRatings(trainingAttempts), [trainingAttempts])
+  const transfer = useMemo(() => summarizeTrainingTransfer(games, trainingAttempts), [games, trainingAttempts])
   const tacticName = (theme: string) => getSkillTheme(theme)?.label[s.lang] ?? PUZZLE_THEMES.find((item) => item.angle === theme)?.[s.lang] ?? theme
   const tacticRows = metrics.skillDiagnostics
     .filter((item) => item.themeId !== 'hanging-piece' && item.opportunities > 0)
@@ -442,6 +445,40 @@ export function Bilan() {
         <p className="muted" style={{ margin: 0, fontSize: 12 }}>
           {t('bilan.prog.method')}
         </p>
+      </section>
+
+      <section className="card">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <h2 className="section-title">{t('bilan.transfer.title')}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>{t('bilan.transfer.sub')}</span>
+        </div>
+        {transfer.length === 0 ? (
+          <p className="muted" style={{ margin: '12px 0 0', fontSize: 14 }}>{t('bilan.transfer.empty')}</p>
+        ) : (
+          <div className="ranking" style={{ marginTop: 14 }}>
+            {transfer.map((item) => (
+              <div key={item.domain} className="ranking-row">
+                <span className="ranking-name">{t(`domain.${item.domain}` as MsgKey)}</span>
+                <span className="mono strong">
+                  {item.change === null ? '—' : `${item.change > 0 ? '+' : ''}${item.change} pts`}
+                </span>
+                <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 13 }}>
+                  {t(`bilan.transfer.${item.status}`)}
+                </span>
+                <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                  {t('bilan.transfer.evidence')
+                    .replace('{attempts}', String(item.attempts))
+                    .replace('{before}', String(item.beforeGames))
+                    .replace('{after}', String(item.afterGames))}
+                  {item.beforeScore !== null && item.afterScore !== null
+                    ? ` · ${item.beforeScore} → ${item.afterScore}/100`
+                    : ''}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="muted" style={{ margin: '12px 0 0', fontSize: 12 }}>{t('bilan.transfer.method')}</p>
       </section>
 
       <section className="card games-card">
