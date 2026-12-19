@@ -86,7 +86,7 @@ try {
   }
 
   const captureReview = factualGame(['e4', 'd5', 'exd5'])
-  check(captureReview[2].playedFacts.includes('capture'), 'une prise doit être signalée comme fait observable')
+  check(captureReview[2].playedFacts.includes('capturePawn'), 'une prise doit être signalée comme fait observable')
 
   const castleReview = factualGame(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'O-O'])
   check(castleReview[6].playedFacts.includes('castleKingside'), 'le petit roque doit être détecté')
