@@ -112,6 +112,8 @@ export interface PieceStyle {
   flat?: boolean
   /** Multiplie l'épaisseur des contours. */
   strokeScale?: number
+  /** Taille de la pièce dans sa case (1 = taille du dessin d'origine). */
+  scale?: number
   whiteFill?: string
   blackFill?: string
   whiteStroke?: string
@@ -134,6 +136,11 @@ export function drawVectorPiece(
   const strokeOverride = side === 'w' ? style.whiteStroke : style.blackStroke
   ctx.save()
   if (clear) ctx.clearRect(0, 0, pixels, pixels)
+  const scale = style.scale ?? 1
+  if (scale !== 1) {
+    ctx.translate((pixels * (1 - scale)) / 2, (pixels * (1 - scale)) / 2)
+    ctx.scale(scale, scale)
+  }
   ctx.scale(pixels / piece.size, pixels / piece.size)
   for (const shape of piece.shapes) {
     if (style.flat && shape.fill?.kind === 'gradient' && !shape.stroke) continue
