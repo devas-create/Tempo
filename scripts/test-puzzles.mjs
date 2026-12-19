@@ -106,6 +106,46 @@ try {
   equal(selection.choosePuzzlePlan([], [], random).source, 'basics', 'sans faiblesse connue, la source est « thème de base »')
   equal(selection.planForAngle('discoveredAttack', []).theme, 'discovered-attack', 'un thème libre doit retrouver son thème Tempo')
 
+  // 6. Note tactique : monte avec les réussites difficiles, baisse avec les échecs, ignore ce qui n'est pas mesuré.
+  const rating = await server.ssrLoadModule('/src/analysis/tacticalRating.ts')
+  let clock = 1000
+  const attempt = (theme, outcome, puzzleRating) => ({ id: String(clock), exerciseId: `lichess:${clock}`, theme, outcome, hintUsed: false, completedAt: (clock += 1000), ...(puzzleRating === undefined ? {} : { puzzleRating }) })
+  equal(rating.computeTacticalRatings([]).overall, null, 'sans problème, aucune note')
+  equal(rating.computeTacticalRatings([attempt('fork', 'independent')]).overall, null, 'un exercice sans difficulté mesurée ne compte pas')
+  const wins = Array.from({ length: 10 }, () => attempt('fork', 'independent', 1500))
+  const won = rating.computeTacticalRatings(wins)
+  check(won.overall.rating > 1500, 'réussir des problèmes fait monter la note')
+  equal(won.overall.provisional, false, 'dix problèmes suffisent pour sortir du provisoire')
+  equal(won.overall.trend, 'improving', 'une série de réussites est une progression')
+  equal(won.overall.history.length, 11, 'la courbe a un point de départ puis un point par problème')
+  check(won.overall.history.every((point, index, all) => index === 0 || point.rating > all[index - 1].rating), 'chaque réussite à difficulté égale fait monter la note')
+  const lost = rating.computeTacticalRatings(Array.from({ length: 10 }, () => attempt('fork', 'solution', 1500)))
+  check(lost.overall.rating < 1500, 'échouer fait baisser la note')
+  equal(lost.overall.trend, 'declining', 'une série d’échecs est une régression')
+  const hard = rating.computeTacticalRatings([attempt('fork', 'independent', 2200)]).overall.rating
+  const easy = rating.computeTacticalRatings([attempt('fork', 'independent', 1200)]).overall.rating
+  check(hard > easy, 'réussir un problème difficile rapporte plus qu’un facile')
+  const failEasy = rating.computeTacticalRatings([attempt('fork', 'solution', 1200)]).overall.rating
+  const failHard = rating.computeTacticalRatings([attempt('fork', 'solution', 2200)]).overall.rating
+  check(failEasy < failHard, 'rater un problème facile coûte plus qu’un difficile')
+  const helped = rating.computeTacticalRatings([attempt('fork', 'assisted', 1500)]).overall.rating
+  const clean = rating.computeTacticalRatings([attempt('fork', 'independent', 1500)]).overall.rating
+  check(helped < clean && helped < 1500, 'une réussite avec aide rapporte moins qu’une réussite propre, et reste en dessous de la note de départ')
+  const peakThenSlump = rating.computeTacticalRatings([...wins, ...Array.from({ length: 10 }, () => attempt('fork', 'solution', 1500))])
+  check(peakThenSlump.overall.rating < Math.max(...peakThenSlump.overall.history.map((point) => point.rating)), 'après une série d’échecs, la note redescend sous son sommet')
+  equal(peakThenSlump.overall.trend, 'declining', 'la régression récente est détectée')
+  const mixed = rating.computeTacticalRatings([...Array.from({ length: 6 }, () => attempt('fork', 'independent', 1600)), ...Array.from({ length: 6 }, () => attempt('pin', 'solution', 1400)), attempt('mate', 'independent')])
+  equal(mixed.themes.length, 2, 'chaque thème a sa propre note (les exercices non mesurés sont ignorés)')
+  check(mixed.themes[0].theme === 'pin' && mixed.themes[0].rating < mixed.themes[1].rating, 'les thèmes sont triés du plus faible au plus fort')
+  equal(rating.computeTacticalRatings(wins.slice(0, 3)).overall.change, null, 'moins de cinq problèmes : pas d’évolution annoncée')
+  equal(rating.difficultyForRating(1500), 'normal', 'note moyenne : difficulté normale')
+  equal(rating.difficultyForRating(1800), 'harder', 'note élevée : problèmes plus difficiles')
+  equal(rating.difficultyForRating(2100), 'hardest', 'note très élevée : difficulté maximale')
+  equal(rating.difficultyForRating(1200), 'easier', 'note basse : problèmes plus faciles')
+  equal(rating.difficultyForRating(900), 'easiest', 'note très basse : difficulté minimale')
+  equal(selection.difficultyFor('fork', progress(10, 9), { fork: 1200 }), 'easier', 'la note mesurée prime sur le taux de réussite')
+  equal(selection.planForAngle('fork', [], { fork: 1850 }).difficulty, 'harder', 'un thème libre utilise aussi la note mesurée')
+
   console.log(`Lichess puzzle regression checks: ${checks} assertions passed`)
 } finally {
   await server.close()
