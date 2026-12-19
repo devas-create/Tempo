@@ -68,6 +68,35 @@ try {
   }
   check(rejected, 'des tableaux incohérents doivent être rejetés explicitement')
 
+  const factualGame = (moves) => {
+    const board = new Chess()
+    const gameFens = [board.fen()]
+    const gameSans = []
+    for (const san of moves) {
+      board.move(san)
+      gameSans.push(san)
+      gameFens.push(board.fen())
+    }
+    const gamePositions = gameFens.map((fen) => ({
+      cp: 0,
+      turn: fen.split(' ')[1],
+      mate: null,
+    }))
+    return buildMoveReviews(gameSans, gameFens, gamePositions)
+  }
+
+  const captureReview = factualGame(['e4', 'd5', 'exd5'])
+  check(captureReview[2].playedFacts.includes('capture'), 'une prise doit être signalée comme fait observable')
+
+  const castleReview = factualGame(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'O-O'])
+  check(castleReview[6].playedFacts.includes('castleKingside'), 'le petit roque doit être détecté')
+
+  const mateReview = factualGame(['f3', 'e5', 'g4', 'Qh4#'])
+  check(mateReview[3].playedFacts.includes('mate'), 'un mat réellement joué doit être identifié')
+
+  const enPassantReview = factualGame(['e4', 'a6', 'e5', 'd5', 'exd6'])
+  check(enPassantReview[4].playedFacts.includes('enPassant'), 'une prise en passant doit être distinguée d’une prise ordinaire')
+
   console.log('Move review: ' + checks + ' assertions passed')
 } finally {
   await server.close()

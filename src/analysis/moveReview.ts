@@ -16,6 +16,8 @@ export interface MoveReview {
   bestUci?: string
   bestSan?: string
   bestPv?: string[]
+  playedFacts: string[]
+  bestFacts: string[]
   bestMate: number | null
   afterMate: number | null
 }
@@ -26,6 +28,19 @@ export interface MovePositionAnalysis {
   best?: string
   pv?: string[]
   mate: number | null // score Stockfish du point de vue du camp au trait
+}
+
+function moveFacts(chess: Chess, move: ReturnType<Chess['move']>): string[] {
+  if (!move) return []
+  const facts: string[] = []
+  if (move.isKingsideCastle()) facts.push('castleKingside')
+  if (move.isQueensideCastle()) facts.push('castleQueenside')
+  if (move.isEnPassant()) facts.push('enPassant')
+  else if (move.isCapture()) facts.push('capture')
+  if (move.isPromotion()) facts.push('promotion')
+  if (chess.isCheckmate()) facts.push('mate')
+  else if (chess.isCheck()) facts.push('check')
+  return facts
 }
 
 /** Construit une fiche fiable pour chaque demi-coup, quel que soit le camp du joueur. */
@@ -51,11 +66,16 @@ export function buildMoveReviews(
     const bestUci = before.best
     let bestSan: string | undefined
     let playedUci: string | undefined
+    let playedFacts: string[] = []
+    let bestFacts: string[] = []
 
     try {
       const chess = new Chess(fens[ply])
       const played = chess.move(san)
-      if (played) playedUci = played.from + played.to + (played.promotion ?? '')
+      if (played) {
+        playedUci = played.from + played.to + (played.promotion ?? '')
+        playedFacts = moveFacts(chess, played)
+      }
     } catch {
       // PGN parser already validates moves; keep the review partial if SAN conversion fails.
     }
@@ -68,6 +88,7 @@ export function buildMoveReviews(
           promotion: bestUci[4] || undefined,
         })
         bestSan = best?.san
+        if (best) bestFacts = moveFacts(chess, best)
       } catch {
         // Never expose an invalid engine move as a recommendation.
       }
@@ -87,6 +108,8 @@ export function buildMoveReviews(
       bestUci: bestSan ? bestUci : undefined,
       bestSan,
       bestPv: bestSan ? before.pv?.slice(0, maxPvPlies) : undefined,
+      playedFacts,
+      bestFacts,
       bestMate: before.mate,
       afterMate: after.mate === null ? null : -after.mate,
     }
