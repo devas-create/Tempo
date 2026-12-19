@@ -8,12 +8,12 @@ const BASE: PieceStyle = { strokeScale: 0.7 }
 const IVORY: PieceStyle = { whiteFill: '#FFF6E0' }
 const VARIANTS: { id: string; title: string; style: PieceStyle }[] = [
   { id: '1', title: '1 — Actuel (celui de l’app)', style: { ...BASE } },
-  { id: '2', title: '2 — Ombrage adouci de moitié', style: { ...BASE, shadeOpacity: 0.5 } },
-  { id: '3', title: '3 — Sans ombrage intérieur', style: { ...BASE, shadeOpacity: 0 } },
-  { id: '4', title: '4 — Ombrage renforcé', style: { ...BASE, shadePasses: 2 } },
-  { id: '5', title: '5 — Ombrage adouci + blanc ivoire', style: { ...BASE, ...IVORY, shadeOpacity: 0.5 } },
-  { id: '6', title: '6 — Ombrage renforcé + blanc ivoire', style: { ...BASE, ...IVORY, shadePasses: 2 } },
-  { id: '7', title: '7 — Sans ombrage + blanc ivoire', style: { ...BASE, ...IVORY, shadeOpacity: 0 } },
+  { id: '2', title: '2 — Ombrage renforcé (ton choix précédent)', style: { ...BASE, shadePasses: 2 } },
+  { id: '3', title: '3 — Relief doux + ombre portée', style: { ...BASE, relief: 0.18, dropShadow: 1 } },
+  { id: '4', title: '4 — Relief marqué + ombre portée', style: { ...BASE, relief: 0.3, dropShadow: 1 } },
+  { id: '5', title: '5 — Relief + ombre + blanc ivoire', style: { ...BASE, ...IVORY, relief: 0.22, dropShadow: 1 } },
+  { id: '6', title: '6 — Façon Chess.com : grandes, relief, ombre, ivoire', style: { strokeScale: 0.5, scale: 1.08, relief: 0.25, dropShadow: 1, ...IVORY, shadeOpacity: 0.6 } },
+  { id: '7', title: '7 — Façon Lichess : aplats nets + ombre légère', style: { strokeScale: 0.9, flat: true, dropShadow: 0.6, whiteFill: '#FFFFFF', blackFill: '#1A1F26' } },
 ]
 const ORDER = ['K', 'Q', 'R', 'B', 'N', 'P']
 

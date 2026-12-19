@@ -118,10 +118,27 @@ export interface PieceStyle {
   shadeOpacity?: number
   /** Repasse l'ombrage plusieurs fois pour le renforcer. */
   shadePasses?: number
+  /** Relief : le remplissage s'éclaircit en haut et s'assombrit en bas (0 = aucun, 0.3 = marqué). */
+  relief?: number
+  /** Ombre portée sous la pièce (0 = aucune, 1 = nette). */
+  dropShadow?: number
   whiteFill?: string
   blackFill?: string
   whiteStroke?: string
   blackStroke?: string
+}
+
+/** Éclaircit (amount > 0) ou assombrit (amount < 0) une couleur hexadécimale ; toute autre couleur est rendue telle quelle. */
+function tint(color: string, amount: number): string {
+  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())
+  if (!match) return color
+  const hex = match[1].length === 3 ? match[1].split('').map((c) => c + c).join('') : match[1]
+  const channel = (index: number) => {
+    const value = parseInt(hex.slice(index * 2, index * 2 + 2), 16)
+    const next = amount >= 0 ? value + (255 - value) * amount : value * (1 + amount)
+    return Math.round(Math.min(255, Math.max(0, next)))
+  }
+  return `rgb(${channel(0)},${channel(1)},${channel(2)})`
 }
 
 /** Style des pièces de l'app. */
@@ -153,8 +170,24 @@ export function drawVectorPiece(
     ctx.globalAlpha = shadeAlpha
     if (shape.fill) {
       if (shape.fill.kind === 'color') {
-        ctx.fillStyle = fillOverride ?? shape.fill.value
+        const base = fillOverride ?? shape.fill.value
+        const relief = style.relief ?? 0
+        if (relief > 0) {
+          const lit = ctx.createLinearGradient(0, 4, 0, piece.size - 4)
+          lit.addColorStop(0, tint(base, relief))
+          lit.addColorStop(0.5, base)
+          lit.addColorStop(1, tint(base, -relief * 1.4))
+          ctx.fillStyle = lit
+        } else {
+          ctx.fillStyle = base
+        }
+        if (shape.stroke && style.dropShadow) {
+          ctx.shadowColor = `rgba(0,0,0,${0.45 * style.dropShadow})`
+          ctx.shadowBlur = (pixels / piece.size) * 1.6
+          ctx.shadowOffsetY = (pixels / piece.size) * 1.1
+        }
         ctx.fill(shape.path, shape.fillRule)
+        ctx.shadowColor = 'transparent'
       } else {
         const def = piece.gradients.get(shape.fill.id)
         if (def && def.stops.length > 0) {
