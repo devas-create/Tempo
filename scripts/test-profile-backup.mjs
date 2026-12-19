@@ -110,6 +110,11 @@ try {
   check(completeFocus.some((item) => item.key === 'conversion' && item.kind === 'consolidate'), 'une difficulté en amélioration doit être consolidée')
   equal(completeFocus.at(-1).kind, 'maintain', 'les points forts doivent être entretenus après les cibles et consolidations')
   check(!completeFocus.some((item) => item.key === 'consistency'), 'un domaine sans preuve ne doit pas recevoir de plan')
+  const progressingFocus = buildTrainingFocus([
+    { key: 'middlegame', status: 'progressing', score: 65, previousScore: 58, change: 7, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+  ])
+  equal(progressingFocus.length, 1, 'une compétence intermédiaire en progression doit entrer dans le plan')
+  equal(progressingFocus[0].kind, 'consolidate', 'une compétence intermédiaire en progrès doit être consolidée')
 
   // Profil : les neuf états possibles et les seuils d'échantillon.
   const strength = profileStatus(50, 50)
