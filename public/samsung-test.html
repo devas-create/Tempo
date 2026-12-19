@@ -33,6 +33,10 @@ a{color:#72d6dc}
 <section class="card"><h2>D — Contour premium</h2><p>Dessin plus fin, double contour et détails intérieurs.</p><canvas id="d" width="640" height="640" aria-label="Échiquier avec pièces à contour"></canvas></section>
 <section class="card"><h2>E — Géométrique sculpté</h2><p>La base B, avec des silhouettes plus nobles, des volumes mieux équilibrés et des détails propres à chaque pièce.</p><canvas id="e" width="640" height="640" aria-label="Échiquier avec pièces géométriques sculptées"></canvas></section>
 <section class="card"><h2>F — Silhouette classique</h2><p>La lisibilité de C, avec des formes d'échecs plus traditionnelles et immédiatement reconnaissables.</p><canvas id="f" width="640" height="640" aria-label="Échiquier avec silhouettes classiques"></canvas></section>
+<section class="card"><h2>G — Classique Lichess (Cburnett)</h2><p>Un vrai jeu professionnel utilisé comme style classique sur Lichess : silhouettes détaillées, proportions éprouvées et contours nets.</p><canvas id="g" width="640" height="640" aria-label="Pièces Cburnett de style Lichess"></canvas></section>
+<section class="card"><h2>H — Merida</h2><p>Style traditionnel de diagramme d'échecs, plus sculpté et nuancé.</p><canvas id="h" width="640" height="640" aria-label="Pièces Merida"></canvas></section>
+<section class="card"><h2>I — Chessnut</h2><p>Style contemporain, plus massif et contrasté, conçu pour rester lisible à petite taille.</p><canvas id="i" width="640" height="640" aria-label="Pièces Chessnut"></canvas></section>
+<div class="note"><strong>Crédits des jeux de pièces :</strong> Cburnett — Colin M. L. Burnett ; Merida — Armando Hernandez Marroquin ; Chessnut — Alexis Luengas. Les fichiers SVG sont conservés dans le dépôt avec leurs dessins d'origine.</div>
 <p class="intro">Retour à <a href="./">Tempo</a></p>
 <script>
 (() => {
@@ -137,6 +141,35 @@ a{color:#72d6dc}
    pieces.forEach((p,i)=>drawPiece(ctx,p,(i+1)*S+S/2,S*6.5,S*.76,false,style));
  }
  boards.forEach(([id,style])=>draw(id,style));
+
+ // Real, licensed SVG piece sets are drawn onto the same Canvas board.
+ // Only the artwork changes; board squares and colors remain identical.
+ function drawAssetSet(id,set){
+   const canvas=document.getElementById(id),ctx=canvas.getContext('2d'),S=80;
+   ctx.clearRect(0,0,640,640);
+   for(let r=0;r<8;r++)for(let col=0;col<8;col++){
+     ctx.fillStyle=(r+col)%2?teal:pale;ctx.fillRect(col*S,r*S,S,S);
+   }
+   const order=['K','Q','R','B','N','P'];
+   const codes=[...order.map(x=>'w'+x),...order.map(x=>'b'+x)];
+   Promise.all(codes.map(code=>new Promise(resolve=>{
+     const img=new Image();
+     img.onload=()=>resolve({code,img});
+     img.onerror=()=>resolve({code,img:null});
+     img.src='./pieces/'+set+'/'+code+'.svg';
+   }))).then(items=>{
+     items.forEach(({code,img})=>{
+       if(!img)return;
+       const white=code[0]==='w',index=order.indexOf(code[1]);
+       const x=(index+1)*S+S*.12;
+       const y=white?S*.12:S*5.92;
+       ctx.drawImage(img,x,y,S*.76,S*.76);
+     });
+   });
+ }
+ drawAssetSet('g','cburnett');
+ drawAssetSet('h','merida');
+ drawAssetSet('i','chessnut');
 })();
 </script>
 </body>
