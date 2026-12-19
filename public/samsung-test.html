@@ -1,92 +1,99 @@
 <!doctype html>
 <html lang="fr">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="supported-color-schemes" content="light dark">
-  <title>Tempo — diagnostic Samsung</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; padding: 18px; font: 16px/1.45 system-ui, sans-serif; color: #17212b; background: #f3f6f9; }
-    h1 { font-size: 23px; margin: 0 0 8px; }
-    p { margin: 8px 0 16px; }
-    .test { display: flex; gap: 14px; align-items: center; padding: 12px; margin: 12px 0; background: #fff; border: 1px solid #cbd5df; border-radius: 12px; }
-    .board { display: grid; grid-template-columns: repeat(4, 42px); width: 168px; flex: 0 0 168px; border: 1px solid #25313b; }
-    .sq { width: 42px; height: 42px; display: grid; place-items: center; font-size: 30px; line-height: 1; }
-    .light { background: #e3eef0; } .dark { background: #4f8793; }
-    .label { font-weight: 700; margin-bottom: 4px; }
-    .desc { font-size: 13px; color: #40505e; }
-    .only-light { color-scheme: only light; }
-    .no-adjust { forced-color-adjust: none; }
-    canvas { display: block; width: 168px; height: 168px; }
-    svg, img { display: block; width: 168px; height: 168px; }
-    .note { padding: 12px; background: #e7eef5; border-radius: 10px; }
-    a { color: #075985; }
-    @media (max-width: 430px) { body { padding: 12px; } .test { gap: 10px; padding: 9px; } .board { grid-template-columns: repeat(4, 36px); width: 144px; flex-basis: 144px; } .sq { width:36px;height:36px;font-size:26px } canvas, svg, img { width:144px;height:144px } }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="only light">
+<title>Tempo — Comparatif des pièces</title>
+<style>
+:root{color-scheme:only light;forced-color-adjust:none}
+*{box-sizing:border-box;forced-color-adjust:none}
+html,body{margin:0;background:#101820;color:#f3f7fa;font:16px/1.45 system-ui,-apple-system,sans-serif}
+body{padding:20px 14px 40px;max-width:760px;margin:auto}
+h1{font-size:clamp(25px,6vw,34px);line-height:1.12;margin:0 0 10px}
+.intro{color:#c3d0da;margin:0 0 20px}
+.note{border:1px solid #405363;background:#1a2732;border-radius:12px;padding:12px 14px;margin:0 0 18px}
+.card{background:#1a2732;border:1px solid #405363;border-radius:18px;padding:14px;margin:14px 0}
+.card h2{font-size:19px;margin:0 0 4px}
+.card p{color:#c3d0da;font-size:14px;margin:0 0 12px}
+canvas{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:10px;background:#e4edf0;touch-action:pan-y}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:#c3d0da;margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:13px;height:13px;border-radius:50%;display:inline-block;border:1px solid #aebcc6}
+a{color:#72d6dc}
+</style>
 </head>
 <body>
-  <h1>Diagnostic du plateau Samsung</h1>
-  <p>Dans Samsung Internet, active « Mode sombre » / « Forcer le mode sombre », puis recharge cette page. Compare les six mini-plateaux ci-dessous.</p>
-  <div class="note"><strong>Ce qu'on cherche :</strong> les cases doivent rester bleu très pâle et bleu pétrole, et les pièces blanches doivent rester blanches. Repère les lettres qui gardent ces couleurs.</div>
-
-  <section class="test"><div class="board" id="css"></div><div><div class="label">A — CSS normal</div><div class="desc">Rendu CSS classique, comme le plateau d'origine.</div></div></section>
-  <section class="test"><div class="board only-light" id="light"></div><div><div class="label">B — CSS + only light</div><div class="desc">Même dessin, avec color-scheme: only light.</div></div></section>
-  <section class="test"><canvas id="canvas" width="168" height="168"></canvas><div><div class="label">C — Canvas natif</div><div class="desc">Cases et pièces dessinées directement dans le canvas.</div></div></section>
-  <section class="test"><svg id="svg" viewBox="0 0 168 168" role="img" aria-label="Plateau SVG"></svg><div><div class="label">D — SVG inline</div><div class="desc">Dessin vectoriel intégré à la page.</div></div></section>
-  <section class="test"><img id="image" alt="Plateau SVG en image"><div><div class="label">E — SVG dans une image</div><div class="desc">Même dessin chargé comme image.</div></div></section>
-  <section class="test"><div class="board no-adjust" id="adjust"></div><div><div class="label">F — CSS + forced-color-adjust:none</div><div class="desc">Demande au navigateur de ne pas ajuster les couleurs.</div></div></section>
-
-  <p class="note">Quand tu as regardé, dis-moi simplement quelles lettres gardent les bonnes couleurs (par exemple « C seulement », ou « C et F »). Tu n'as rien à installer et aucun compte à créer.</p>
-  <p><a href="./">Retourner à Tempo</a></p>
-
+<h1>Comparatif des pièces de Tempo</h1>
+<p class="intro">Même échiquier dessiné en Canvas pour chaque essai. Seul le dessin des pièces change. Les deux couleurs sont présentes sur chaque plateau.</p>
+<div class="note"><strong>À comparer :</strong> les formes doivent être reconnaissables en petit, les pièces blanches bien blanches et les noires bien foncées, avec des contours nets.</div>
+<section class="card"><h2>A — Classique sculpté</h2><p>Silhouette traditionnelle, détails et socles marqués.</p><canvas id="a" width="640" height="640" aria-label="Échiquier avec pièces classiques"></canvas><div class="legend"><span><i class="dot" style="background:#fff"></i>Blancs</span><span><i class="dot" style="background:#151b22"></i>Noirs</span></div></section>
+<section class="card"><h2>B — Moderne géométrique</h2><p>Volumes simples, formes angulaires et lecture très nette.</p><canvas id="b" width="640" height="640" aria-label="Échiquier avec pièces géométriques"></canvas></section>
+<section class="card"><h2>C — Silhouette pleine</h2><p>Pièces compactes, pleines, sans petits détails fragiles.</p><canvas id="c" width="640" height="640" aria-label="Échiquier avec pièces en silhouette pleine"></canvas></section>
+<section class="card"><h2>D — Contour premium</h2><p>Dessin plus fin, double contour et détails intérieurs.</p><canvas id="d" width="640" height="640" aria-label="Échiquier avec pièces à contour"></canvas></section>
+<p class="intro">Retour à <a href="./">Tempo</a></p>
 <script>
-(function () {
-  const pale = '#e3eef0', teal = '#4f8793', white = '#ffffff', black = '#202830';
-  const pattern = [0,1,0,1,1,0,1,0,0,1,0,1,1,0,1,0];
-  const glyphs = ['', '♙', '', '', '', '', '♙', '', '', '', '', '♙', '', '', '', ''];
-  function makeSquares(root) {
-    pattern.forEach((v, i) => {
-      const square = document.createElement('div');
-      square.className = 'sq ' + (v ? 'dark' : 'light');
-      if (glyphs[i]) {
-        square.textContent = glyphs[i];
-        square.style.color = white;
-        square.style.textShadow = '0 1px 2px ' + black;
-      }
-      root.appendChild(square);
-    });
-  }
-  ['css','light','adjust'].forEach(id => makeSquares(document.getElementById(id)));
-
-  const c = document.getElementById('canvas').getContext('2d');
-  pattern.forEach((v, i) => {
-    const x = (i % 4) * 42, y = Math.floor(i / 4) * 42;
-    c.fillStyle = v ? teal : pale; c.fillRect(x,y,42,42);
-    if (glyphs[i]) {
-      c.fillStyle = white; c.font = '32px serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText('♙', x + 21, y + 22);
-      c.strokeStyle = black; c.lineWidth = .7; c.strokeText('♙', x + 21, y + 22);
-    }
-  });
-
-  const svg = document.getElementById('svg');
-  const ns = 'http://www.w3.org/2000/svg';
-  pattern.forEach((v, i) => {
-    const x = (i % 4) * 42, y = Math.floor(i / 4) * 42;
-    const rect = document.createElementNS(ns, 'rect');
-    rect.setAttribute('x', x); rect.setAttribute('y', y); rect.setAttribute('width', 42); rect.setAttribute('height', 42); rect.setAttribute('fill', v ? teal : pale); svg.appendChild(rect);
-    if (glyphs[i]) {
-      const text = document.createElementNS(ns, 'text');
-      text.setAttribute('x', x + 21); text.setAttribute('y', y + 32); text.setAttribute('text-anchor', 'middle'); text.setAttribute('font-size', 32); text.setAttribute('fill', white); text.setAttribute('stroke', black); text.setAttribute('stroke-width', '.7'); text.textContent = '♙'; svg.appendChild(text);
-    }
-  });
-  const imageSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 168">' + Array.from({length:16}, (_,i) => {
-    const x=(i%4)*42,y=Math.floor(i/4)*42,v=pattern[i];
-    return '<rect x="'+x+'" y="'+y+'" width="42" height="42" fill="'+(v?teal:pale)+'"/>' + (glyphs[i] ? '<text x="'+(x+21)+'" y="'+(y+32)+'" text-anchor="middle" font-size="32" fill="white" stroke="#202830" stroke-width=".7">♙</text>' : '');
-  }).join('') + '</svg>';
-  document.getElementById('image').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(imageSvg);
+(() => {
+ const pale='#e4edf0',teal='#4f8793',white='#ffffff',black='#151b22';
+ const pieces=['K','Q','R','B','N','P'];
+ const boards=[['a','classic'],['b','geo'],['c','solid'],['d','outline']];
+ function path(ctx,pts,close=true){ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));if(close)ctx.closePath()}
+ function base(ctx,x,y,s,fill,stroke,lw=5){ctx.fillStyle=fill;ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.lineJoin='round';ctx.lineCap='round'}
+ function drawPiece(ctx,type,x,y,size,isWhite,style){
+   ctx.save();ctx.translate(x,y);ctx.scale(size/100,size/100);
+   const fill=isWhite?white:black, edge=isWhite?'#17232b':'#f1f5f7', detail=isWhite?'#263640':'#e4edf0';
+   const sw=style==='outline'?5:style==='solid'?2.5:4.5;
+   base(ctx,0,0,100,fill,edge,sw);
+   // Common pedestal
+   if(style==='geo'){
+     path(ctx,[[-31,36],[31,36],[27,27],[-27,27]]);ctx.fill();ctx.stroke();
+     path(ctx,[[-25,27],[-20,18],[20,18],[25,27]]);ctx.fill();ctx.stroke();
+   } else {
+     path(ctx,[[-32,38],[32,38],[29,30],[-29,30]]);ctx.fill();ctx.stroke();
+     path(ctx,[[-25,29],[-22,23],[22,23],[25,29]]);ctx.fill();ctx.stroke();
+     if(style!=='solid'){ctx.beginPath();ctx.moveTo(-26,33);ctx.lineTo(26,33);ctx.strokeStyle=detail;ctx.lineWidth=2;ctx.stroke()}
+   }
+   if(type==='P'){
+     ctx.beginPath();ctx.arc(0,-14,12,0,Math.PI*2);ctx.fill();ctx.stroke();
+     if(style==='geo'){path(ctx,[[-17,18],[-13,3],[13,3],[17,18]]);ctx.fill();ctx.stroke()}
+     else {ctx.beginPath();ctx.moveTo(-17,20);ctx.quadraticCurveTo(-15,0,0,0);ctx.quadraticCurveTo(15,0,17,20);ctx.closePath();ctx.fill();ctx.stroke()}
+   }
+   if(type==='R'){
+     path(ctx,[[-23,20],[-20,-20],[-29,-20],[-29,-31],[-17,-31],[-17,-24],[-6,-24],[-6,-31],[6,-31],[6,-24],[17,-24],[17,-31],[29,-31],[29,-20],[20,-20],[23,20]]);ctx.fill();ctx.stroke();
+     if(style!=='solid'){ctx.beginPath();ctx.moveTo(-13,-12);ctx.lineTo(13,-12);ctx.moveTo(-12,10);ctx.lineTo(12,10);ctx.strokeStyle=detail;ctx.lineWidth=2.5;ctx.stroke()}
+   }
+   if(type==='N'){
+     path(ctx,[[-23,20],[-21,8],[-12,-1],[-19,-12],[-12,-29],[2,-34],[19,-24],[25,-7],[19,20]]);ctx.fill();ctx.stroke();
+     ctx.beginPath();ctx.arc(8,-20,2.7,0,Math.PI*2);ctx.fillStyle=isWhite?'#17232b':'#fff';ctx.fill();
+     if(style!=='solid'){ctx.beginPath();ctx.moveTo(-9,-7);ctx.quadraticCurveTo(3,-1,17,-8);ctx.strokeStyle=detail;ctx.lineWidth=2.5;ctx.stroke()}
+   }
+   if(type==='B'){
+     ctx.beginPath();ctx.arc(0,-23,10,Math.PI,0);ctx.lineTo(18,18);ctx.lineTo(-18,18);ctx.closePath();ctx.fill();ctx.stroke();
+     if(style!=='solid'){ctx.beginPath();ctx.moveTo(-7,-28);ctx.lineTo(7,-14);ctx.strokeStyle=detail;ctx.lineWidth=3;ctx.stroke()}
+     if(style==='geo'){path(ctx,[[-5,-38],[0,-46],[5,-38]]);ctx.fill();ctx.stroke()}
+   }
+   if(type==='Q'){
+     path(ctx,[[-23,18],[-28,-13],[-15,-3],[-10,-25],[0,-8],[10,-25],[15,-3],[28,-13],[23,18]]);ctx.fill();ctx.stroke();
+     [-25,-12,0,12,25].forEach((dx,i)=>{ctx.beginPath();ctx.arc(dx,[-13,-25,-32,-25,-13][i],4,0,Math.PI*2);ctx.fill();ctx.stroke()});
+   }
+   if(type==='K'){
+     path(ctx,[[-21,18],[-19,-12],[-10,-25],[10,-25],[19,-12],[21,18]]);ctx.fill();ctx.stroke();
+     ctx.beginPath();ctx.moveTo(0,-48);ctx.lineTo(0,-25);ctx.moveTo(-9,-40);ctx.lineTo(9,-40);ctx.strokeStyle=edge;ctx.lineWidth=style==='solid'?6:4;ctx.stroke();
+   }
+   if(style==='outline'){
+     ctx.beginPath();ctx.moveTo(-19,27);ctx.lineTo(19,27);ctx.strokeStyle=detail;ctx.lineWidth=2;ctx.stroke();
+   }
+   ctx.restore();
+ }
+ function draw(id,style){
+   const c=document.getElementById(id),ctx=c.getContext('2d'),S=80;
+   ctx.clearRect(0,0,640,640);
+   for(let r=0;r<8;r++)for(let col=0;col<8;col++){ctx.fillStyle=(r+col)%2?teal:pale;ctx.fillRect(col*S,r*S,S,S)}
+   // Two ranks of six pieces, with room between them to compare both colors.
+   pieces.forEach((p,i)=>drawPiece(ctx,p,(i+1)*S+S/2,S*1.5,S*.76,true,style));
+   pieces.forEach((p,i)=>drawPiece(ctx,p,(i+1)*S+S/2,S*6.5,S*.76,false,style));
+ }
+ boards.forEach(([id,style])=>draw(id,style));
 })();
 </script>
 </body>
