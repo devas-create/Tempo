@@ -29,7 +29,7 @@ try {
     gamesWithMisses: missed,
     priority: confidence === 'recurring' ? 1 : 2,
   })
-  const progress = (theme, attempts, independent, recentIndependentRate = null) => ({
+  const progress = (theme, attempts, independent, recentIndependentRate = null, trend = 'insufficient') => ({
     theme,
     attempts,
     independent,
@@ -38,7 +38,7 @@ try {
     hintsUsed: 0,
     recentIndependentRate,
     previousIndependentRate: null,
-    trend: 'insufficient',
+    trend,
   })
 
   const ranked = rankTrainingThemes(
@@ -92,6 +92,27 @@ try {
     [progress('fork', 10, 9, 0.9)],
   )
   equal(enoughIndependent[0].tier, 4, 'une bonne autonomie récente ne doit pas créer une priorité artificielle')
+
+  const improvingDespiteLowRate = rankTrainingThemes(
+    ['fork'],
+    [],
+    [progress('fork', 20, 7, 0.4, 'improving')],
+  )
+  equal(improvingDespiteLowRate[0].tier, 3, 'une compétence en progrès doit être consolidée plutôt que classée comme faiblesse forte')
+
+  const decliningDespiteHighRate = rankTrainingThemes(
+    ['pin'],
+    [],
+    [progress('pin', 20, 16, 0.8, 'declining')],
+  )
+  equal(decliningDespiteHighRate[0].tier, 3, 'une régression récente doit rester visible même avec un taux encore élevé')
+
+  const stableLowRate = rankTrainingThemes(
+    ['mate'],
+    [],
+    [progress('mate', 20, 7, 0.4, 'stable')],
+  )
+  equal(stableLowRate[0].tier, 2, 'une difficulté stable et faible doit garder une priorité de renforcement forte')
 
   const recurringDespiteHighSuccess = rankTrainingThemes(
     ['fork'],
