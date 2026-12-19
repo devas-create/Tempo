@@ -38,6 +38,21 @@ try {
   equal(summarizeTrainingTransfer(games, legacyAttempts).length, 0, 'les anciennes tentatives sans domaine ne doivent pas être devinées')
   const noAfterGames = summarizeTrainingTransfer(games.slice(0, 5), attempts)
   equal(noAfterGames[0].status, 'insufficient', 'sans parties après entraînement, aucun transfert ne doit être annoncé')
+  const improvingGames = [
+    ...Array.from({ length: 5 }, (_, i) => game('weak-before-' + i, i + 1, -1000)),
+    ...Array.from({ length: 5 }, (_, i) => game('strong-after-' + i, 20 + i, 0)),
+  ]
+  const improving = summarizeTrainingTransfer(improvingGames, attempts)
+  equal(improving[0].status, 'improving', 'une amélioration mesurée supérieure au seuil doit être signalée')
+  const decliningGames = [
+    ...Array.from({ length: 5 }, (_, i) => game('strong-before-' + i, i + 1, 0)),
+    ...Array.from({ length: 5 }, (_, i) => game('weak-after-' + i, 20 + i, -1000)),
+  ]
+  const declining = summarizeTrainingTransfer(decliningGames, attempts)
+  equal(declining[0].status, 'declining', 'une baisse mesurée supérieure au seuil doit être signalée')
+  const tacticalAttempts = attempts.map((attempt) => ({ ...attempt, domain: 'tactics' }))
+  const tactics = summarizeTrainingTransfer(games, tacticalAttempts)
+  equal(tactics[0].status, 'insufficient', 'aucun transfert tactique ne doit être prétendu sans mesure tactique dédiée')
   console.log('Training transfer checks: ' + checks + ' assertions passed')
 } finally {
   await server.close()
