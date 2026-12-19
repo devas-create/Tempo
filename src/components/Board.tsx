@@ -3,6 +3,7 @@ import { Chess, type Square as CSquare } from 'chess.js'
 import { Chessboard } from 'react-chessboard'
 import { useSettings } from '../SettingsProvider'
 import { boardThemes, type BoardTheme } from '../settings'
+import { canvasPieces, createCanvasSquare } from './CanvasBoardRenderers'
 
 type Sq = Parameters<NonNullable<React.ComponentProps<typeof Chessboard>['onSquareClick']>>[0]
 
@@ -38,6 +39,7 @@ export function Board({
 }) {
   const { s } = useSettings()
   const colors = boardThemes[theme ?? s.board] ?? boardThemes.tempo
+  const canvasSquare = useMemo(() => createCanvasSquare(colors), [colors])
   const [selected, setSelected] = useState<string | null>(null)
   useEffect(() => setSelected(null), [fen])
 
@@ -93,8 +95,10 @@ export function Board({
         onSquareClick={onSquareClick}
         customArrows={arrows.map((a) => [a.from, a.to, HEX[a.color]] as [Sq, Sq, string])}
         customSquareStyles={styles}
-        customDarkSquareStyle={{ backgroundColor: colors.dark }}
-        customLightSquareStyle={{ backgroundColor: colors.light }}
+        customDarkSquareStyle={{ backgroundColor: 'transparent' }}
+        customLightSquareStyle={{ backgroundColor: 'transparent' }}
+        customSquare={canvasSquare}
+        customPieces={canvasPieces}
         showBoardNotation={!compact}
         customNotationStyle={{ fontSize: '11px', fontWeight: 700, opacity: 0.85 }}
         customBoardStyle={{ borderRadius: compact ? 6 : 12, overflow: 'hidden', boxShadow: compact ? 'none' : '0 4px 18px rgba(0,0,0,.28), 0 0 0 1px rgba(0,0,0,.12)' }}
