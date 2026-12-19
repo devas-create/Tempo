@@ -118,6 +118,13 @@ export interface PieceStyle {
   shadeOpacity?: number
   /** Repasse l'ombrage plusieurs fois pour le renforcer. */
   shadePasses?: number
+  /** Réglages d'ombrage propres à un camp (priment sur les réglages communs). */
+  whiteShadeOpacity?: number
+  blackShadeOpacity?: number
+  blackShadePasses?: number
+  /** Teinte de l'ombrage (remplace le gris-bleu d'origine, la transparence est conservée). */
+  whiteShadeColor?: string
+  blackShadeColor?: string
   /** Relief : le remplissage s'éclaircit en haut et s'assombrit en bas (0 = aucun, 0.3 = marqué). */
   relief?: number
   /** Ombre portée sous la pièce (0 = aucune, 1 = nette). */
@@ -139,6 +146,15 @@ function tint(color: string, amount: number): string {
     return Math.round(Math.min(255, Math.max(0, next)))
   }
   return `rgb(${channel(0)},${channel(1)},${channel(2)})`
+}
+
+/** Remplace la teinte d'une couleur de dégradé par `hex` en gardant sa transparence. */
+function retint(color: string, hex: string): string {
+  const alpha = /^rgba\([^,]+,[^,]+,[^,]+,([\d.]+)\)$/.exec(color)?.[1]
+  const match = /^#([0-9a-f]{6})$/i.exec(hex)
+  if (!alpha || !match) return alpha ? color : hex
+  const n = parseInt(match[1], 16)
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`
 }
 
 /** Style des pièces de l'app. */
@@ -165,7 +181,7 @@ export function drawVectorPiece(
   ctx.scale(pixels / piece.size, pixels / piece.size)
   for (const shape of piece.shapes) {
     if (style.flat && shape.fill?.kind === 'gradient' && !shape.stroke) continue
-    const shadeAlpha = shape.fill?.kind === 'gradient' ? (style.shadeOpacity ?? 1) : 1
+    const shadeAlpha = shape.fill?.kind === 'gradient' ? ((side === 'w' ? style.whiteShadeOpacity : style.blackShadeOpacity) ?? style.shadeOpacity ?? 1) : 1
     if (shadeAlpha <= 0) continue
     ctx.globalAlpha = shadeAlpha
     if (shape.fill) {
@@ -192,9 +208,10 @@ export function drawVectorPiece(
         const def = piece.gradients.get(shape.fill.id)
         if (def && def.stops.length > 0) {
           const gradient = ctx.createLinearGradient(def.x1, def.y1, def.x2, def.y2)
-          for (const stop of def.stops) gradient.addColorStop(Math.min(1, Math.max(0, stop.offset)), stop.color)
+          const shadeColor = side === 'w' ? style.whiteShadeColor : style.blackShadeColor
+          for (const stop of def.stops) gradient.addColorStop(Math.min(1, Math.max(0, stop.offset)), shadeColor ? retint(stop.color, shadeColor) : stop.color)
           ctx.fillStyle = gradient
-          for (let pass = 0; pass < (style.shadePasses ?? 1); pass++) {
+          for (let pass = 0; pass < ((side === 'b' ? style.blackShadePasses : undefined) ?? style.shadePasses ?? 1); pass++) {
             if (def.transform) {
               // Le dégradé vit dans un repère transformé : on dessine la forme transformée à l'envers puis on remet le repère.
               const moved = new Path2D()
