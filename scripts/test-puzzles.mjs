@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const server = await createServer({
+  configFile: false,
+  server: { middlewareMode: true },
+  appType: 'custom',
+})
+
+let checks = 0
+const check = (condition, message) => {
+  checks += 1
+  assert.ok(condition, message)
+}
+const equal = (actual, expected, message) => {
+  checks += 1
+  assert.equal(actual, expected, message)
+}
+
+try {
+  const data = await server.ssrLoadModule('/src/data/lichessPuzzles.ts')
+  const selection = await server.ssrLoadModule('/src/analysis/puzzleSelection.ts')
+
+  // 1. Lecture d'une réponse Lichess : retrouver la position de départ.
+  const scholarFen = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'
+  const response = (pgn, initialPly, solution = ['h5f7']) => ({
+    game: { id: 'abc', pgn },
+    puzzle: { id: 'p1', rating: 1432, plays: 10, solution, themes: ['mate', 'mateIn1'], initialPly },
+  })
+  const truncated = 'e4 e5 Qh5 Nc6 Bc4 Nf6'
+  for (const ply of [4, 5, 6]) {
+    equal(data.parsePuzzle(response(truncated, ply))?.fen, scholarFen, `un PGN coupé au départ doit donner la bonne position (initialPly=${ply})`)
+  }
+  equal(data.parsePuzzle(response(truncated + ' Qxf7#', 5))?.fen, scholarFen, 'un PGN plus long que le problème doit être coupé au bon endroit')
+  equal(data.parsePuzzle(response('1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 {commentaire}', 5))?.fen, scholarFen, 'les numéros de coups et commentaires doivent être ignorés')
+  const parsed = data.parsePuzzle(response(truncated, 5))
+  equal(parsed.id, 'p1', 'l’identifiant doit être conservé')
+  equal(parsed.rating, 1432, 'la difficulté doit être conservée')
+  equal(parsed.themes.join(','), 'mate,mateIn1', 'les thèmes doivent être conservés')
+  equal(parsed.solution.join(','), 'h5f7', 'la solution doit être conservée')
+
+  // 2. Réponses invalides : jamais de problème faux affiché.
+  equal(data.parsePuzzle(response(truncated, 5, ['h5h8'])), null, 'une solution illégale doit être rejetée')
+  equal(data.parsePuzzle(response(truncated, 5, ['zz'])), null, 'un coup mal formé doit être rejeté')
+  equal(data.parsePuzzle(response(truncated, 5, [])), null, 'une solution vide doit être rejetée')
+  equal(data.parsePuzzle(response('e4 e5 Qh9', 2)), null, 'un PGN illisible doit être rejeté')
+  equal(data.parsePuzzle(null), null, 'null doit être rejeté')
+  equal(data.parsePuzzle({ game: {}, puzzle: {} }), null, 'une réponse incomplète doit être rejetée')
+  equal(data.parsePuzzle({ game: { pgn: truncated }, puzzle: { id: 1, rating: 1, solution: ['h5f7'] } }), null, 'un identifiant de mauvais type doit être rejeté')
+
+  // 3. Appel réseau simulé : codes d'erreur.
+  const realFetch = globalThis.fetch
+  const mockFetch = (impl) => { globalThis.fetch = impl }
+  let requested = ''
+  mockFetch(async (url) => { requested = String(url); return new Response(JSON.stringify(response(truncated, 5)), { status: 200 }) })
+  const fetched = await data.fetchNextPuzzle('fork', 'harder')
+  equal(fetched.fen, scholarFen, 'une réponse valide doit produire un problème')
+  check(requested.includes('angle=fork') && requested.includes('difficulty=harder'), 'le thème et la difficulté doivent être demandés')
+  const codeOf = async () => {
+    try { await data.fetchNextPuzzle('fork', 'normal'); return 'ok' } catch (error) { return error.code }
+  }
+  mockFetch(async () => new Response('{}', { status: 429 }))
+  equal(await codeOf(), 'rate-limit', 'HTTP 429 doit être signalé comme limite de débit')
+  mockFetch(async () => new Response('{}', { status: 500 }))
+  equal(await codeOf(), 'http', 'HTTP 500 doit être signalé comme erreur HTTP')
+  mockFetch(async () => { throw new TypeError('Failed to fetch') })
+  equal(await codeOf(), 'network', 'une erreur réseau doit être signalée comme telle')
+  mockFetch(async () => new Response('pas du json', { status: 200 }))
+  equal(await codeOf(), 'invalid', 'une réponse non JSON doit être signalée comme invalide')
+  mockFetch(async () => new Response(JSON.stringify({ game: {}, puzzle: {} }), { status: 200 }))
+  equal(await codeOf(), 'invalid', 'un problème illisible doit être signalé comme invalide')
+  globalThis.fetch = realFetch
+
+  // 4. Choix du thème : pondéré par la faiblesse, jamais figé.
+  let seed = 42
+  const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296
+  const priorities = ['fork', 'pin', 'mate', 'skewer', 'promotion']
+  equal(selection.choosePuzzlePlan(priorities, [], () => 0).theme, 'fork', 'un tirage minimal doit donner le thème le plus faible')
+  equal(selection.choosePuzzlePlan(priorities, [], () => 0.999).theme, 'skewer', 'un tirage maximal doit donner le 4e thème (au plus quatre thèmes)')
+  const counts = {}
+  for (let index = 0; index < 4000; index += 1) {
+    const plan = selection.choosePuzzlePlan(priorities, [], random)
+    counts[plan.theme] = (counts[plan.theme] ?? 0) + 1
+  }
+  check(counts.fork > counts.pin && counts.pin > counts.mate && counts.mate > counts.skewer, 'le thème le plus faible doit être le plus fréquent')
+  check(counts.skewer > 200, 'les thèmes moins prioritaires doivent quand même revenir')
+  equal(counts.promotion, undefined, 'seuls les quatre premiers thèmes sont tirés')
+  equal(selection.choosePuzzlePlan(['fork'], [], random).angle, 'fork', 'un thème Tempo doit être traduit en thème Lichess')
+  equal(selection.choosePuzzlePlan(['double-check'], [], random).angle, 'doubleCheck', 'l’échec double doit devenir doubleCheck')
+  const fundamentals = new Set()
+  for (let index = 0; index < 200; index += 1) fundamentals.add(selection.choosePuzzlePlan([], [], random).theme)
+  check(fundamentals.size >= 3, 'sans faiblesse connue, plusieurs thèmes de base doivent être proposés')
+  const unmapped = selection.choosePuzzlePlan(['blunder', 'mistake'], [], random)
+  check(unmapped.angle && selection.themeForAngle(unmapped.angle), 'des catégories sans équivalent Lichess ne doivent pas être demandées')
+
+  // 5. Difficulté proportionnée aux résultats.
+  const progress = (attempts, independent, rate = null) => [{ theme: 'fork', attempts, independent, assisted: attempts - independent, solutionsShown: 0, hintsUsed: 0, recentIndependentRate: rate, previousIndependentRate: null, trend: 'insufficient' }]
+  equal(selection.difficultyFor('fork', progress(3, 3)), 'normal', 'moins de cinq tentatives : difficulté normale')
+  equal(selection.difficultyFor('fork', progress(10, 9)), 'harder', 'un thème maîtrisé doit monter en difficulté')
+  equal(selection.difficultyFor('fork', progress(10, 2)), 'easier', 'un thème en échec doit baisser en difficulté')
+  equal(selection.difficultyFor('fork', progress(10, 6)), 'normal', 'un résultat moyen garde la difficulté normale')
+  equal(selection.difficultyFor('fork', progress(10, 2, 0.9)), 'harder', 'le taux récent prime sur le taux global')
+  equal(selection.difficultyFor(null, progress(10, 9)), 'normal', 'un thème libre sans équivalent reste normal')
+  equal(selection.planForAngle('discoveredAttack', []).source, 'free', 'un thème libre doit être signalé comme tel')
+  equal(selection.choosePuzzlePlan(['fork'], [], random).source, 'weakness', 'une faiblesse connue doit être signalée comme telle')
+  equal(selection.choosePuzzlePlan([], [], random).source, 'basics', 'sans faiblesse connue, la source est « thème de base »')
+  equal(selection.planForAngle('discoveredAttack', []).theme, 'discovered-attack', 'un thème libre doit retrouver son thème Tempo')
+
+  console.log(`Lichess puzzle regression checks: ${checks} assertions passed`)
+} finally {
+  await server.close()
+}

@@ -232,6 +232,7 @@ export function Exercices() {
           <p className="muted" style={{ margin: 0 }}>{t('x.empty')}</p>
           <Link className="btn" to="/import">{t('import.start')}</Link>
         </div>
+        <Link className="btn ghost" to="/puzzles" style={{ alignSelf: 'flex-start' }}>{t('p.link')}</Link>
       </main>
     )
   }
@@ -256,6 +257,7 @@ export function Exercices() {
         <p className="muted">{t('x.score').replace('{n}', String(score)).replace('{total}', String(items.length))}</p>
         <div className="row" style={{ gap: 12 }}>
           <button className="btn" onClick={() => { setScore(0); reset(0) }}>{t('x.again')}</button>
+          <Link className="btn ghost" to="/puzzles">{t('p.link')}</Link>
           <Link className="btn ghost" to="/bilan">{t('x.quit')}</Link>
         </div>
       </main>
@@ -319,6 +321,7 @@ export function Exercices() {
       <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div className="chart-head">
           <h1 style={{ fontSize: 30 }}>{t('x.n').replace('{n}', String(i + 1)).replace('{total}', String(items.length))}</h1>
+          <Link className="crumb" to="/puzzles">{t('p.link')}</Link>
           <Link className="crumb" to="/bilan">{t('x.quit')}</Link>
         </div>
         <div role="progressbar" aria-label={t('nav.train')} aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={i} style={{ height: 8, borderRadius: 99, background: 'var(--raised)', overflow: 'hidden' }}>

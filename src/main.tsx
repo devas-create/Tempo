@@ -9,6 +9,7 @@ import { Import } from './pages/Import'
 import { Bilan } from './pages/Bilan'
 import { Parties } from './pages/Parties'
 import { Exercices } from './pages/Exercices'
+import { Puzzles } from './pages/Puzzles'
 import { Concepts } from './pages/Concepts'
 import { Concept } from './pages/Concept'
 import { Analyse } from './pages/Analyse'
@@ -35,6 +36,7 @@ const router = createHashRouter([
       { path: '/parties', element: <Parties /> },
       { path: '/parties/:id', element: <Analyse /> },
       { path: '/exercices', element: <Exercices /> },
+      { path: '/puzzles', element: <Puzzles /> },
       { path: '/concepts', element: <Concepts /> },
       { path: '/concepts/:slug', element: <Concept /> },
       { path: '/reglages', element: <SettingsPage /> },
