@@ -1,11 +1,13 @@
-import { cloneElement, type ReactElement, useEffect, useRef } from 'react'
+import { cloneElement, forwardRef, type ReactElement, useEffect, useRef, useState } from 'react'
 import { defaultPieces } from './chessPieces'
+import { drawVectorPiece, loadVectorPiece, preloadVectorPieces, type VectorPiece } from './pieceVectorRenderer'
+
+preloadVectorPieces()
 
 type PieceCode = keyof typeof defaultPieces
 type PieceArgs = { isDragging: boolean; squareWidth: number; square?: string }
 type SquareProps = {
   children: React.ReactNode
-  ref: React.Ref<any>
   squareColor: 'white' | 'black'
   style: Record<string, string | number>
 }
@@ -31,10 +33,43 @@ function SvgPiece({ piece, squareWidth }: PieceArgs & { piece: PieceCode }) {
   })
 }
 
+/**
+ * Pièce dessinée avec l'API canvas (pas une image SVG, que Samsung Internet recolore en mode « site sombre »).
+ * Pendant le chargement on n'affiche rien ; si le fichier est introuvable, on retombe sur le SVG intégré.
+ */
+function VectorPiece({ piece, squareWidth, isDragging, square }: PieceArgs & { piece: PieceCode }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [artwork, setArtwork] = useState<VectorPiece | null | undefined>(undefined)
+  useEffect(() => {
+    let alive = true
+    void loadVectorPiece(piece).then((loaded) => { if (alive) setArtwork(loaded) })
+    return () => { alive = false }
+  }, [piece])
+
+  const ratio = Math.min(3, Math.max(1, window.devicePixelRatio || 1))
+  const pixels = Math.max(1, Math.round(squareWidth * ratio))
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (canvas && ctx && artwork) drawVectorPiece(ctx, artwork, pixels)
+  }, [artwork, pixels])
+
+  if (artwork === null) return <SvgPiece piece={piece} squareWidth={squareWidth} isDragging={isDragging} square={square} />
+  return (
+    <canvas
+      ref={canvasRef}
+      width={pixels}
+      height={pixels}
+      aria-hidden="true"
+      style={{ display: 'block', width: squareWidth, height: squareWidth, pointerEvents: 'none' }}
+    />
+  )
+}
+
 export const canvasPieces = Object.fromEntries(
   (Object.keys(defaultPieces) as PieceCode[]).map((piece) => [
     piece,
-    (args: PieceArgs) => <SvgPiece {...args} piece={piece} />,
+    (args: PieceArgs) => <VectorPiece {...args} piece={piece} />,
   ]),
 ) as Record<PieceCode, (args: PieceArgs) => React.ReactElement>
 
@@ -78,15 +113,18 @@ function paintSquare(
   }
 }
 
-export function createCanvasSquare(colors: BoardColors): React.FC<SquareProps> {
-  return function CanvasSquare({ children, squareColor, style, ref }) {
+// forwardRef est indispensable : react-chessboard attache sa zone de dépôt (glisser-déposer) à la ref de la case.
+type CustomSquare = NonNullable<React.ComponentProps<typeof import('react-chessboard').Chessboard>['customSquare']>
+
+export function createCanvasSquare(colors: BoardColors): CustomSquare {
+  const Square = forwardRef<HTMLDivElement, SquareProps>(function CanvasSquare({ children, squareColor, style }, ref) {
     const canvasRef = useRef<HTMLCanvasElement>(null)
     useEffect(() => {
       if (canvasRef.current) paintSquare(canvasRef.current, squareColor, style, colors)
     }, [squareColor, style.width, style.height, style.background, colors])
 
     return (
-      <div ref={ref as React.Ref<HTMLDivElement>} style={{ ...style, position: 'relative', overflow: 'hidden', background: 'transparent' }}>
+      <div ref={ref} style={{ ...style, position: 'relative', overflow: 'hidden', background: 'transparent' }}>
         <canvas
           ref={canvasRef}
           aria-hidden="true"
@@ -97,5 +135,7 @@ export function createCanvasSquare(colors: BoardColors): React.FC<SquareProps> {
         </div>
       </div>
     )
-  }
+  })
+  // Le type de la bibliothèque décrit une simple fonction ; elle transmet bien la ref à l'élément.
+  return Square as unknown as CustomSquare
 }
