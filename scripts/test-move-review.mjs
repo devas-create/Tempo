@@ -96,6 +96,7 @@ try {
 
   const enPassantReview = factualGame(['e4', 'a6', 'e5', 'd5', 'exd6'])
   check(enPassantReview[4].playedFacts.includes('enPassant'), 'une prise en passant doit être distinguée d’une prise ordinaire')
+  check(enPassantReview[4].playedFacts.includes('capturePawn'), 'une prise en passant doit aussi identifier le pion capturé')
 
   console.log('Move review: ' + checks + ' assertions passed')
 } finally {
