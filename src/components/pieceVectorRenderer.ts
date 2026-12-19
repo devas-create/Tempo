@@ -114,6 +114,10 @@ export interface PieceStyle {
   strokeScale?: number
   /** Taille de la pièce dans sa case (1 = taille du dessin d'origine). */
   scale?: number
+  /** Opacité de l'ombrage en dégradé (1 = d'origine, 0 = aucun). */
+  shadeOpacity?: number
+  /** Repasse l'ombrage plusieurs fois pour le renforcer. */
+  shadePasses?: number
   whiteFill?: string
   blackFill?: string
   whiteStroke?: string
@@ -144,6 +148,9 @@ export function drawVectorPiece(
   ctx.scale(pixels / piece.size, pixels / piece.size)
   for (const shape of piece.shapes) {
     if (style.flat && shape.fill?.kind === 'gradient' && !shape.stroke) continue
+    const shadeAlpha = shape.fill?.kind === 'gradient' ? (style.shadeOpacity ?? 1) : 1
+    if (shadeAlpha <= 0) continue
+    ctx.globalAlpha = shadeAlpha
     if (shape.fill) {
       if (shape.fill.kind === 'color') {
         ctx.fillStyle = fillOverride ?? shape.fill.value
@@ -154,20 +161,23 @@ export function drawVectorPiece(
           const gradient = ctx.createLinearGradient(def.x1, def.y1, def.x2, def.y2)
           for (const stop of def.stops) gradient.addColorStop(Math.min(1, Math.max(0, stop.offset)), stop.color)
           ctx.fillStyle = gradient
-          if (def.transform) {
-            // Le dégradé vit dans un repère transformé : on dessine la forme transformée à l'envers puis on remet le repère.
-            const moved = new Path2D()
-            moved.addPath(shape.path, def.transform.inverse())
-            ctx.save()
-            ctx.transform(def.transform.a, def.transform.b, def.transform.c, def.transform.d, def.transform.e, def.transform.f)
-            ctx.fill(moved, shape.fillRule)
-            ctx.restore()
-          } else {
-            ctx.fill(shape.path, shape.fillRule)
+          for (let pass = 0; pass < (style.shadePasses ?? 1); pass++) {
+            if (def.transform) {
+              // Le dégradé vit dans un repère transformé : on dessine la forme transformée à l'envers puis on remet le repère.
+              const moved = new Path2D()
+              moved.addPath(shape.path, def.transform.inverse())
+              ctx.save()
+              ctx.transform(def.transform.a, def.transform.b, def.transform.c, def.transform.d, def.transform.e, def.transform.f)
+              ctx.fill(moved, shape.fillRule)
+              ctx.restore()
+            } else {
+              ctx.fill(shape.path, shape.fillRule)
+            }
           }
         }
       }
     }
+    ctx.globalAlpha = 1
     if (shape.stroke) {
       ctx.strokeStyle = strokeOverride ?? shape.stroke
       ctx.lineWidth = shape.strokeWidth * (style.strokeScale ?? 1)
