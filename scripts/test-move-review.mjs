@@ -30,8 +30,8 @@ try {
   }
   const positions = [
     { cp: 200, turn: 'w', best: 'e2e4', pv: ['e2e4', 'e7e5'], mate: null },
-    { cp: 0, turn: 'b', best: 'e7e5', pv: ['e7e5', 'g1f3'], mate: null },
-    { cp: 100, turn: 'w', best: 'g1f3', pv: ['g1f3'], mate: null },
+    { cp: 200, turn: 'b', best: 'e7e5', pv: ['e7e5', 'g1f3'], mate: null },
+    { cp: 300, turn: 'w', best: 'g1f3', pv: ['g1f3'], mate: null },
     { cp: -100, turn: 'b', mate: null },
   ]
   const reviews = buildMoveReviews(sans, fens, positions, 2)
