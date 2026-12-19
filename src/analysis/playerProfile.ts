@@ -76,8 +76,11 @@ export function buildTrainingFocus(skills: PlayerSkillProfile[]): PlayerTraining
  * Les domaines sans échantillon suffisant restent explicitement indéterminés.
  */
 export function buildPlayerProfile(games: AnalyzedGame[]): PlayerProfile {
+  // Le profil compare uniquement les parties qui contiennent réellement des coups analysés.
+  // Une partie importée sans données de coups ne doit pas remplir une fenêtre ni masquer
+  // une partie exploitable plus ancienne.
   const ordered = games
-    .filter((game) => Number.isFinite(Date.parse(game.date)))
+    .filter((game) => Number.isFinite(Date.parse(game.date)) && (game.moves?.length ?? 0) > 0)
     .slice()
     .sort((a, b) => Date.parse(a.date) - Date.parse(b.date))
   const recent = ordered.slice(-WINDOW_SIZE)
