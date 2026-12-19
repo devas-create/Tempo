@@ -29,6 +29,8 @@ export interface AnalyzedPly {
   bestUci?: string
   bestSan?: string
   bestPv?: string[]
+  playedFacts?: string[]
+  bestFacts?: string[]
   bestMate: number | null
   afterMate: number | null
 }
