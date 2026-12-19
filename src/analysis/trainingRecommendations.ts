@@ -50,6 +50,10 @@ const themeCopy: Record<DiagnosticThemeId, {
     title: 'Repérer les enfilades',
     practiceGoal: 'Quand une pièce chère (roi, dame, tour) est alignée avec une pièce moins chère derrière, attaque-la : elle devra s’écarter et tu prendras l’autre.',
   },
+  sacrifice: {
+    title: 'Oser les sacrifices',
+    practiceGoal: 'Quand le roi adverse est exposé, regarde les coups qui offrent une pièce : compte ce que tu gagnes derrière (mat, dame, attaque décisive) avant de dire non.',
+  },
 }
 
 /**

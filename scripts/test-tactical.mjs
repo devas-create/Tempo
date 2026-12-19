@@ -237,6 +237,71 @@ try {
     playedUci: 'a2b2',
   }), 'l’enfilade')
 
+  // 13. Motifs lus dans la ligne de Stockfish : mats en N coups et sacrifices.
+  const line = await server.ssrLoadModule('/src/analysis/linePatterns.ts')
+  const sacPosition = 'r3k2r/5ppp/8/6N1/8/8/8/4K3 w - - 0 1'
+  const sacPv = ['g5f7', 'e8f7', 'e1d2', 'a8a2']
+  const sacrifice = line.detectSacrificeInLine(sacPosition, sacPv)
+  check(sacrifice, 'un cavalier offert pour un pion, sans reprise, est un sacrifice')
+  equal(sacrifice.invested, 2, 'le matériel investi doit être de 2 points (cavalier 3 - pion 1)')
+  equal(sacrifice.square, 'f7', 'la case du sacrifice doit être celle où la pièce est prise')
+  const exchangePosition = '4k3/8/3p4/4p3/3P4/8/8/4K3 w - - 0 1'
+  equal(line.detectSacrificeInLine(exchangePosition, ['d4e5', 'd6e5', 'e1d1']), null, 'un échange de pions n’est pas un sacrifice')
+  equal(line.detectSacrificeInLine(sacPosition, ['g5f7', 'e8f7']), null, 'une ligne de moins de 3 demi-coups ne suffit pas à conclure')
+  equal(line.detectSacrificeInLine(sacPosition, undefined), null, 'sans variante, aucun sacrifice ne peut être affirmé')
+  equal(line.detectSacrificeInLine(sacPosition, ['g5f7', 'e8f7', 'zz', 'a8a2']), null, 'une variante illégale ne doit rien produire')
+
+  const lineGame = ({ id = 'line', fen, bestUci, playedUci, bestPv = [bestUci], bestMate = null, afterMate = null, costly = true, color = 'white' }) => ({
+    id,
+    opponent: 'test',
+    color,
+    result: 'loss',
+    date: '2026-01-01',
+    url: '',
+    timeClass: 'rapid',
+    errors: [],
+    moves: [{
+      ply: 1,
+      san: 'test',
+      beforeCp: color === 'white' ? 500 : -500,
+      afterCp: (color === 'white' ? 1 : -1) * (costly ? -500 : 480),
+      fen,
+      bestUci,
+      bestPv,
+      playedUci,
+      bestMate,
+      afterMate,
+    }],
+  })
+  const themeOf = (themeId, game) => diagnostics.detectSkillDiagnostics([game]).find((item) => item.themeId === themeId)
+  const quiet = '4k3/8/8/8/8/8/R7/4K3 w - - 0 1'
+
+  const mateMissed = themeOf('mate', lineGame({ fen: quiet, bestUci: 'a2a8', playedUci: 'e1d1', bestMate: 3, afterMate: null }))
+  equal(mateMissed.missed, 1, 'un mat en 3 lâché et coûteux doit être manqué')
+  equal(mateMissed.found, 0, 'un mat lâché ne doit pas être compté comme trouvé')
+  const mateKept = themeOf('mate', lineGame({ fen: quiet, bestUci: 'a2a8', playedUci: 'e1d1', bestMate: 3, afterMate: 2 }))
+  equal(mateKept.found, 1, 'garder un mat forcé (même par un autre coup) compte comme trouvé')
+  equal(mateKept.missed, 0, 'un mat gardé n’est pas manqué')
+  const mateDelivered = themeOf('mate', lineGame({ fen: quiet, bestUci: 'a2a8', playedUci: 'a2a8', bestMate: 1, afterMate: 0 }))
+  equal(mateDelivered.found, 1, 'donner mat (afterMate = 0) compte comme trouvé')
+  const mateCheap = themeOf('mate', lineGame({ fen: quiet, bestUci: 'a2a8', playedUci: 'e1d1', bestMate: 3, afterMate: null, costly: false }))
+  equal(mateCheap.opportunities, 0, 'un mat lâché sans perte significative n’est pas une occasion manquée')
+  const noMate = themeOf('mate', lineGame({ fen: quiet, bestUci: 'a2a8', playedUci: 'e1d1', bestMate: null }))
+  equal(noMate.opportunities, 0, 'sans mat annoncé par Stockfish, aucune occasion de mat')
+  const mateBlack = themeOf('mate', lineGame({ fen: quiet, bestUci: 'a2a8', playedUci: 'e1d1', bestMate: 2, afterMate: null, color: 'black' }))
+  equal(mateBlack.missed, 1, 'le mat manqué se compte aussi avec les Noirs')
+
+  const sacFound = themeOf('sacrifice', lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'g5f7', bestPv: sacPv }))
+  equal(sacFound.found, 1, 'jouer le sacrifice de Stockfish doit être compté')
+  const sacMissed = themeOf('sacrifice', lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'e1d1', bestPv: sacPv }))
+  equal(sacMissed.missed, 1, 'ignorer un sacrifice coûteux doit être compté comme manqué')
+  const sacCheap = themeOf('sacrifice', lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'e1d1', bestPv: sacPv, costly: false }))
+  equal(sacCheap.opportunities, 0, 'ignorer un sacrifice sans perte significative n’est pas une faiblesse')
+  const sacLegacy = themeOf('sacrifice', diagnosticGame({ id: 'legacy-sac', fen: sacPosition, bestUci: 'g5f7', playedUci: 'e1d1' }))
+  equal(sacLegacy.opportunities, 0, 'une ancienne analyse (sans données de ligne) ne produit aucun sacrifice')
+  const legacyMate = themeOf('mate', diagnosticGame({ id: 'legacy-mate', fen: foolsMateBefore, bestUci: 'd8h4', playedUci: 'b8c6', color: 'black' }))
+  equal(legacyMate.missed, 1, 'une ancienne analyse garde la détection géométrique du mat en 1')
+
   console.log(`Tactical regression checks: ${checks} assertions passed`)
 } finally {
   await server.close()

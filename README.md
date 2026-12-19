@@ -43,7 +43,7 @@ src/
   chess/                import Chess.com / Lichess, lecture des PGN, classement des erreurs
   engine/               enveloppe autour du worker Stockfish
   analysis/             analyse des parties, métriques, diagnostics de compétences,
-                        détection de motifs tactiques (fourchette, échec double, pièce en prise, clouage, mat en un coup,
+                        détection de motifs tactiques (fourchette, échec double, pièce en prise, clouage, mat en N coups,
                         promotion, attaque à la découverte, enfilade),
                         recommandations d'entraînement
   data/                 storage.ts (IndexedDB + cache mémoire), parties analysées, progression d'entraînement, fiches concepts
@@ -66,7 +66,7 @@ public/engine/          moteur Stockfish
 ## Limites connues
 
 - L'analyse est à profondeur fixe (12) : suffisante pour repérer les grosses erreurs, légère pour qualifier une tactique.
-- Huit motifs tactiques sont détectés (fourchette, échec double, pièce en prise, clouage, mat en un coup, promotion, attaque à la découverte, enfilade), par géométrie validée par chess.js : ce sont des indices, pas des preuves de gain forcé. Une occasion n'est comptée « manquée » que si elle a coûté au moins 10 points de chances de gain. Restent à faire : déviation, attraction, sacrifice, coup silencieux, zugzwang, pièce enfermée (ils demandent la ligne complète de Stockfish, aujourd'hui seul le meilleur coup est conservé).
+- Huit motifs tactiques sont suivis : fourchette, échec double, clouage, promotion, attaque à la découverte et enfilade (géométrie validée par chess.js), plus les **mats en N coups** et les **sacrifices**, lus dans la ligne de Stockfish (champs `bestMate`/`afterMate` et variante stockée, 10 demi-coups). Ce sont des indices, pas des preuves de gain forcé. Une occasion n'est comptée « manquée » que si elle a coûté au moins 10 points de chances de gain. Les parties analysées avant cette version n'ont pas ces données : elles gardent le mat en 1 géométrique et aucun sacrifice, il faut les ré-analyser. Un sacrifice n'est compté « trouvé » que si le coup joué est celui de Stockfish. Restent à faire : déviation, attraction, coup silencieux, zugzwang, pièce enfermée.
 - L'ouverture n'est pas traitée à part : Stockfish juge tous les coups de la même façon.
 - Les données restent sur l'appareil et le navigateur utilisés : pas de synchronisation entre appareils (elle demandera des comptes et un serveur, plus tard).
 

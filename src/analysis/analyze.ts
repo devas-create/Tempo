@@ -6,6 +6,8 @@ import type { ChessComGame } from '../chess/chesscom'
 import type { AnalyzedGame, MoveError, MoveRecord } from '../data/games'
 
 export const ANALYSIS_DEPTH = 12
+// Une variante plus longue ne sert pas aux détecteurs et alourdit le stockage de chaque partie.
+export const MAX_STORED_PV_PLIES = 10
 
 export async function analyzeGame(
   engine: StockfishEngine,
@@ -21,12 +23,14 @@ export async function analyzeGame(
   const cps: number[] = []
   const bests: (string | undefined)[] = []
   const principalVariations: (string[] | undefined)[] = []
+  const mates: (number | null)[] = []
   for (let k = 0; k < n; k++) {
     onPly(k, n - 1)
     const score = await engine.evalPosition(parsed.fens[k], ANALYSIS_DEPTH)
     cps.push(toWhiteCp(score, parsed.turns[k]))
     bests.push(score.best)
     principalVariations.push(score.pv)
+    mates.push(score.mate)
   }
 
   const errors: MoveError[] = []
@@ -43,7 +47,10 @@ export async function analyzeGame(
       afterCp: after,
       fen: parsed.fens[k],
       bestUci: bests[k],
-      bestPv: principalVariations[k],
+      bestPv: principalVariations[k]?.slice(0, MAX_STORED_PV_PLIES),
+      bestMate: mates[k],
+      // Le score de la position suivante est donné pour l'adversaire : le signe s'inverse pour moi.
+      afterMate: mates[k + 1] === null ? null : 0 - mates[k + 1]!,
       playedUci: playedUci(parsed.fens[k], parsed.sans[k]),
     })
     const loss = iAmWhite ? before - after : after - before
