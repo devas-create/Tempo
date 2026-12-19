@@ -10,7 +10,7 @@ import { detectDoubleCheckAfterMove, detectForkAfterMove, detectNewlyHangingPiec
 import { detectSkillDiagnostics } from '../analysis/skillDiagnostics'
 import { buildTrainingRecommendations } from '../analysis/trainingRecommendations'
 import { buildPlayerProfile } from '../analysis/playerProfile'
-import { rankTrainingThemes } from '../analysis/trainingPlan'
+import { rankTrainingThemes, trainingDomainForExercise } from '../analysis/trainingPlan'
 import { recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
 
@@ -172,16 +172,11 @@ function build(): Exercise[] {
     trainingProgress,
   )
   const themePriority = new Map(themeOrder.map((item, index) => [item.theme, index] as const))
-  const domainForCategory = (category: Exercise['category']) =>
-    category === 'blunder' || category === 'mistake' || category === 'inaccuracy' || category === 'hanging-piece'
-      ? 'antiblunder' as const
-      : 'tactics' as const
-
   return out
     .filter((item, index, all) => all.findIndex((other) => other.fen === item.fen && other.bestUci === item.bestUci) === index)
     .sort((a, b) => {
-      const aProfilePriority = profilePriority.get(domainForCategory(a.category)) ?? Number.MAX_SAFE_INTEGER
-      const bProfilePriority = profilePriority.get(domainForCategory(b.category)) ?? Number.MAX_SAFE_INTEGER
+      const aProfilePriority = profilePriority.get(trainingDomainForExercise(a.category, a.fen)) ?? Number.MAX_SAFE_INTEGER
+      const bProfilePriority = profilePriority.get(trainingDomainForExercise(b.category, b.fen)) ?? Number.MAX_SAFE_INTEGER
       if (aProfilePriority !== bProfilePriority) return aProfilePriority - bProfilePriority
       const aPriority = themePriority.get(a.category) ?? Number.MAX_SAFE_INTEGER
       const bPriority = themePriority.get(b.category) ?? Number.MAX_SAFE_INTEGER
