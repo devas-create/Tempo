@@ -212,7 +212,7 @@ function build(): Exercise[] {
         if (!solution || !played) continue
         const playedUci = played.from + played.to + (played.promotion ?? '')
         if (playedUci === move.bestUci) continue
-        out.push({ fen: move.fen, best: solution.san, bestUci: move.bestUci!, played: move.san, playedUci, opponent: g.opponent, category: 'recovery', loss: Math.round(previousLoss * 10) })
+        out.push({ fen: move.fen, best: solution.san, bestUci: move.bestUci!, played: move.san, playedUci, opponent: g.opponent, category: 'recovery', loss: 0 })
       } catch {
         // Ignorer les positions historiques incohérentes.
       }
