@@ -288,9 +288,22 @@ export function Analyse() {
                 <span>{t('a.played')} <b className="mono">{reviewMove.san}</b></span>
                 {reviewMove.bestSan && <span>{t('a.best')} <b className="mono">{reviewMove.bestSan}</b></span>}
               </div>
-              <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-                {t('a.moveChange')} {reviewMove.lossCp > 0 ? '−' : reviewMove.lossCp < 0 ? '+' : ''}{(Math.abs(reviewMove.lossCp) / 100).toFixed(2)} {t('a.pawns')}
-              </p>
+              {reviewMove.playedFacts.length > 0 && (
+                <p style={{ margin: 0, fontSize: 13 }}>
+                  <b>{t('a.playedFacts')}</b> {reviewMove.playedFacts.map((fact) => t((`a.fact.${fact}`) as MsgKey)).join(' · ')}
+                </p>
+              )}
+              {reviewMove.bestFacts.length > 0 && (
+                <p style={{ margin: 0, fontSize: 13 }}>
+                  <b>{t('a.bestFacts')}</b> {reviewMove.bestFacts.map((fact) => t((`a.fact.${fact}`) as MsgKey)).join(' · ')}
+                </p>
+              )}
+              <div>
+                <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+                  {t('a.moveChange')} {reviewMove.lossCp > 0 ? '−' : reviewMove.lossCp < 0 ? '+' : ''}{(Math.abs(reviewMove.lossCp) / 100).toFixed(2)} {t('a.pawns')}
+                </p>
+                <p className="muted" style={{ margin: '3px 0 0', fontSize: 12 }}>{t('a.moveChangeNote')}</p>
+              </div>
               {reviewMove.bestPv?.length ? (
                 <div style={{ background: 'var(--bg)', borderRadius: 10, padding: 12 }}>
                   <span className="overline">{t('a.mainLine')}</span>
