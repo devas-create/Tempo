@@ -79,8 +79,21 @@
   .bottom-nav a.active{color:var(--accent)}
 }
 
-.tempo-board [data-piece]{filter:drop-shadow(0 1.5px 1.2px rgba(0,0,0,.32));transition:transform .08s}
-.tempo-board [data-piece]:hover{transform:scale(1.04)}
+.tempo-board,
+.tempo-board * {
+  color-scheme: only light !important;
+  forced-color-adjust: none !important;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+.tempo-board [data-piece] {
+  filter: none !important;
+  -webkit-filter: none !important;
+  opacity: 1 !important;
+  mix-blend-mode: normal !important;
+  transition: transform .08s;
+}
+.tempo-board [data-piece]:hover { transform: scale(1.04) }
 
 .swipe-hint{display:none}
 @media (hover: none) and (pointer: coarse){
