@@ -4,6 +4,7 @@ import { winPercent } from './metrics'
 import { toWhiteCp, type StockfishEngine } from '../engine/stockfish'
 import type { ChessComGame } from '../chess/chesscom'
 import type { AnalyzedGame, MoveError, MoveRecord } from '../data/games'
+import { buildMoveReviews } from './moveReview'
 
 export const ANALYSIS_DEPTH = 12
 // Une variante plus longue ne sert pas aux détecteurs et alourdit le stockage de chaque partie.
@@ -33,42 +34,45 @@ export async function analyzeGame(
     mates.push(score.mate)
   }
 
-  const errors: MoveError[] = []
-  const moves: MoveRecord[] = []
-  for (let k = 0; k < parsed.sans.length; k++) {
-    const moverIsWhite = parsed.turns[k] === 'w'
-    if (moverIsWhite !== iAmWhite) continue
-    const before = cps[k]
-    const after = cps[k + 1]
-    moves.push({
-      ply: k,
-      san: parsed.sans[k],
-      beforeCp: before,
-      afterCp: after,
-      fen: parsed.fens[k],
-      bestUci: bests[k],
-      bestPv: principalVariations[k]?.slice(0, MAX_STORED_PV_PLIES),
-      bestMate: mates[k],
-      // Le score de la position suivante est donné pour l'adversaire : le signe s'inverse pour moi.
-      afterMate: mates[k + 1] === null ? null : 0 - mates[k + 1]!,
-      playedUci: playedUci(parsed.fens[k], parsed.sans[k]),
-    })
-    const loss = iAmWhite ? before - after : after - before
-    const mine = (cp: number) => (iAmWhite ? cp : -cp)
-    const category = classifyDrop(winPercent(mine(before)) - winPercent(mine(after)))
-    if (category) {
-      errors.push({
-        ply: k,
-        san: parsed.sans[k],
-        lossCp: Math.round(loss),
-        category,
-        fen: parsed.fens[k],
-        bestUci: bests[k],
-        bestSan: uciToSan(parsed.fens[k], bests[k]),
-        playedUci: playedUci(parsed.fens[k], parsed.sans[k]),
-      })
-    }
-  }
+  const allMoves = buildMoveReviews(
+    parsed.sans,
+    parsed.fens,
+    parsed.fens.map((_, index) => ({
+      cp: cps[index],
+      turn: parsed.turns[index],
+      best: bests[index],
+      pv: principalVariations[index],
+      mate: mates[index],
+    })),
+    MAX_STORED_PV_PLIES,
+  )
+  const ownReviews = allMoves.filter((move) => move.color === myColor)
+  const moves: MoveRecord[] = ownReviews.map((move) => ({
+    ply: move.ply,
+    san: move.san,
+    beforeCp: move.beforeCp,
+    afterCp: move.afterCp,
+    fen: move.fen,
+    bestUci: move.bestUci,
+    bestPv: move.bestPv,
+    bestMate: move.bestMate,
+    afterMate: move.afterMate,
+    playedUci: move.playedUci,
+  }))
+  const errors: MoveError[] = ownReviews.flatMap((move) =>
+    move.category
+      ? [{
+          ply: move.ply,
+          san: move.san,
+          lossCp: move.lossCp,
+          category: move.category,
+          fen: move.fen,
+          bestUci: move.bestUci,
+          bestSan: move.bestSan,
+          playedUci: move.playedUci,
+        }]
+      : [],
+  )
 
   const myHeader = myColor === 'white' ? 'WhiteElo' : 'BlackElo'
   const oppHeader = myColor === 'white' ? 'BlackElo' : 'WhiteElo'
@@ -84,6 +88,7 @@ export async function analyzeGame(
     myRating: toRating(parsed.headers[myHeader]),
     oppRating: toRating(parsed.headers[oppHeader]),
     moves,
+    allMoves,
     errors,
     allSans: parsed.sans,
     allFens: parsed.fens,
