@@ -58,7 +58,7 @@ export function buildTrainingFocus(skills: PlayerSkillProfile[]): PlayerTraining
   for (const skill of ordered(['persistent-weakness'], (a, b) => (a.score ?? 100) - (b.score ?? 100))) {
     focus.push({ key: skill.key, kind: 'target', reason: 'Faiblesse observée sur deux périodes comparables.' })
   }
-  for (const skill of ordered(['weakness-improving'], (a, b) => (a.score ?? 0) - (b.score ?? 0))) {
+  for (const skill of ordered(['weakness-improving', 'progressing'], (a, b) => (a.score ?? 0) - (b.score ?? 0))) {
     focus.push({ key: skill.key, kind: 'consolidate', reason: 'La compétence progresse : consolider sans surentraîner.' })
   }
   for (const skill of ordered(['strength-declining', 'declining'], (a, b) => (a.change ?? 0) - (b.change ?? 0))) {
