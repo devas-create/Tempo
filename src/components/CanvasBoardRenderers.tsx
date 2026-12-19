@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { defaultPieces } from './chessPieces'
 
@@ -6,6 +6,7 @@ type PieceCode = keyof typeof defaultPieces
 type PieceArgs = { isDragging: boolean; squareWidth: number; square?: string }
 type SquareProps = {
   children: React.ReactNode
+  ref: React.Ref<any>
   squareColor: 'white' | 'black'
   style: Record<string, string | number>
 }
@@ -237,18 +238,15 @@ function paintSquare(
   }
 }
 
-export function createCanvasSquare(colors: BoardColors) {
-  return forwardRef<HTMLDivElement, SquareProps>(function CanvasSquare(
-    { children, squareColor, style },
-    ref,
-  ) {
+export function createCanvasSquare(colors: BoardColors): React.FC<SquareProps> {
+  return function CanvasSquare({ children, squareColor, style, ref }) {
     const canvasRef = useRef<HTMLCanvasElement>(null)
     useEffect(() => {
       if (canvasRef.current) paintSquare(canvasRef.current, squareColor, style, colors)
     }, [squareColor, style.width, style.height, style.background, colors])
 
     return (
-      <div ref={ref} style={{ ...style, position: 'relative', overflow: 'hidden', background: 'transparent' }}>
+      <div ref={ref as React.Ref<HTMLDivElement>} style={{ ...style, position: 'relative', overflow: 'hidden', background: 'transparent' }}>
         <canvas
           ref={canvasRef}
           aria-hidden="true"
@@ -259,5 +257,5 @@ export function createCanvasSquare(colors: BoardColors) {
         </div>
       </div>
     )
-  })
+  }
 }
