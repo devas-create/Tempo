@@ -1,6 +1,5 @@
 import { Chess } from 'chess.js'
-import { parsePgn, classifyDrop, type ParsedGame } from '../chess/parse'
-import { winPercent } from './metrics'
+import { parsePgn, type ParsedGame } from '../chess/parse'
 import { toWhiteCp, type StockfishEngine } from '../engine/stockfish'
 import type { ChessComGame } from '../chess/chesscom'
 import type { AnalyzedGame, MoveError, MoveRecord } from '../data/games'
@@ -17,7 +16,6 @@ export async function analyzeGame(
   onPly: (ply: number, plyCount: number) => void,
 ): Promise<AnalyzedGame> {
   const parsed: ParsedGame = parsePgn(game.pgn)
-  const iAmWhite = myColor === 'white'
   const n = parsed.fens.length
 
   // Chaque position n'est évaluée qu'une fois : l'après d'un coup est l'avant du suivant.
@@ -101,15 +99,6 @@ export function uciToSan(fen: string, uci?: string): string | undefined {
   try {
     const c = new Chess(fen)
     return c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })?.san
-  } catch {
-    return undefined
-  }
-}
-
-function playedUci(fen: string, san: string): string | undefined {
-  try {
-    const m = new Chess(fen).move(san)
-    return m ? m.from + m.to + (m.promotion ?? '') : undefined
   } catch {
     return undefined
   }
