@@ -306,6 +306,7 @@ export function Exercices() {
     recordTrainingAttempt({
       exerciseId: ex.fen + '|' + ex.bestUci,
       theme: ex.category,
+      domain: trainingDomainForExercise(ex.category, ex.fen),
       outcome,
       hintUsed: hint,
     })

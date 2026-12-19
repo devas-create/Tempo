@@ -1,4 +1,5 @@
 import { getItem, setItem } from './storage'
+import type { DomainKey } from '../analysis/metrics'
 
 export type TrainingOutcome = 'independent' | 'assisted' | 'solution'
 
@@ -11,6 +12,8 @@ export interface TrainingAttempt {
   completedAt: number
   /** Difficulté mesurée du problème (Lichess). Absente pour les exercices tirés de tes parties. */
   puzzleRating?: number
+  /** Domaine du profil ciblé, enregistré pour mesurer le transfert vers les parties. */
+  domain?: DomainKey
 }
 
 export interface ThemeProgress {
@@ -40,6 +43,7 @@ function isAttempt(value: unknown): value is TrainingAttempt {
     && typeof item.completedAt === 'number'
     && Number.isFinite(item.completedAt)
     && (item.puzzleRating === undefined || (typeof item.puzzleRating === 'number' && Number.isFinite(item.puzzleRating)))
+    && (item.domain === undefined || ['opening', 'middlegame', 'endgame', 'tactics', 'antiblunder', 'conversion', 'recovery', 'consistency'].includes(item.domain))
 }
 
 /** Lit uniquement les résultats d'entraînement valides, conservés localement. */
