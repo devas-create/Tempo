@@ -30,15 +30,21 @@ export function rankTrainingThemes(
     const rate = record && record.attempts >= 3
       ? record.recentIndependentRate ?? record.independent / record.attempts
       : null
+    // Une progression récente appelle de la consolidation, pas le même niveau
+    // d'urgence qu'une difficulté qui stagne. Une régression reste un signal,
+    // même si le taux récent demeure momentanément élevé.
+    const exerciseTier = record && record.attempts >= 3 && rate !== null
+      ? record.trend === 'improving'
+        ? rate < 0.75 ? 3 : 4
+        : record.trend === 'declining'
+          ? rate < 0.5 ? 2 : 3
+          : rate < 0.5 ? 2 : rate < 0.75 ? 3 : 4
+      : 4
     const tier = recommendation?.confidence === 'recurring'
       ? 0
       : recommendation?.confidence === 'early-signal'
         ? 1
-        : record && record.attempts >= 3 && rate !== null && rate < 0.5
-          ? 2
-          : record && record.attempts >= 3 && rate !== null && rate < 0.75
-            ? 3
-            : 4
+        : exerciseTier
 
     return {
       theme,
