@@ -166,6 +166,26 @@ try {
   check(!sortedProfile.skills.some((item) => item.key === 'consistency'), 'la stabilité des pertes ne doit pas être présentée comme une compétence')
   equal(sortedProfile.skills.find((item) => item.key === 'tactics').status, 'insufficient', 'la tactique sans observations dédiées doit rester insuffisante')
 
+  // Les parties importées sans coups analysés ne doivent pas remplir les fenêtres
+  // ni évincer des parties exploitables du profil longitudinal.
+  const validProfileGames = profileGames(200, 0)
+  const unanalysedGames = Array.from({ length: 10 }, (_, index) => ({
+    id: 'unanalysed-' + index,
+    opponent: 'test',
+    color: 'white',
+    result: 'draw',
+    date: new Date(Date.UTC(2026, 1, index + 1)).toISOString(),
+    url: '',
+    timeClass: 'rapid',
+    errors: [],
+    moves: [],
+  }))
+  const profileWithUnanalysedGames = buildPlayerProfile([...validProfileGames, ...unanalysedGames])
+  equal(profileWithUnanalysedGames.analyzedGames, 20, 'les parties sans coups analysés ne doivent pas compter dans le profil')
+  equal(profileWithUnanalysedGames.recentGames, 10, 'les parties sans coups ne doivent pas remplir la fenêtre récente')
+  equal(profileWithUnanalysedGames.previousGames, 10, 'les parties sans coups ne doivent pas évincer la fenêtre précédente')
+  equal(profileWithUnanalysedGames.skills.find((item) => item.key === 'endgame').status, 'strength-improving', 'les tendances doivent être calculées sur les seules parties réellement analysées')
+
   // Seuil de cinq parties par fenêtre, avec vingt positions exactement.
   const makeWindowGame = (id, day, beforeCp, moveCount) => ({
     id,
