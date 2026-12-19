@@ -101,8 +101,9 @@ export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
   const accuracies = withMoves.map((g) => gameAccuracy(g)).filter((a): a is number => a !== null)
   const accuracy = accuracies.length ? Math.round(mean(accuracies)!) : null
 
-  const blunders = games.reduce((n, g) => n + g.errors.filter((e) => e.category === 'blunder').length, 0)
-  const blundersPerGame = games.length ? Math.round((blunders / games.length) * 10) / 10 : 0
+  // Les parties importées sans coups analysés ne doivent pas diluer les statistiques.
+  const blunders = withMoves.reduce((n, g) => n + g.errors.filter((e) => e.category === 'blunder').length, 0)
+  const blundersPerGame = withMoves.length ? Math.round((blunders / withMoves.length) * 10) / 10 : 0
 
   const skillDiagnostics = detectSkillDiagnostics(withMoves)
 
@@ -110,7 +111,7 @@ export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
     accuracy,
     opponentAccuracy: null,
     blundersPerGame,
-    domains: computeDomains(withMoves, games, accuracy),
+    domains: computeDomains(withMoves, withMoves, accuracy),
     tacticalThemes: detectTacticalThemes(withMoves),
     skillDiagnostics,
     trainingRecommendations: buildTrainingRecommendations(skillDiagnostics),
