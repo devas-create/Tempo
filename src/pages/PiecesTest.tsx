@@ -4,15 +4,15 @@ import { boardThemes, type BoardTheme } from '../settings'
 import { loadVectorPiece, drawVectorPiece, type PieceStyle, type VectorPiece } from '../components/pieceVectorRenderer'
 
 // Page de test jetable : compare des variantes de couleur et de taille des pièces, dessinées avec le même code que l'app.
-const OUTLINE = { whiteStroke: '#0B1117', blackStroke: '#F1F5F7' }
+const THIN = { strokeScale: 0.7 }
 const VARIANTS: { id: string; title: string; style: PieceStyle }[] = [
   { id: '1', title: '1 — Actuel (celui de l’app)', style: {} },
-  { id: '2', title: '2 — Contour un peu plus épais', style: { strokeScale: 1.35 } },
-  { id: '3', title: '3 — Blanc ivoire, noir bleuté, contour épais', style: { strokeScale: 1.35, whiteFill: '#FFFBF0', blackFill: '#10161E', ...OUTLINE } },
-  { id: '4', title: '4 — Blanc pur, noir pur, contour épais', style: { strokeScale: 1.35, whiteFill: '#FFFFFF', blackFill: '#000000', ...OUTLINE } },
-  { id: '5', title: '5 — Pièces plus grandes, contour épais', style: { strokeScale: 1.35, scale: 1.12 } },
-  { id: '6', title: '6 — Plat (sans ombrage), grandes, contour épais', style: { flat: true, strokeScale: 1.35, scale: 1.12, whiteFill: '#FFFFFF', blackFill: '#10161E', ...OUTLINE } },
-  { id: '7', title: '7 — Doux : crème et gris-bleu foncé, plat', style: { flat: true, strokeScale: 1.2, whiteFill: '#FBF6EA', blackFill: '#27323E', whiteStroke: '#27323E', blackStroke: '#E9EEF2' } },
+  { id: '2', title: '2 — Contour plus fin', style: { ...THIN } },
+  { id: '3', title: '3 — Contour très fin', style: { strokeScale: 0.5 } },
+  { id: '4', title: '4 — Contour fin, blanc ivoire chaud', style: { ...THIN, whiteFill: '#FFF6E0' } },
+  { id: '5', title: '5 — Contour fin, blanc crème + contour brun', style: { ...THIN, whiteFill: '#FFF3D6', whiteStroke: '#3A2A1A' } },
+  { id: '6', title: '6 — Contour fin, blanc lumineux (blanc pur)', style: { ...THIN, whiteFill: '#FFFFFF', whiteStroke: '#1B232C' } },
+  { id: '7', title: '7 — Contour fin, blanc ivoire + noir un peu moins noir', style: { ...THIN, whiteFill: '#FFF6E0', blackFill: '#1C2530' } },
 ]
 const ORDER = ['K', 'Q', 'R', 'B', 'N', 'P']
 
