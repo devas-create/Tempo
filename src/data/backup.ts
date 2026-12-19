@@ -37,6 +37,7 @@ function isTrainingAttempt(value: unknown): value is TrainingAttempt {
     && typeof item.hintUsed === 'boolean'
     && typeof item.completedAt === 'number'
     && Number.isFinite(item.completedAt)
+    && (item.domain === undefined || ['opening', 'middlegame', 'endgame', 'tactics', 'antiblunder', 'conversion', 'recovery', 'consistency'].includes(item.domain))
 }
 
 /** Restaure un export Tempo après validation, en remplaçant les données locales correspondantes. */
