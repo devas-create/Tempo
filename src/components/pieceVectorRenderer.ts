@@ -1,0 +1,166 @@
+// Dessine un jeu de pièces SVG directement avec l'API canvas (Path2D), sans passer par une image.
+// Sur Samsung Internet en « site sombre », une image SVG est recolorée (pièces grises) alors que ce qui est
+// dessiné par l'API canvas ne l'est pas : c'est ce que montrent les pages de test.
+//
+// Prend en charge ce que contient le jeu Merida : <path>, <circle>, remplissage uni ou dégradé linéaire,
+// contour, rendu « evenodd ». Un élément ou un attribut inconnu est ignoré, jamais une erreur.
+
+export const PIECE_SET = 'merida'
+const PIECE_CODES = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'] as const
+
+type Paint = { kind: 'color'; value: string } | { kind: 'gradient'; id: string } | null
+
+interface Shape {
+  path: Path2D
+  fill: Paint
+  stroke: string | null
+  strokeWidth: number
+  lineJoin: CanvasLineJoin
+  fillRule: CanvasFillRule
+}
+
+interface GradientDef {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  stops: { offset: number; color: string }[]
+  transform: DOMMatrix | null
+}
+
+export interface VectorPiece {
+  size: number
+  shapes: Shape[]
+  gradients: Map<string, GradientDef>
+}
+
+function colorWithOpacity(color: string, opacity: number): string {
+  const hex = color.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
+  if (!hex || opacity >= 1) return color
+  const full = hex[1].length === 3 ? hex[1].split('').map((c) => c + c).join('') : hex[1]
+  const n = parseInt(full, 16)
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${opacity})`
+}
+
+function paintOf(value: string | null): Paint {
+  if (!value || value === 'none') return null
+  const url = value.match(/^url\(#([^)]+)\)$/)
+  return url ? { kind: 'gradient', id: url[1] } : { kind: 'color', value }
+}
+
+/** Lit un fichier SVG de pièce. Renvoie null si le contenu n'est pas un SVG exploitable. */
+export function parsePieceSvg(text: string): VectorPiece | null {
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
+  const root = doc.documentElement
+  if (!root || root.nodeName !== 'svg' || doc.querySelector('parsererror')) return null
+  const box = (root.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number)
+  if (box.length !== 4 || box.some((n) => !Number.isFinite(n)) || box[0] !== 0 || box[1] !== 0 || box[2] !== box[3] || box[2] <= 0) return null
+  const rootRule = root.getAttribute('fill-rule') === 'evenodd' ? 'evenodd' : 'nonzero'
+
+  const gradients = new Map<string, GradientDef>()
+  for (const el of Array.from(root.querySelectorAll('linearGradient'))) {
+    const id = el.getAttribute('id')
+    if (!id) continue
+    const transform = el.getAttribute('gradientTransform')
+    let matrix: DOMMatrix | null = null
+    if (transform) {
+      try { matrix = new DOMMatrix(transform) } catch { matrix = null }
+    }
+    gradients.set(id, {
+      x1: Number(el.getAttribute('x1') ?? 0),
+      y1: Number(el.getAttribute('y1') ?? 0),
+      x2: Number(el.getAttribute('x2') ?? 1),
+      y2: Number(el.getAttribute('y2') ?? 0),
+      transform: matrix,
+      stops: Array.from(el.querySelectorAll('stop')).map((stop) => ({
+        offset: Number(stop.getAttribute('offset') ?? 0),
+        color: colorWithOpacity(stop.getAttribute('stop-color') ?? '#000', Number(stop.getAttribute('stop-opacity') ?? 1)),
+      })),
+    })
+  }
+
+  const shapes: Shape[] = []
+  for (const el of Array.from(root.querySelectorAll('path, circle'))) {
+    let path: Path2D
+    if (el.nodeName === 'path') {
+      const d = el.getAttribute('d')
+      if (!d) continue
+      path = new Path2D(d)
+    } else {
+      const r = Number(el.getAttribute('r') ?? 0)
+      if (!(r > 0)) continue
+      path = new Path2D()
+      path.arc(Number(el.getAttribute('cx') ?? 0), Number(el.getAttribute('cy') ?? 0), r, 0, Math.PI * 2)
+    }
+    const join = el.getAttribute('stroke-linejoin')
+    shapes.push({
+      path,
+      // Sans attribut fill, le SVG remplit en noir.
+      fill: el.hasAttribute('fill') ? paintOf(el.getAttribute('fill')) : { kind: 'color', value: '#000000' },
+      stroke: el.hasAttribute('stroke') && el.getAttribute('stroke') !== 'none' ? el.getAttribute('stroke') : null,
+      strokeWidth: Number(el.getAttribute('stroke-width') ?? 1),
+      lineJoin: join === 'round' || join === 'bevel' ? join : 'miter',
+      fillRule: el.getAttribute('fill-rule') === 'evenodd' ? 'evenodd' : el.getAttribute('fill-rule') === 'nonzero' ? 'nonzero' : rootRule,
+    })
+  }
+  return shapes.length > 0 ? { size: box[2], shapes, gradients } : null
+}
+
+/** Dessine la pièce dans un carré de `pixels` pixels de côté. */
+export function drawVectorPiece(ctx: CanvasRenderingContext2D, piece: VectorPiece, pixels: number) {
+  ctx.save()
+  ctx.clearRect(0, 0, pixels, pixels)
+  ctx.scale(pixels / piece.size, pixels / piece.size)
+  for (const shape of piece.shapes) {
+    if (shape.fill) {
+      if (shape.fill.kind === 'color') {
+        ctx.fillStyle = shape.fill.value
+        ctx.fill(shape.path, shape.fillRule)
+      } else {
+        const def = piece.gradients.get(shape.fill.id)
+        if (def && def.stops.length > 0) {
+          const gradient = ctx.createLinearGradient(def.x1, def.y1, def.x2, def.y2)
+          for (const stop of def.stops) gradient.addColorStop(Math.min(1, Math.max(0, stop.offset)), stop.color)
+          ctx.fillStyle = gradient
+          if (def.transform) {
+            // Le dégradé vit dans un repère transformé : on dessine la forme transformée à l'envers puis on remet le repère.
+            const moved = new Path2D()
+            moved.addPath(shape.path, def.transform.inverse())
+            ctx.save()
+            ctx.transform(def.transform.a, def.transform.b, def.transform.c, def.transform.d, def.transform.e, def.transform.f)
+            ctx.fill(moved, shape.fillRule)
+            ctx.restore()
+          } else {
+            ctx.fill(shape.path, shape.fillRule)
+          }
+        }
+      }
+    }
+    if (shape.stroke) {
+      ctx.strokeStyle = shape.stroke
+      ctx.lineWidth = shape.strokeWidth
+      ctx.lineJoin = shape.lineJoin
+      ctx.stroke(shape.path)
+    }
+  }
+  ctx.restore()
+}
+
+const cache = new Map<string, Promise<VectorPiece | null>>()
+
+/** Charge (une seule fois) une pièce du jeu. Renvoie null si le fichier est absent ou illisible. */
+export function loadVectorPiece(code: string): Promise<VectorPiece | null> {
+  let pending = cache.get(code)
+  if (!pending) {
+    pending = fetch(`${import.meta.env.BASE_URL}pieces/${PIECE_SET}/${code}.svg`)
+      .then((response) => (response.ok ? response.text() : null))
+      .then((text) => (text ? parsePieceSvg(text) : null))
+      .catch(() => null)
+    cache.set(code, pending)
+  }
+  return pending
+}
+
+export function preloadVectorPieces() {
+  for (const code of PIECE_CODES) void loadVectorPiece(code)
+}
