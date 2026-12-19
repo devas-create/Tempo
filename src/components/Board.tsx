@@ -81,7 +81,7 @@ export function Board({
   }
 
   return (
-    <div className="tempo-board" style={{ width: '100%', touchAction: 'manipulation' }}>
+    <div className="tempo-board" style={{ width: '100%', touchAction: 'manipulation', colorScheme: 'only light' }}>
       <Chessboard
         id="tempo-board"
         position={fen}
