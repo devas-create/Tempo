@@ -16,6 +16,9 @@ import {
 import { Radar, RatingChart, Sparkline } from '../components/Charts'
 import { getSkillTheme } from '../analysis/skillTaxonomy'
 import { buildPlayerProfile } from '../analysis/playerProfile'
+import { computeTacticalRatings } from '../analysis/tacticalRating'
+import { PUZZLE_THEMES } from '../analysis/puzzleSelection'
+import { loadTrainingAttempts } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
 
 export function Bilan() {
@@ -44,6 +47,8 @@ export function Bilan() {
   const observedDomains = metrics.domains.filter((domain) => domain.sampleSize > 0)
   // Motifs réellement observés, les faiblesses d'abord (récurrentes, puis isolées), puis par nombre d'occasions manquées.
   const evidenceRank = { recurring: 0, isolated: 1, insufficient: 2 } as const
+  const tactical = useMemo(() => computeTacticalRatings(loadTrainingAttempts()), [])
+  const tacticName = (theme: string) => getSkillTheme(theme)?.label[s.lang] ?? PUZZLE_THEMES.find((item) => item.angle === theme)?.[s.lang] ?? theme
   const tacticRows = metrics.skillDiagnostics
     .filter((item) => item.themeId !== 'hanging-piece' && item.opportunities > 0)
     .sort((a, b) => evidenceRank[a.evidence] - evidenceRank[b.evidence] || b.missed - a.missed || b.opportunities - a.opportunities)
@@ -374,6 +379,68 @@ export function Bilan() {
         )}
         <p className="muted" style={{ margin: 0, fontSize: 12 }}>
           {t('bilan.tactics.method')}
+        </p>
+      </section>
+
+      <section className="card prog-card">
+        <div className="chart-head">
+          <h2 className="section-title">{t('bilan.prog.title')}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>
+            {t('bilan.prog.sub')}
+          </span>
+        </div>
+        {!tactical.overall ? (
+          <>
+            <p className="muted" style={{ margin: 0 }}>
+              {t('bilan.prog.empty')}
+            </p>
+            <Link className="btn" to="/puzzles" style={{ alignSelf: 'flex-start' }}>
+              {t('bilan.prog.cta')}
+            </Link>
+          </>
+        ) : (
+          <>
+            <div className="prog-head">
+              <div>
+                <div className="muted" style={{ fontSize: 14 }}>{t('bilan.prog.level')}</div>
+                <div className="prog-level mono">{tactical.overall.provisional ? '~' : ''}{tactical.overall.rating}</div>
+              </div>
+              {tactical.overall.change !== null && (
+                <div className="prog-change" style={{ color: tactical.overall.trend === 'improving' ? 'var(--good)' : tactical.overall.trend === 'declining' ? 'var(--bad)' : 'var(--muted)' }}>
+                  {tactical.overall.trend === 'stable'
+                    ? t('bilan.prog.flat')
+                    : t(tactical.overall.change > 0 ? 'bilan.prog.up' : 'bilan.prog.down').replace('{n}', `${tactical.overall.change > 0 ? '+' : ''}${tactical.overall.change}`)}
+                </div>
+              )}
+            </div>
+            {tactical.overall.provisional && (
+              <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('bilan.prog.provisional')}</p>
+            )}
+            <RatingChart
+              series={tactical.overall.history.map((point) => ({ date: point.date, rating: Math.round(point.rating) }))}
+              peakLabel={t('bilan.chart.peak')}
+              lang={s.lang}
+            />
+            <h3 style={{ fontSize: 16 }}>{t('bilan.prog.byTheme')}</h3>
+            <ul className="prog-list">
+              {tactical.themes.map((item) => (
+                <li key={item.theme} className="prog-row">
+                  <span className="strong prog-name">{tacticName(item.theme)}</span>
+                  <span className="prog-spark"><Sparkline values={item.history.map((point) => point.rating)} /></span>
+                  <span className="mono prog-rating">
+                    {item.attempts < 5 ? t('bilan.prog.calibrating') : `${item.provisional ? '~' : ''}${item.rating}`}
+                    {item.change !== null && item.trend !== 'stable' && (
+                      <span style={{ color: item.change > 0 ? 'var(--good)' : 'var(--bad)' }}> {item.change > 0 ? '▲' : '▼'}{Math.abs(item.change)}</span>
+                    )}
+                  </span>
+                  <span className="muted prog-count">{t('bilan.prog.count').replace('{n}', String(item.attempts))}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+          {t('bilan.prog.method')}
         </p>
       </section>
 

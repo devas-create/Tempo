@@ -1,4 +1,5 @@
 import type { ThemeProgress } from '../data/trainingProgress'
+import { difficultyForRating } from './tacticalRating'
 
 export type PuzzleDifficulty = 'easiest' | 'easier' | 'normal' | 'harder' | 'hardest'
 
@@ -61,10 +62,16 @@ export function themeForAngle(angle: string): string | null {
 }
 
 /**
- * Adapte la difficulté demandée à Lichess aux résultats sur ce thème.
- * En dessous de cinq tentatives, on ne conclut rien : difficulté normale.
+ * Adapte la difficulté demandée à Lichess à ton niveau sur ce thème.
+ * Avec une note tactique mesurée (`ratings`, au moins cinq problèmes), on s'en sert ; sinon on retombe sur le taux
+ * de réussite aux exercices. En dessous de cinq tentatives, on ne conclut rien : difficulté normale.
  */
-export function difficultyFor(theme: string | null, progress: ThemeProgress[]): PuzzleDifficulty {
+export function difficultyFor(
+  theme: string | null,
+  progress: ThemeProgress[],
+  ratings: Record<string, number> = {},
+): PuzzleDifficulty {
+  if (theme && ratings[theme] !== undefined) return difficultyForRating(ratings[theme])
   const record = theme ? progress.find((item) => item.theme === theme) : undefined
   if (!record || record.attempts < MIN_ATTEMPTS_FOR_DIFFICULTY) return 'normal'
   const rate = record.recentIndependentRate ?? record.independent / record.attempts
@@ -73,9 +80,9 @@ export function difficultyFor(theme: string | null, progress: ThemeProgress[]): 
   return 'normal'
 }
 
-export function planForAngle(angle: string, progress: ThemeProgress[]): PuzzlePlan {
+export function planForAngle(angle: string, progress: ThemeProgress[], ratings: Record<string, number> = {}): PuzzlePlan {
   const theme = themeForAngle(angle)
-  return { theme, angle, difficulty: difficultyFor(theme, progress), source: 'free' }
+  return { theme, angle, difficulty: difficultyFor(theme, progress, ratings), source: 'free' }
 }
 
 /**
@@ -86,6 +93,7 @@ export function choosePuzzlePlan(
   priorities: string[],
   progress: ThemeProgress[],
   random: () => number,
+  ratings: Record<string, number> = {},
 ): PuzzlePlan {
   const known = priorities.filter((theme) => LICHESS_ANGLE[theme]).slice(0, RANK_WEIGHTS.length)
   const pool = known.length > 0 ? known : FUNDAMENTALS
@@ -100,7 +108,7 @@ export function choosePuzzlePlan(
   return {
     theme: chosen,
     angle: LICHESS_ANGLE[chosen],
-    difficulty: difficultyFor(chosen, progress),
+    difficulty: difficultyFor(chosen, progress, ratings),
     source: known.length > 0 ? 'weakness' : 'basics',
   }
 }

@@ -8,6 +8,7 @@ import { detectSkillDiagnostics } from '../analysis/skillDiagnostics'
 import { buildTrainingRecommendations } from '../analysis/trainingRecommendations'
 import { rankTrainingThemes } from '../analysis/trainingPlan'
 import { PUZZLE_THEMES, choosePuzzlePlan, planForAngle, type PuzzlePlan } from '../analysis/puzzleSelection'
+import { computeTacticalRatings } from '../analysis/tacticalRating'
 import { fetchNextPuzzle, PuzzleError, type LichessPuzzle } from '../data/lichessPuzzles'
 import { loadTrainingAttempts, recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
@@ -69,9 +70,13 @@ export function Puzzles() {
     hintUsed.current = false
     recorded.current = false
 
-    const progress = summarizeTrainingProgress()
-    const nextPlan = selected === 'auto' ? choosePuzzlePlan(priorities, progress, Math.random) : planForAngle(selected, progress)
-    const done = new Set(loadTrainingAttempts().map((attempt) => attempt.exerciseId))
+    const attempts = loadTrainingAttempts()
+    const progress = summarizeTrainingProgress(attempts)
+    // Une note n'oriente la difficulté qu'à partir de cinq problèmes mesurés sur le thème.
+    const ratings: Record<string, number> = {}
+    for (const item of computeTacticalRatings(attempts).themes) if (item.attempts >= 5) ratings[item.theme] = item.rating
+    const nextPlan = selected === 'auto' ? choosePuzzlePlan(priorities, progress, Math.random, ratings) : planForAngle(selected, progress, ratings)
+    const done = new Set(attempts.map((attempt) => attempt.exerciseId))
     try {
       let found: LichessPuzzle | null = null
       for (let attempt = 0; attempt < MAX_FETCHES; attempt += 1) {
@@ -110,6 +115,7 @@ export function Puzzles() {
       theme: plan.theme ?? plan.angle,
       outcome,
       hintUsed: hintUsed.current,
+      puzzleRating: puzzle.rating,
     })
   }
 

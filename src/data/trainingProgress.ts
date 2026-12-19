@@ -9,6 +9,8 @@ export interface TrainingAttempt {
   outcome: TrainingOutcome
   hintUsed: boolean
   completedAt: number
+  /** Difficulté mesurée du problème (Lichess). Absente pour les exercices tirés de tes parties. */
+  puzzleRating?: number
 }
 
 export interface ThemeProgress {
@@ -37,6 +39,7 @@ function isAttempt(value: unknown): value is TrainingAttempt {
     && typeof item.hintUsed === 'boolean'
     && typeof item.completedAt === 'number'
     && Number.isFinite(item.completedAt)
+    && (item.puzzleRating === undefined || (typeof item.puzzleRating === 'number' && Number.isFinite(item.puzzleRating)))
 }
 
 /** Lit uniquement les résultats d'entraînement valides, conservés localement. */
