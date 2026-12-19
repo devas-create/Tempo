@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>Tempo — diagnostic Samsung</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 18px; font: 16px/1.45 system-ui, sans-serif; color: #17212b; background: #f3f6f9; }
+    h1 { font-size: 23px; margin: 0 0 8px; }
+    p { margin: 8px 0 16px; }
+    .test { display: flex; gap: 14px; align-items: center; padding: 12px; margin: 12px 0; background: #fff; border: 1px solid #cbd5df; border-radius: 12px; }
+    .board { display: grid; grid-template-columns: repeat(4, 42px); width: 168px; flex: 0 0 168px; border: 1px solid #25313b; }
+    .sq { width: 42px; height: 42px; display: grid; place-items: center; font-size: 30px; line-height: 1; }
+    .light { background: #e3eef0; } .dark { background: #4f8793; }
+    .label { font-weight: 700; margin-bottom: 4px; }
+    .desc { font-size: 13px; color: #40505e; }
+    .only-light { color-scheme: only light; }
+    .no-adjust { forced-color-adjust: none; }
+    canvas { display: block; width: 168px; height: 168px; }
+    svg, img { display: block; width: 168px; height: 168px; }
+    .note { padding: 12px; background: #e7eef5; border-radius: 10px; }
+    a { color: #075985; }
+    @media (max-width: 430px) { body { padding: 12px; } .test { gap: 10px; padding: 9px; } .board { grid-template-columns: repeat(4, 36px); width: 144px; flex-basis: 144px; } .sq { width:36px;height:36px;font-size:26px } canvas, svg, img { width:144px;height:144px } }
+  </style>
+</head>
+<body>
+  <h1>Diagnostic du plateau Samsung</h1>
+  <p>Dans Samsung Internet, active « Mode sombre » / « Forcer le mode sombre », puis recharge cette page. Compare les six mini-plateaux ci-dessous.</p>
+  <div class="note"><strong>Ce qu'on cherche :</strong> les cases doivent rester bleu très pâle et bleu pétrole, et les pièces blanches doivent rester blanches. Repère les lettres qui gardent ces couleurs.</div>
+
+  <section class="test"><div class="board" id="css"></div><div><div class="label">A — CSS normal</div><div class="desc">Rendu CSS classique, comme le plateau d'origine.</div></div></section>
+  <section class="test"><div class="board only-light" id="light"></div><div><div class="label">B — CSS + only light</div><div class="desc">Même dessin, avec color-scheme: only light.</div></div></section>
+  <section class="test"><canvas id="canvas" width="168" height="168"></canvas><div><div class="label">C — Canvas natif</div><div class="desc">Cases et pièces dessinées directement dans le canvas.</div></div></section>
+  <section class="test"><svg id="svg" viewBox="0 0 168 168" role="img" aria-label="Plateau SVG"></svg><div><div class="label">D — SVG inline</div><div class="desc">Dessin vectoriel intégré à la page.</div></div></section>
+  <section class="test"><img id="image" alt="Plateau SVG en image"><div><div class="label">E — SVG dans une image</div><div class="desc">Même dessin chargé comme image.</div></div></section>
+  <section class="test"><div class="board no-adjust" id="adjust"></div><div><div class="label">F — CSS + forced-color-adjust:none</div><div class="desc">Demande au navigateur de ne pas ajuster les couleurs.</div></div></section>
+
+  <p class="note">Quand tu as regardé, dis-moi simplement quelles lettres gardent les bonnes couleurs (par exemple « C seulement », ou « C et F »). Tu n'as rien à installer et aucun compte à créer.</p>
+  <p><a href="./">Retourner à Tempo</a></p>
+
+<script>
+(function () {
+  const pale = '#e3eef0', teal = '#4f8793', white = '#ffffff', black = '#202830';
+  const pattern = [0,1,0,1,1,0,1,0,0,1,0,1,1,0,1,0];
+  const glyphs = ['', '♙', '', '', '', '', '♙', '', '', '', '', '♙', '', '', '', ''];
+  function makeSquares(root) {
+    pattern.forEach((v, i) => {
+      const square = document.createElement('div');
+      square.className = 'sq ' + (v ? 'dark' : 'light');
+      if (glyphs[i]) {
+        square.textContent = glyphs[i];
+        square.style.color = white;
+        square.style.textShadow = '0 1px 2px ' + black;
+      }
+      root.appendChild(square);
+    });
+  }
+  ['css','light','adjust'].forEach(id => makeSquares(document.getElementById(id)));
+
+  const c = document.getElementById('canvas').getContext('2d');
+  pattern.forEach((v, i) => {
+    const x = (i % 4) * 42, y = Math.floor(i / 4) * 42;
+    c.fillStyle = v ? teal : pale; c.fillRect(x,y,42,42);
+    if (glyphs[i]) {
+      c.fillStyle = white; c.font = '32px serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('♙', x + 21, y + 22);
+      c.strokeStyle = black; c.lineWidth = .7; c.strokeText('♙', x + 21, y + 22);
+    }
+  });
+
+  const svg = document.getElementById('svg');
+  const ns = 'http://www.w3.org/2000/svg';
+  pattern.forEach((v, i) => {
+    const x = (i % 4) * 42, y = Math.floor(i / 4) * 42;
+    const rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('x', x); rect.setAttribute('y', y); rect.setAttribute('width', 42); rect.setAttribute('height', 42); rect.setAttribute('fill', v ? teal : pale); svg.appendChild(rect);
+    if (glyphs[i]) {
+      const text = document.createElementNS(ns, 'text');
+      text.setAttribute('x', x + 21); text.setAttribute('y', y + 32); text.setAttribute('text-anchor', 'middle'); text.setAttribute('font-size', 32); text.setAttribute('fill', white); text.setAttribute('stroke', black); text.setAttribute('stroke-width', '.7'); text.textContent = '♙'; svg.appendChild(text);
+    }
+  });
+  const imageSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 168">' + Array.from({length:16}, (_,i) => {
+    const x=(i%4)*42,y=Math.floor(i/4)*42,v=pattern[i];
+    return '<rect x="'+x+'" y="'+y+'" width="42" height="42" fill="'+(v?teal:pale)+'"/>' + (glyphs[i] ? '<text x="'+(x+21)+'" y="'+(y+32)+'" text-anchor="middle" font-size="32" fill="white" stroke="#202830" stroke-width=".7">♙</text>' : '');
+  }).join('') + '</svg>';
+  document.getElementById('image').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(imageSvg);
+})();
+</script>
+</body>
+</html>
