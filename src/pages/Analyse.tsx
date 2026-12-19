@@ -288,14 +288,14 @@ export function Analyse() {
                 <span>{t('a.played')} <b className="mono">{reviewMove.san}</b></span>
                 {reviewMove.bestSan && <span>{t('a.best')} <b className="mono">{reviewMove.bestSan}</b></span>}
               </div>
-              {reviewMove.playedFacts.length > 0 && (
+              {(reviewMove.playedFacts?.length ?? 0) > 0 && (
                 <p style={{ margin: 0, fontSize: 13 }}>
-                  <b>{t('a.playedFacts')}</b> {reviewMove.playedFacts.map((fact) => t((`a.fact.${fact}`) as MsgKey)).join(' · ')}
+                  <b>{t('a.playedFacts')}</b> {reviewMove.playedFacts?.map((fact) => t((`a.fact.${fact}`) as MsgKey)).join(' · ')}
                 </p>
               )}
-              {reviewMove.bestFacts.length > 0 && (
+              {(reviewMove.bestFacts?.length ?? 0) > 0 && (
                 <p style={{ margin: 0, fontSize: 13 }}>
-                  <b>{t('a.bestFacts')}</b> {reviewMove.bestFacts.map((fact) => t((`a.fact.${fact}`) as MsgKey)).join(' · ')}
+                  <b>{t('a.bestFacts')}</b> {reviewMove.bestFacts?.map((fact) => t((`a.fact.${fact}`) as MsgKey)).join(' · ')}
                 </p>
               )}
               <div>
