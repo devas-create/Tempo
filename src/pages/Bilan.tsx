@@ -463,7 +463,7 @@ export function Bilan() {
                   {item.change === null ? '—' : `${item.change > 0 ? '+' : ''}${item.change} pts`}
                 </span>
                 <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 13 }}>
-                  {t(`bilan.transfer.${item.status}`)}
+                  {t(`bilan.transfer.${item.status}` as MsgKey)}
                 </span>
                 <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
                   {t('bilan.transfer.evidence')
