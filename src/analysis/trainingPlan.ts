@@ -1,5 +1,32 @@
 import type { TrainingRecommendation } from './trainingRecommendations'
 import type { ThemeProgress } from '../data/trainingProgress'
+import type { DomainKey } from './metrics'
+
+/** Relie une position d'exercice au domaine réellement observable dans cette position. */
+export function trainingDomainForExercise(category: string, fen?: string): DomainKey {
+  if (category === 'fork' || category === 'double-check') return 'tactics'
+  if (category === 'hanging-piece') return 'antiblunder'
+  if (!fen) return 'antiblunder'
+
+  const fields = fen.split(' ')
+  const placement = fields[0]
+  if (!placement || fields.length < 6) return 'antiblunder'
+  const phaseWeight = [...placement].reduce((total, piece) => {
+    switch (piece.toLowerCase()) {
+      case 'q': return total + 4
+      case 'r': return total + 2
+      case 'b':
+      case 'n': return total + 1
+      default: return total
+    }
+  }, 0)
+  const fullmove = Number(fields[5])
+  if (!Number.isFinite(fullmove) || fullmove < 1) return 'antiblunder'
+  const ply = (fullmove - 1) * 2 + (fields[1] === 'b' ? 1 : 0)
+  if (phaseWeight <= 6) return 'endgame'
+  if (phaseWeight >= 18 && ply < 20) return 'opening'
+  return 'middlegame'
+}
 
 export interface TrainingPriority {
   theme: string
