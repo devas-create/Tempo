@@ -83,9 +83,19 @@ export function Analyse() {
   // Analyse libre : on peut jouer ses propres coups depuis la position affichée.
   const [branch, setBranch] = useState<{ fen: string; sans: string[] } | null>(null)
   const [live, setLive] = useState<LiveEval | null>(null)
+  const [deepLive, setDeepLive] = useState<LiveEval | null>(null)
+  const [deepBusy, setDeepBusy] = useState(false)
+  const [deepError, setDeepError] = useState(false)
+  const deepRequestId = useRef(0)
   const [showBest, setShowBest] = useState(false)
   const shownFen = branch ? branch.fen : fens?.[pos]
-  useEffect(() => setBranch(null), [pos, game])
+  useEffect(() => {
+    setBranch(null)
+    setDeepLive(null)
+    setDeepBusy(false)
+    setDeepError(false)
+    deepRequestId.current += 1
+  }, [pos, game])
   useEffect(() => {
     if (!shownFen) return
     let alive = true
@@ -132,7 +142,7 @@ export function Analyse() {
   const reviewMove = game.allMoves?.find((move) => move.ply === pos)
   const arrows: Arrow[] = []
   const hl: string[] = []
-  const recommendedUci = reviewMove?.bestUci ?? cur?.bestUci
+  const recommendedUci = deepLive?.bestUci ?? reviewMove?.bestUci ?? cur?.bestUci
   const actualUci = reviewMove?.playedUci ?? cur?.playedUci
   if (recommendedUci) arrows.push({ from: recommendedUci.slice(0, 2), to: recommendedUci.slice(2, 4), color: 'good' })
   if (actualUci && actualUci !== recommendedUci) {
@@ -149,6 +159,22 @@ export function Analyse() {
 
   // Faire jouer à l'échiquier le meilleur coup trouvé dans la position de l'erreur.
   // La position devient une variante libre : l'utilisateur peut ensuite jouer la suite.
+  const deepenPosition = async () => {
+    const fen = fens[pos]
+    if (!fen || deepBusy) return
+    const requestId = ++deepRequestId.current
+    setDeepBusy(true)
+    setDeepError(false)
+    try {
+      const result = await liveEval(fen, 18)
+      if (deepRequestId.current === requestId) setDeepLive(result)
+    } catch {
+      if (deepRequestId.current === requestId) setDeepError(true)
+    } finally {
+      if (deepRequestId.current === requestId) setDeepBusy(false)
+    }
+  }
+
   const playBestMove = () => {
     if (!recommendedUci || !fens[pos]) return
     try {
@@ -274,6 +300,24 @@ export function Analyse() {
                 </div>
               ) : (
                 <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('a.lineUnavailable')}</p>
+              )}
+              <button className="btn ghost" style={{ alignSelf: 'flex-start', padding: '8px 14px', fontSize: 14 }} onClick={deepenPosition} disabled={deepBusy}>
+                {deepBusy ? t('a.deepening') : t('a.deeper')}
+              </button>
+              {deepError && <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('a.deepError')}</p>}
+              {deepLive && (
+                <div style={{ background: 'var(--bg)', borderRadius: 10, padding: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div className="chart-head">
+                    <span className="overline">{t('a.deepResult')}</span>
+                    <b className="mono">{formatEval(deepLive)}</b>
+                  </div>
+                  <p style={{ margin: 0, fontSize: 14 }}>
+                    {t('a.deepBest')} <b className="mono">{pvToSan(reviewMove.fen, deepLive.pv).split(' ')[0] || t('a.lineUnavailable')}</b>
+                  </p>
+                  <p className="mono" style={{ margin: 0, fontSize: 13, lineHeight: 1.7, overflowWrap: 'anywhere' }}>
+                    {pvToSan(reviewMove.fen, deepLive.pv) || t('a.lineUnavailable')}
+                  </p>
+                </div>
               )}
             </div>
           )}

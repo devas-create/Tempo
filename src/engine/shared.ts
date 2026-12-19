@@ -19,6 +19,7 @@ export interface LiveEval {
   whiteCp: number
   mate: number | null // positif : les Blancs mattent
   bestUci?: string
+  pv?: string[]
   turn: 'w' | 'b'
 }
 
@@ -29,7 +30,7 @@ export function liveEval(fen: string, depth = 12): Promise<LiveEval> {
     const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w'
     const score = await e.evalPosition(fen, depth)
     const mate = score.mate === null ? null : turn === 'w' ? score.mate : -score.mate
-    return { whiteCp: toWhiteCp(score, turn), mate, bestUci: score.best, turn }
+    return { whiteCp: toWhiteCp(score, turn), mate, bestUci: score.best, pv: score.pv, turn }
   }
   const p = chain.then(run, run)
   chain = p.catch(() => undefined)
