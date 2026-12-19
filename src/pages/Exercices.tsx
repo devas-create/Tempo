@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Chess } from 'chess.js'
 import { useSettings } from '../SettingsProvider'
-import { loadGames } from '../data/games'
+import { loadGames, type MoveRecord } from '../data/games'
 import { Board, type Arrow } from '../components/Board'
 import { liveEval } from '../engine/shared'
 import { winPercent } from '../analysis/metrics'
@@ -21,8 +21,22 @@ interface Exercise {
   played: string
   playedUci: string
   opponent: string
-  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check' | 'hanging-piece'
+  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check' | 'hanging-piece' | 'conversion' | 'recovery'
   loss: number
+}
+
+function hasValidTrainingLine(move: MoveRecord): boolean {
+  if (!move.fen || !move.bestUci || !move.bestPv || move.bestPv.length < 2 || move.bestPv[0] !== move.bestUci) return false
+  try {
+    const position = new Chess(move.fen)
+    for (const uci of move.bestPv) {
+      if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return false
+      if (!position.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })) return false
+    }
+    return true
+  } catch {
+    return false
+  }
 }
 
 function build(): Exercise[] {
@@ -157,6 +171,54 @@ function build(): Exercise[] {
       }
     }
   }
+
+  // Conversion : un avantage net est en train de s'éroder. La PV Stockfish
+  // doit commencer par le coup annoncé et être entièrement légale.
+  for (const g of games) {
+    for (const move of g.moves ?? []) {
+      if (!move.fen || !hasValidTrainingLine(move)) continue
+      const before = g.color === 'white' ? move.beforeCp : -move.beforeCp
+      const after = g.color === 'white' ? move.afterCp : -move.afterCp
+      if (winPercent(before) < 80 || winPercent(before) - winPercent(after) < 5) continue
+      try {
+        const solution = new Chess(move.fen).move({ from: move.bestUci!.slice(0, 2), to: move.bestUci!.slice(2, 4), promotion: move.bestUci![4] })
+        const played = new Chess(move.fen).move(move.san)
+        if (!solution || !played) continue
+        const playedUci = played.from + played.to + (played.promotion ?? '')
+        if (playedUci === move.bestUci) continue
+        out.push({ fen: move.fen, best: solution.san, bestUci: move.bestUci!, played: move.san, playedUci, opponent: g.opponent, category: 'conversion', loss: Math.max(0, before - after) })
+      } catch {
+        // Ignorer les positions historiques incohérentes.
+      }
+    }
+  }
+
+  // Récupération : après une grosse perte, travailler le prochain tour du
+  // joueur, une fois que l'adversaire a répondu.
+  for (const g of games) {
+    const moves = g.moves ?? []
+    for (let index = 1; index < moves.length; index += 1) {
+      const previous = moves[index - 1]
+      const move = moves[index]
+      if (!move.fen || !hasValidTrainingLine(move)) continue
+      const previousBefore = g.color === 'white' ? previous.beforeCp : -previous.beforeCp
+      const previousAfter = g.color === 'white' ? previous.afterCp : -previous.afterCp
+      const previousLoss = winPercent(previousBefore) - winPercent(previousAfter)
+      const currentEval = g.color === 'white' ? move.beforeCp : -move.beforeCp
+      if (previousLoss < 10 || currentEval < -600) continue
+      try {
+        const solution = new Chess(move.fen).move({ from: move.bestUci!.slice(0, 2), to: move.bestUci!.slice(2, 4), promotion: move.bestUci![4] })
+        const played = new Chess(move.fen).move(move.san)
+        if (!solution || !played) continue
+        const playedUci = played.from + played.to + (played.promotion ?? '')
+        if (playedUci === move.bestUci) continue
+        out.push({ fen: move.fen, best: solution.san, bestUci: move.bestUci!, played: move.san, playedUci, opponent: g.opponent, category: 'recovery', loss: 0 })
+      } catch {
+        // Ignorer les positions historiques incohérentes.
+      }
+    }
+  }
+
   // Construire une séance à partir des faiblesses réellement observées.
   // Les thèmes récurrents passent avant les signaux isolés ; à priorité égale,
   // les positions qui ont coûté le plus cher sont proposées en premier.
@@ -192,6 +254,8 @@ const LEARNING_KEYS: Record<Exercise['category'], MsgKey> = {
   fork: 'x.learn.fork',
   'double-check': 'x.learn.doubleCheck',
   'hanging-piece': 'x.learn.hanging',
+  conversion: 'x.learn.conversion',
+  recovery: 'x.learn.recovery',
   blunder: 'x.learn.review',
   mistake: 'x.learn.review',
   inaccuracy: 'x.learn.review',
@@ -201,6 +265,8 @@ const THEME_KEYS: Record<string, MsgKey> = {
   fork: 'x.theme.fork',
   'double-check': 'x.theme.doubleCheck',
   'hanging-piece': 'x.theme.hanging',
+  conversion: 'x.theme.conversion',
+  recovery: 'x.theme.recovery',
   blunder: 'a.blunder',
   mistake: 'a.mistake',
   inaccuracy: 'a.inaccuracy',
@@ -366,7 +432,7 @@ export function Exercices() {
             <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.origin')}</h3>
             <p style={{ margin: 0, fontSize: 15 }}>
               {t('x.originText').replace('{opp}', ex.opponent).replace('{n}', String(ex.fen.split(' ')[5] ?? '1'))}{' '}
-              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
+              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : ex.category === 'conversion' ? t('x.theme.conversion') : ex.category === 'recovery' ? t('x.theme.recovery') : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
             </p>
           </div>
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '20px 24px' }}>

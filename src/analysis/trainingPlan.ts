@@ -6,6 +6,8 @@ import type { DomainKey } from './metrics'
 export function trainingDomainForExercise(category: string, fen?: string): DomainKey {
   if (category === 'fork' || category === 'double-check') return 'tactics'
   if (category === 'hanging-piece') return 'antiblunder'
+  if (category === 'conversion') return 'conversion'
+  if (category === 'recovery') return 'recovery'
   if (!fen) return 'antiblunder'
 
   const fields = fen.split(' ')

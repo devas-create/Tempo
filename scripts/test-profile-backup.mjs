@@ -244,7 +244,7 @@ try {
     errors: [{ category: 'blunder' }],
     moves: [{ ply: 1, san: 'e4', beforeCp: 0, afterCp: 0, fen: openingFen }],
   }
-  const unanalysedGames = Array.from({ length: 9 }, (_, index) => ({
+  const unanalysedMetricGames = Array.from({ length: 9 }, (_, index) => ({
     id: 'unanalysed-' + index,
     opponent: 'test',
     color: 'white',
@@ -256,12 +256,12 @@ try {
     moves: [],
   }))
   equal(
-    metrics.computeMetrics([analyzedBlunderGame, ...unanalysedGames]).blundersPerGame,
+    metrics.computeMetrics([analyzedBlunderGame, ...unanalysedMetricGames]).blundersPerGame,
     1,
     'les parties sans coups analysés ne doivent pas diluer le taux de gaffes par partie analysée',
   )
   equal(
-    metrics.computeMetrics(unanalysedGames).blundersPerGame,
+    metrics.computeMetrics(unanalysedMetricGames).blundersPerGame,
     0,
     'sans partie analysée, le taux de gaffes doit rester neutre',
   )

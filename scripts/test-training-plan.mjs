@@ -20,6 +20,8 @@ try {
   const { rankTrainingThemes, trainingDomainForExercise } = await server.ssrLoadModule('/src/analysis/trainingPlan.ts')
   equal(trainingDomainForExercise('fork', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'), 'tactics', 'une fourchette doit alimenter le domaine tactique')
   equal(trainingDomainForExercise('hanging-piece', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'), 'antiblunder', 'une pièce en prise doit alimenter la prévention des erreurs')
+  equal(trainingDomainForExercise('conversion', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'), 'conversion', 'un exercice de conversion doit alimenter le domaine conversion')
+  equal(trainingDomainForExercise('recovery', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'), 'recovery', 'un exercice de récupération doit alimenter le domaine récupération')
   equal(trainingDomainForExercise('blunder', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'), 'opening', 'une erreur en ouverture doit suivre la priorité de ce domaine')
   equal(trainingDomainForExercise('mistake', '4k3/8/8/8/8/8/4R3/4K3 w - - 0 1'), 'endgame', 'une erreur en finale doit suivre la priorité de ce domaine')
   equal(trainingDomainForExercise('blunder', undefined), 'antiblunder', 'une position historique sans FEN doit garder un repli explicite')
