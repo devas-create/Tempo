@@ -17,6 +17,26 @@ const CONCEPT_FOR: Record<string, string> = { blunder: 'hanging', mistake: 'thre
 
 const moveLabel = (ply: number, san: string) => `${Math.floor(ply / 2) + 1}${ply % 2 ? '...' : '.'} ${san}`
 
+function pvToSan(fen: string, pv?: string[]): string {
+  if (!pv?.length) return ''
+  try {
+    const chess = new Chess(fen)
+    const sans: string[] = []
+    for (const uci of pv) {
+      const move = chess.move({
+        from: uci.slice(0, 2),
+        to: uci.slice(2, 4),
+        promotion: uci[4] || undefined,
+      })
+      if (!move) break
+      sans.push(move.san)
+    }
+    return sans.join(' ')
+  } catch {
+    return ''
+  }
+}
+
 export function Analyse() {
   const { id } = useParams()
   const { s, t } = useSettings()
@@ -109,12 +129,15 @@ export function Analyse() {
   const myAcc = sideAcc(true)
   const oppAcc = sideAcc(false)
   const cur = moments.find((m) => m.ply === pos)
+  const reviewMove = game.allMoves?.find((move) => move.ply === pos)
   const arrows: Arrow[] = []
   const hl: string[] = []
-  if (cur?.bestUci) arrows.push({ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'good' })
-  if (cur?.playedUci) {
-    arrows.push({ from: cur.playedUci.slice(0, 2), to: cur.playedUci.slice(2, 4), color: 'bad' })
-    hl.push(cur.playedUci.slice(0, 2))
+  const recommendedUci = reviewMove?.bestUci ?? cur?.bestUci
+  const actualUci = reviewMove?.playedUci ?? cur?.playedUci
+  if (recommendedUci) arrows.push({ from: recommendedUci.slice(0, 2), to: recommendedUci.slice(2, 4), color: 'good' })
+  if (actualUci && actualUci !== recommendedUci) {
+    arrows.push({ from: actualUci.slice(0, 2), to: actualUci.slice(2, 4), color: 'warn' })
+    hl.push(actualUci.slice(0, 2))
   }
   const lossPct = (m: MoveError) => {
     const before = winPercent(mine(cps[m.ply]))
@@ -127,10 +150,10 @@ export function Analyse() {
   // Faire jouer à l'échiquier le meilleur coup trouvé dans la position de l'erreur.
   // La position devient une variante libre : l'utilisateur peut ensuite jouer la suite.
   const playBestMove = () => {
-    if (!cur?.bestUci || !fens[pos]) return
+    if (!recommendedUci || !fens[pos]) return
     try {
       const c = new Chess(fens[pos])
-      const uci = cur.bestUci
+      const uci = recommendedUci
       const move = c.move({
         from: uci.slice(0, 2),
         to: uci.slice(2, 4),
@@ -200,7 +223,7 @@ export function Analyse() {
             </div>
             <p className="muted" style={{ margin: 0, fontSize: 14 }}>{branch ? t('a.continueHint') : t('a.freeHint')}</p>
             <div className="tabrow">
-              {!branch && cur?.bestUci && (
+              {!branch && recommendedUci && (
                 <button className="btn" style={{ padding: '8px 14px', fontSize: 14 }} onClick={playBestMove}>
                   {t('a.playBest')}
                 </button>
@@ -228,6 +251,32 @@ export function Analyse() {
               </button>
             ))}
           </div>
+
+          {reviewMove && (
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="chart-head">
+                <h2 style={{ fontSize: 20 }}>{t('a.moveReview')}</h2>
+                <span className="muted" style={{ fontSize: 13 }}>{moveLabel(reviewMove.ply, reviewMove.san)}</span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, fontSize: 14 }}>
+                <span>{t('a.played')} <b className="mono">{reviewMove.san}</b></span>
+                {reviewMove.bestSan && <span>{t('a.best')} <b className="mono">{reviewMove.bestSan}</b></span>}
+              </div>
+              <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+                {t('a.moveChange')} {reviewMove.lossCp > 0 ? '−' : reviewMove.lossCp < 0 ? '+' : ''}{(Math.abs(reviewMove.lossCp) / 100).toFixed(2)} {t('a.pawns')}
+              </p>
+              {reviewMove.bestPv?.length ? (
+                <div style={{ background: 'var(--bg)', borderRadius: 10, padding: 12 }}>
+                  <span className="overline">{t('a.mainLine')}</span>
+                  <p className="mono" style={{ margin: '6px 0 0', lineHeight: 1.7, overflowWrap: 'anywhere' }}>
+                    {pvToSan(reviewMove.fen, reviewMove.bestPv) || t('a.lineUnavailable')}
+                  </p>
+                </div>
+              ) : (
+                <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('a.lineUnavailable')}</p>
+              )}
+            </div>
+          )}
 
           {cur && (
             <div className="card swipe-zone" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd}>
@@ -257,7 +306,7 @@ export function Analyse() {
                   </div>
                 )
               })()}
-              {!branch && cur.bestUci && (
+              {!branch && recommendedUci && (
                 <button className="btn block" onClick={playBestMove}>{t('a.playBest')}</button>
               )}
               {branch && (
@@ -268,6 +317,31 @@ export function Analyse() {
           )}
         </div>
       </section>
+
+      {game.allMoves?.length ? (
+        <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="chart-head">
+            <h2>{t('a.allMoves')}</h2>
+            <span className="muted" style={{ fontSize: 13 }}>{game.allMoves.length} {t('a.halfMoves')}</span>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {game.allMoves.map((move) => (
+              <button
+                key={move.ply}
+                className="moment"
+                aria-pressed={move.ply === pos}
+                onClick={() => setPos(move.ply)}
+                style={{ flex: '0 0 auto', minWidth: 68, justifyContent: 'center', border: move.ply === pos ? '1px solid var(--accent)' : undefined }}
+              >
+                <span className="mono">{moveLabel(move.ply, move.san)}</span>
+                {move.category && <span className="badge" style={{ background: CAT_COLOR[move.category] }}>{t(CAT_KEY[move.category])}</span>}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <p className="muted">{t('a.reviewUnavailable')}</p>
+      )}
 
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div className="chart-head"><h2>{t('a.curve')}</h2><span className="muted" style={{ fontSize: 14 }}>{t('a.curveSub')}</span></div>
