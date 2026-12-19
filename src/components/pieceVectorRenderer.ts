@@ -106,15 +106,40 @@ export function parsePieceSvg(text: string): VectorPiece | null {
   return shapes.length > 0 ? { size: box[2], shapes, gradients } : null
 }
 
+/** Réglages de contraste : un navigateur qui assombrit les pages rend les pièces pâles, des aplats et des contours épais restent lisibles. */
+export interface PieceStyle {
+  /** Supprime l'ombrage en dégradé : il ne reste que le remplissage et le contour. */
+  flat?: boolean
+  /** Multiplie l'épaisseur des contours. */
+  strokeScale?: number
+  whiteFill?: string
+  blackFill?: string
+  whiteStroke?: string
+  blackStroke?: string
+}
+
+/** Style des pièces de l'app. */
+export const PIECE_STYLE: PieceStyle = {}
+
 /** Dessine la pièce dans un carré de `pixels` pixels de côté. */
-export function drawVectorPiece(ctx: CanvasRenderingContext2D, piece: VectorPiece, pixels: number) {
+export function drawVectorPiece(
+  ctx: CanvasRenderingContext2D,
+  piece: VectorPiece,
+  pixels: number,
+  side: 'w' | 'b' = 'w',
+  style: PieceStyle = PIECE_STYLE,
+  clear = true,
+) {
+  const fillOverride = side === 'w' ? style.whiteFill : style.blackFill
+  const strokeOverride = side === 'w' ? style.whiteStroke : style.blackStroke
   ctx.save()
-  ctx.clearRect(0, 0, pixels, pixels)
+  if (clear) ctx.clearRect(0, 0, pixels, pixels)
   ctx.scale(pixels / piece.size, pixels / piece.size)
   for (const shape of piece.shapes) {
+    if (style.flat && shape.fill?.kind === 'gradient' && !shape.stroke) continue
     if (shape.fill) {
       if (shape.fill.kind === 'color') {
-        ctx.fillStyle = shape.fill.value
+        ctx.fillStyle = fillOverride ?? shape.fill.value
         ctx.fill(shape.path, shape.fillRule)
       } else {
         const def = piece.gradients.get(shape.fill.id)
@@ -137,8 +162,8 @@ export function drawVectorPiece(ctx: CanvasRenderingContext2D, piece: VectorPiec
       }
     }
     if (shape.stroke) {
-      ctx.strokeStyle = shape.stroke
-      ctx.lineWidth = shape.strokeWidth
+      ctx.strokeStyle = strokeOverride ?? shape.stroke
+      ctx.lineWidth = shape.strokeWidth * (style.strokeScale ?? 1)
       ctx.lineJoin = shape.lineJoin
       ctx.stroke(shape.path)
     }
