@@ -51,7 +51,7 @@ function VectorPiece({ piece, squareWidth, isDragging, square }: PieceArgs & { p
   useEffect(() => {
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
-    if (canvas && ctx && artwork) drawVectorPiece(ctx, artwork, pixels)
+    if (canvas && ctx && artwork) drawVectorPiece(ctx, artwork, pixels, piece[0] === 'b' ? 'b' : 'w')
   }, [artwork, pixels])
 
   if (artwork === null) return <SvgPiece piece={piece} squareWidth={squareWidth} isDragging={isDragging} square={square} />
