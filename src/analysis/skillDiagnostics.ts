@@ -12,6 +12,7 @@ import {
   detectPromotionAfterMove,
   detectSkewerAfterMove,
 } from './tacticalPatterns'
+import { detectSacrificeInLine, hasLineData, mateOpportunity } from './linePatterns'
 import { winPercent } from './winPercent'
 
 export type DiagnosticThemeId =
@@ -23,6 +24,7 @@ export type DiagnosticThemeId =
   | 'promotion'
   | 'discovered-attack'
   | 'skewer'
+  | 'sacrifice'
 export type DiagnosticEvidence = 'insufficient' | 'isolated' | 'recurring'
 
 export const DIAGNOSTIC_THEME_IDS: DiagnosticThemeId[] = [
@@ -34,6 +36,7 @@ export const DIAGNOSTIC_THEME_IDS: DiagnosticThemeId[] = [
   'promotion',
   'discovered-attack',
   'skewer',
+  'sacrifice',
 ]
 
 /**
@@ -68,6 +71,9 @@ interface Counts {
  * MISSED_MIN_DROP_WP points de chances de gain. Une faiblesse n'est dite récurrente
  * qu'après au moins trois occasions manquées réparties sur trois parties distinctes.
  * La PV valide la ligne calculée, pas la certitude d'un gain matériel ou forcé.
+ *
+ * Les mats (en 1, 2, 3… coups) et les sacrifices se lisent dans la ligne de Stockfish :
+ * ils ne sont comptés que pour les parties analysées avec ces données (`bestMate`).
  */
 export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[] {
   const counts = new Map<DiagnosticThemeId, Counts>(
@@ -134,20 +140,44 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
     if (!playedUci) continue
 
     const played = themesCreatedBy(move.fen, playedUci)
-    const best = themesCreatedBy(move.fen, move.bestUci)
     const costly = dropWp(move, game.color) >= MISSED_MIN_DROP_WP
-    // Les anciennes analyses n'ont pas de PV : elles peuvent compter les motifs joués,
-    // mais pas les occasions manquées, pour lesquelles le coup proposé doit être vérifié.
-    const bestLineVerified = isValidPrincipalVariation(move.fen, move.bestUci, move.bestPv)
+    const lineData = hasLineData(move)
 
     for (const id of DIAGNOSTIC_THEME_IDS) {
+      // Le signal géométrique « pièce en prise » est volontairement non comptabilisé :
+      // une pièce attaquée sans défense n'est pas nécessairement gagnable.
       if (id === 'hanging-piece') continue
+      // Ces deux motifs se lisent dans la ligne de Stockfish, traités plus bas.
+      if (id === 'sacrifice' || (id === 'mate' && lineData)) continue
       if (played.has(id)) result[id].found += 1
-      else if (best.has(id) && costly && bestLineVerified) result[id].missed += 1
     }
 
-    // Le signal géométrique « pièce en prise » est volontairement non comptabilisé.
-    // Une pièce attaquée sans défense n'est pas nécessairement gagnable.
+    // Occasions manquées : coûteuses et rares, donc on ne calcule ce que crée le meilleur coup
+    // et on ne rejoue sa variante que dans ce cas. Sinon, la plupart des coups n'ont rien à vérifier.
+    // Les anciennes analyses n'ont pas de PV : elles comptent les motifs joués, pas les occasions manquées.
+    if (costly && move.bestUci !== playedUci) {
+      const best = themesCreatedBy(move.fen, move.bestUci)
+      const candidates = DIAGNOSTIC_THEME_IDS.filter(
+        (id) => id !== 'hanging-piece' && id !== 'sacrifice' && !(id === 'mate' && lineData) && best.has(id) && !played.has(id),
+      )
+      if (candidates.length > 0 && isValidPrincipalVariation(move.fen, move.bestUci, move.bestPv)) {
+        for (const id of candidates) result[id].missed += 1
+      }
+    }
+
+    if (lineData) {
+      // Mat forcé en N coups : trouvé si le coup joué le garde, manqué s'il le lâche et que cela a coûté.
+      const mate = mateOpportunity(move)
+      if (mate) {
+        if (mate.kept) result.mate.found += 1
+        else if (costly) result.mate.missed += 1
+      }
+      // Sacrifice : trouvé seulement si le coup joué EST le coup de Stockfish (on ne connaît pas la ligne du coup joué).
+      if (detectSacrificeInLine(move.fen, move.bestPv)) {
+        if (playedUci === move.bestUci) result.sacrifice.found += 1
+        else if (costly) result.sacrifice.missed += 1
+      }
+    }
   }
 
   gameCache.set(game, result)

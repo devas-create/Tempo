@@ -10,6 +10,9 @@ export interface MoveRecord {
   bestUci?: string // meilleur coup selon Stockfish
   bestPv?: string[] // variante principale Stockfish, en UCI (peut être absente sur les anciennes analyses)
   playedUci?: string // coup réellement joué, en UCI
+  // Mat forcé vu par Stockfish (en coups, point de vue du joueur à chaque fois). Absent sur les anciennes analyses.
+  bestMate?: number | null // avant le coup : N > 0 = je peux mater en N ; null = pas de mat annoncé
+  afterMate?: number | null // après le coup joué : N >= 0 = je garde un mat forcé (0 = mat donné) ; null = plus de mat
 }
 
 export interface MoveError {
