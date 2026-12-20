@@ -158,7 +158,9 @@ Tempo progresse dans la bonne direction si :
 
 ## 8. État de travail au 19 décembre 2026
 
-- PR #94 : exclusion des parties sans coups analysés du profil longitudinal — CI réussi, PR ouverte.
-- PR #95 : prise en compte de la tendance récente des exercices dans le classement adaptatif — CI réussi, PR ouverte.
-- Aucune de ces PR n'est fusionnée automatiquement.
-- La suite immédiate est d'étendre le profil à l'entretien des forces et de vérifier que le plan ne se réduit pas aux faiblesses tactiques actuellement détectées.
+- PR #94 à #104 : fondations du profil, plan adaptatif, diagnostics et mesure du transfert — fusionnées.
+- PR #105 : retrait des pseudo-Elo transversaux au profit des scores descriptifs et du profil longitudinal — fusionnée, CI réussi.
+- PR #106 : clarification du guide statistique pour comparer chaque domaine à sa propre évolution, et non aux autres domaines — ouverte, CI réussi au dernier contrôle.
+- Les diagnostics tactiques par motif sont déjà présents, mais ne constituent pas encore un score tactique global ni une mesure de transfert agrégée.
+- Aucun diagnostic stratégique dédié n'est actuellement suffisamment défini pour être présenté comme une mesure.
+- La suite immédiate est d'étendre prudemment les diagnostics tactiques, puis d'étudier des indicateurs stratégiques validables sans détourner les mesures de précision Stockfish.
