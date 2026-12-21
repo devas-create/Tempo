@@ -11,7 +11,7 @@ type SquareProps = {
   squareColor: 'white' | 'black'
   style: Record<string, string | number>
 }
-type BoardColors = { light: string; dark: string }
+type BoardColors = { light: string; dark: string; grain?: number }
 
 // Render the original React SVG directly in the board DOM.
 // No SVG data URL, raster image, font glyph, or canvas conversion.
@@ -73,6 +73,47 @@ export const canvasPieces = Object.fromEntries(
   ]),
 ) as Record<PieceCode, (args: PieceArgs) => React.ReactElement>
 
+/** Petit générateur pseudo-aléatoire : le grain est identique à chaque dessin d'une même case. */
+function seeded(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** Dessine des veines de bois (traits ondulés, sombres et clairs) sur une case déjà remplie. */
+function paintGrain(ctx: CanvasRenderingContext2D, width: number, height: number, dark: boolean, strength: number) {
+  const random = seeded(dark ? 7919 : 104729)
+  const lines = Math.round(14 + 10 * strength)
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0, 0, width, height)
+  ctx.clip()
+  ctx.lineCap = 'round'
+  for (let i = 0; i < lines; i++) {
+    const y = random() * height
+    const wave = (random() - 0.5) * height * 0.18
+    const shade = random() < 0.6
+    const alpha = (0.035 + random() * 0.07) * strength
+    ctx.strokeStyle = shade ? `rgba(70,35,5,${alpha})` : `rgba(255,236,190,${alpha * 1.1})`
+    ctx.lineWidth = Math.max(0.6, height * (0.012 + random() * 0.035))
+    ctx.beginPath()
+    ctx.moveTo(-2, y)
+    ctx.bezierCurveTo(width * 0.3, y + wave, width * 0.65, y - wave, width + 2, y + wave * 0.4)
+    ctx.stroke()
+  }
+  const sheen = ctx.createLinearGradient(0, 0, width, height)
+  sheen.addColorStop(0, `rgba(255,255,255,${0.06 * strength})`)
+  sheen.addColorStop(1, `rgba(0,0,0,${0.07 * strength})`)
+  ctx.fillStyle = sheen
+  ctx.fillRect(0, 0, width, height)
+  ctx.restore()
+}
+
 function paintSquare(
   canvas: HTMLCanvasElement,
   squareColor: 'white' | 'black',
@@ -90,6 +131,7 @@ function paintSquare(
   ctx.scale(ratio, ratio)
   ctx.fillStyle = squareColor === 'black' ? colors.dark : colors.light
   ctx.fillRect(0, 0, width, height)
+  if (colors.grain) paintGrain(ctx, width, height, squareColor === 'black', colors.grain)
 
   const background = String(style.background ?? '')
   const rgba = background.match(/rgba?\([^)]+\)/)
