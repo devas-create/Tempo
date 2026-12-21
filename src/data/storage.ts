@@ -164,17 +164,44 @@ export function setItem(key: string, value: unknown): void {
   })
 }
 
-/** Supprime des clés partout (cache, IndexedDB, ancien localStorage) et attend que ce soit fait. */
+/** Supprime des clés partout et ne modifie le cache qu'après confirmation de la persistance. */
 export async function removeItems(keys: string[]): Promise<void> {
-  for (const key of keys) {
-    cache.delete(key)
-    removeLegacy(key)
-  }
-  if (!db) return
+  if (keys.length === 0) return
+
+  // Conserver les anciennes valeurs permet d'annuler le nettoyage legacy si IndexedDB échoue.
+  const legacy = new Map<string, string | null>()
   try {
-    await write((store) => keys.forEach((key) => store.delete(key)))
-  } catch {
-    // ignore
+    for (const key of keys) legacy.set(key, localStorage.getItem(key))
+  } catch (error) {
+    updateStorageStatus({
+      mode: db ? 'indexeddb' : 'localstorage',
+      error: 'Lecture du stockage impossible : suppression annulée.',
+    })
+    throw error
+  }
+
+  try {
+    // Retirer d'abord les copies historiques : une copie oubliée pourrait ressusciter
+    // une donnée supprimée au prochain démarrage si IndexedDB est ensuite vidée.
+    for (const key of keys) localStorage.removeItem(key)
+    if (db) await write((store) => keys.forEach((key) => store.delete(key)))
+    keys.forEach((key) => cache.delete(key))
+    if (db) updateStorageStatus({ mode: 'indexeddb', error: null })
+  } catch (error) {
+    // Restaurer les copies legacy si une suppression échoue. Le cache reste inchangé.
+    for (const [key, value] of legacy) {
+      try {
+        if (value === null) localStorage.removeItem(key)
+        else localStorage.setItem(key, value)
+      } catch {
+        // Le statut ci-dessous signale que la suppression/restauration n'a pas été confirmée.
+      }
+    }
+    updateStorageStatus({
+      mode: db ? 'indexeddb' : 'localstorage',
+      error: 'Suppression impossible : les données en mémoire ont été conservées. Vérifie le stockage local.',
+    })
+    throw error
   }
 }
 
