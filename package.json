@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node scripts/test-tactical.mjs && node scripts/test-profile-backup.mjs && node scripts/test-chesscom-import.mjs && node scripts/test-storage.mjs && node scripts/test-training-plan.mjs && node scripts/test-training-transfer.mjs && node scripts/test-move-review.mjs && node scripts/test-puzzles.mjs"
+    "test": "node scripts/test-tactical.mjs && node scripts/test-profile-backup.mjs && node scripts/test-chesscom-import.mjs && node scripts/test-storage.mjs && node scripts/test-training-plan.mjs && node scripts/test-training-transfer.mjs && node scripts/test-move-review.mjs && node scripts/test-puzzles.mjs && node scripts/test-backup-settings-rollback.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",
