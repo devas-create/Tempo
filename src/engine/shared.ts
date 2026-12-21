@@ -5,6 +5,7 @@ import { winPercent } from '../analysis/metrics'
 let engine: StockfishEngine | null = null
 let ready: Promise<StockfishEngine> | null = null
 let chain: Promise<unknown> = Promise.resolve()
+let latestLiveEvalRequest = 0
 
 export function getEngine(): Promise<StockfishEngine> {
   if (!ready) {
@@ -24,8 +25,12 @@ export interface LiveEval {
 
 /** Évalue une position (les demandes sont mises en file : le moteur n'en traite qu'une à la fois). */
 export function liveEval(fen: string, depth = 12): Promise<LiveEval> {
+  const requestId = ++latestLiveEvalRequest
   const run = async (): Promise<LiveEval> => {
+    // Une position plus récente rend les évaluations encore en attente inutiles.
+    if (requestId !== latestLiveEvalRequest) throw new Error('evaluation superseded')
     const e = await getEngine()
+    if (requestId !== latestLiveEvalRequest) throw new Error('evaluation superseded')
     const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w'
     const score = await e.evalPosition(fen, depth)
     const mate = score.mate === null ? null : turn === 'w' ? score.mate : -score.mate
