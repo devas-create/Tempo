@@ -1,5 +1,5 @@
 import type { ErrorCategory } from '../chess/parse'
-import { getItem, setItem } from './storage'
+import { getItem, setItem, setItemAndWait } from './storage'
 
 export interface MoveRecord {
   ply: number
@@ -79,4 +79,11 @@ export function saveGames(games: AnalyzedGame[]): void {
 
 export function findGame(id: string): AnalyzedGame | undefined {
   return loadGames().find((g) => g.id === id)
+}
+
+
+/** Enregistre les parties et attend la confirmation avant de quitter le parcours d'import. */
+export async function saveGamesAndWait(games: AnalyzedGame[]): Promise<void> {
+  const existing = loadGames().filter((g) => !games.some((n) => n.id === g.id))
+  await setItemAndWait(GAMES_KEY, [...existing, ...games])
 }
