@@ -9,8 +9,17 @@ let chain: Promise<unknown> = Promise.resolve()
 export function getEngine(): Promise<StockfishEngine> {
   if (!ready) {
     const e = new StockfishEngine()
-    ready = e.init().then(() => (engine = e))
-    ready.catch(() => { ready = null })
+    let pending: Promise<StockfishEngine>
+    pending = e.init().then(() => {
+      engine = e
+      return e
+    }).catch((error) => {
+      // Si les deux workers échouent à démarrer, ne pas laisser le worker ASM orphelin.
+      e.terminate()
+      if (ready === pending) ready = null
+      throw error
+    })
+    ready = pending
   }
   return ready
 }
