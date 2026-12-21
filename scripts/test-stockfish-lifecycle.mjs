@@ -51,7 +51,20 @@ try {
   second.terminate()
   await assert.rejects(handshake, /engine terminated/)
   assert.equal(FakeWorker.instances.length, 2, 'termination must not spawn the asm fallback')
-  console.log('Stockfish worker lifecycle checks: 5 assertions passed')
+
+  // Un échec du worker WASM puis du worker ASM doit nettoyer le dernier worker.
+  const { getEngine } = await server.ssrLoadModule('/src/engine/shared.ts')
+  const failedInitialization = getEngine()
+  const wasmWorker = FakeWorker.instances.at(-1)
+  wasmWorker.onerror?.({})
+  await new Promise((resolve) => setImmediate(resolve))
+  const asmWorker = FakeWorker.instances.at(-1)
+  assert.notEqual(asmWorker, wasmWorker)
+  asmWorker.onerror?.({})
+  await assert.rejects(failedInitialization, /engine worker error/)
+  assert.equal(asmWorker.terminated, true, 'failed shared initialization must terminate its worker')
+
+  console.log('Stockfish worker lifecycle checks: 8 assertions passed')
 } finally {
   await server.close()
 }
