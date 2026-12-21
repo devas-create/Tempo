@@ -32,18 +32,45 @@ export interface LiveEval {
   turn: 'w' | 'b'
 }
 
-/** Évalue une position (les demandes sont mises en file : le moteur n'en traite qu'une à la fois). */
+/** Convertit le score du moteur dans le repère des Blancs. */
+async function evaluateWithEngine(e: StockfishEngine, fen: string, depth: number): Promise<LiveEval> {
+  const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w'
+  const score = await e.evalPosition(fen, depth)
+  const mate = score.mate === null ? null : turn === 'w' ? score.mate : -score.mate
+  return { whiteCp: toWhiteCp(score, turn), mate, bestUci: score.best, turn }
+}
+
+/** Évalue une position ; les demandes en attente sont remplacées par la plus récente. */
 export function liveEval(fen: string, depth = 12): Promise<LiveEval> {
   const requestId = ++latestLiveEvalRequest
   const run = async (): Promise<LiveEval> => {
-    // Une position plus récente rend les évaluations encore en attente inutiles.
     if (requestId !== latestLiveEvalRequest) throw new Error('evaluation superseded')
     const e = await getEngine()
     if (requestId !== latestLiveEvalRequest) throw new Error('evaluation superseded')
-    const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w'
-    const score = await e.evalPosition(fen, depth)
-    const mate = score.mate === null ? null : turn === 'w' ? score.mate : -score.mate
-    return { whiteCp: toWhiteCp(score, turn), mate, bestUci: score.best, turn }
+    return evaluateWithEngine(e, fen, depth)
+  }
+  const p = chain.then(run, run)
+  chain = p.catch(() => undefined)
+  return p
+}
+
+/**
+ * Évalue un groupe de positions dans une seule entrée de file.
+ * Les comparaisons (ex. meilleur coup contre coup joué) doivent rester atomiques :
+ * une demande live plus récente peut remplacer le groupe s'il attend encore, mais
+ * ne doit pas annuler l'une de ses positions une fois le groupe commencé.
+ */
+export function liveEvalBatch(fens: string[], depth = 12): Promise<LiveEval[]> {
+  const requestId = ++latestLiveEvalRequest
+  const run = async (): Promise<LiveEval[]> => {
+    if (requestId !== latestLiveEvalRequest) throw new Error('evaluation superseded')
+    const e = await getEngine()
+    if (requestId !== latestLiveEvalRequest) throw new Error('evaluation superseded')
+    const results: LiveEval[] = []
+    for (const fen of fens) {
+      results.push(await evaluateWithEngine(e, fen, depth))
+    }
+    return results
   }
   const p = chain.then(run, run)
   chain = p.catch(() => undefined)
