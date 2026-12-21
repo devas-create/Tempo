@@ -85,32 +85,49 @@ function seeded(seed: number) {
   }
 }
 
-/** Dessine des veines de bois (traits ondulés, sombres et clairs) sur une case déjà remplie. */
-function paintGrain(ctx: CanvasRenderingContext2D, width: number, height: number, dark: boolean, strength: number) {
-  const random = seeded(dark ? 7919 : 104729)
-  const lines = Math.round(14 + 10 * strength)
+/** Dessine un bois discret : bandes de teinte, fibres fines presque verticales et léger écart de teinte propre à chaque case. */
+function paintGrain(ctx: CanvasRenderingContext2D, width: number, height: number, dark: boolean, strength: number, square: number) {
+  const random = seeded(Math.floor(square * 1e9) + (dark ? 7919 : 104729))
   ctx.save()
   ctx.beginPath()
   ctx.rect(0, 0, width, height)
   ctx.clip()
+  // Chaque case a sa propre teinte, comme des pièces de bois différentes.
+  const tone = (random() - 0.5) * 0.12 * strength
+  ctx.fillStyle = tone > 0 ? `rgba(255,240,205,${tone})` : `rgba(60,30,5,${-tone})`
+  ctx.fillRect(0, 0, width, height)
+  // Larges bandes verticales de teinte, très douces.
+  for (let i = 0; i < 4; i++) {
+    const x = random() * width
+    const band = width * (0.15 + random() * 0.3)
+    const bandGradient = ctx.createLinearGradient(x - band, 0, x + band, 0)
+    const light = random() < 0.5
+    const alpha = (0.03 + random() * 0.05) * strength
+    const color = light ? '255,240,205' : '70,35,5'
+    bandGradient.addColorStop(0, `rgba(${color},0)`)
+    bandGradient.addColorStop(0.5, `rgba(${color},${alpha})`)
+    bandGradient.addColorStop(1, `rgba(${color},0)`)
+    ctx.fillStyle = bandGradient
+    ctx.fillRect(x - band, 0, band * 2, height)
+  }
+  // Fibres fines : traits presque verticaux, légèrement ondulés.
   ctx.lineCap = 'round'
-  for (let i = 0; i < lines; i++) {
-    const y = random() * height
-    const wave = (random() - 0.5) * height * 0.18
-    const shade = random() < 0.6
-    const alpha = (0.035 + random() * 0.07) * strength
-    ctx.strokeStyle = shade ? `rgba(70,35,5,${alpha})` : `rgba(255,236,190,${alpha * 1.1})`
-    ctx.lineWidth = Math.max(0.6, height * (0.012 + random() * 0.035))
+  const fibres = Math.round(26 + 22 * strength)
+  for (let i = 0; i < fibres; i++) {
+    const x = random() * width
+    const drift = (random() - 0.5) * width * 0.1
+    const wave = (random() - 0.5) * width * 0.05
+    const shade = random() < 0.55
+    const alpha = (0.03 + random() * 0.06) * strength
+    ctx.strokeStyle = shade ? `rgba(80,42,10,${alpha})` : `rgba(255,243,215,${alpha * 1.2})`
+    ctx.lineWidth = Math.max(0.5, width * (0.004 + random() * 0.012))
+    const y0 = -2
+    const y1 = height + 2
     ctx.beginPath()
-    ctx.moveTo(-2, y)
-    ctx.bezierCurveTo(width * 0.3, y + wave, width * 0.65, y - wave, width + 2, y + wave * 0.4)
+    ctx.moveTo(x, y0)
+    ctx.bezierCurveTo(x + wave, height * 0.33, x + drift - wave, height * 0.66, x + drift, y1)
     ctx.stroke()
   }
-  const sheen = ctx.createLinearGradient(0, 0, width, height)
-  sheen.addColorStop(0, `rgba(255,255,255,${0.06 * strength})`)
-  sheen.addColorStop(1, `rgba(0,0,0,${0.07 * strength})`)
-  ctx.fillStyle = sheen
-  ctx.fillRect(0, 0, width, height)
   ctx.restore()
 }
 
@@ -119,6 +136,7 @@ function paintSquare(
   squareColor: 'white' | 'black',
   style: Record<string, string | number>,
   colors: BoardColors,
+  square: number,
 ) {
   const ratio = Math.max(1, window.devicePixelRatio || 1)
   const width = Number(style.width) || canvas.clientWidth
@@ -131,7 +149,7 @@ function paintSquare(
   ctx.scale(ratio, ratio)
   ctx.fillStyle = squareColor === 'black' ? colors.dark : colors.light
   ctx.fillRect(0, 0, width, height)
-  if (colors.grain) paintGrain(ctx, width, height, squareColor === 'black', colors.grain)
+  if (colors.grain) paintGrain(ctx, width, height, squareColor === 'black', colors.grain, square)
 
   const background = String(style.background ?? '')
   const rgba = background.match(/rgba?\([^)]+\)/)
@@ -161,8 +179,9 @@ type CustomSquare = NonNullable<React.ComponentProps<typeof import('react-chessb
 export function createCanvasSquare(colors: BoardColors): CustomSquare {
   const Square = forwardRef<HTMLDivElement, SquareProps>(function CanvasSquare({ children, squareColor, style }, ref) {
     const canvasRef = useRef<HTMLCanvasElement>(null)
+    const square = useRef(Math.random()).current
     useEffect(() => {
-      if (canvasRef.current) paintSquare(canvasRef.current, squareColor, style, colors)
+      if (canvasRef.current) paintSquare(canvasRef.current, squareColor, style, colors, square)
     }, [squareColor, style.width, style.height, style.background, colors])
 
     return (
