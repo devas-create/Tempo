@@ -12,7 +12,7 @@ import { createBackup, restoreBackup } from '../data/backup'
 const themes: Theme[] = ['auto', 'light', 'dark']
 const tones: Tone[] = ['kind', 'direct', 'tech', 'friend']
 const PREVIEW_FEN = 'r1bq1rk1/ppp2ppp/2n2n2/3pp3/1bP1P3/2N2N2/PP1PBPPP/R1BQ1RK1 w - - 0 7'
-const boardList: BoardTheme[] = ['tempo', 'classic', 'walnut', 'slate', 'onyx']
+const boardList: BoardTheme[] = ['tempo', 'classic', 'walnut', 'wood', 'violet', 'slate', 'onyx']
 
 export function SettingsPage() {
   const { s, set, t } = useSettings()
