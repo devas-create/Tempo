@@ -4,7 +4,7 @@ import { Chess } from 'chess.js'
 import { useSettings } from '../SettingsProvider'
 import { loadGames, type MoveRecord } from '../data/games'
 import { Board, type Arrow } from '../components/Board'
-import { liveEval } from '../engine/shared'
+import { liveEvalBatch } from '../engine/shared'
 import { winPercent } from '../analysis/metrics'
 import { detectDoubleCheckAfterMove, detectForkAfterMove, detectNewlyHangingPiecesAfterMove } from '../analysis/tacticalThemes'
 import { detectSkillDiagnostics } from '../analysis/skillDiagnostics'
@@ -350,7 +350,7 @@ export function Exercices() {
     }
     // Un autre coup peut être très bon : on le compare au meilleur coup avec le moteur.
     setStatus('checking')
-    Promise.all([liveEval(ex.fen), liveEval(after.fen())])
+    liveEvalBatch([ex.fen, after.fen()])
       .then(([bestEv, myEv]) => {
         const turn = ex.fen.split(' ')[1]
         const mine = (cp: number) => (turn === 'w' ? cp : -cp)
