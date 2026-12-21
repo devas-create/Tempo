@@ -18,8 +18,16 @@ export function Import() {
   const [phase, setPhase] = useState<Phase>('idle')
   const [progress, setProgress] = useState({ game: 1, total: 0, ply: '' })
   const engineRef = useRef<StockfishEngine | null>(null)
+  const cancelledRef = useRef(false)
 
-  useEffect(() => () => engineRef.current?.terminate(), [])
+  useEffect(() => {
+    cancelledRef.current = false
+    return () => {
+      cancelledRef.current = true
+      engineRef.current?.terminate()
+      engineRef.current = null
+    }
+  }, [])
 
   const busy = phase === 'fetching' || phase === 'analyzing'
 
@@ -33,23 +41,29 @@ export function Import() {
     try {
       // Le bilan de référence de Tempo est basé sur les parties rapides.
       const games = await fetchRecentGames(name, count, 'rapid')
+      // La requête réseau n'est pas annulable : ne jamais démarrer Stockfish après démontage.
+      if (cancelledRef.current) return
       if (games.length === 0) throw new Error('no rapid games found')
       setPhase('analyzing')
       setProgress({ game: 1, total: games.length, ply: '' })
       const engine = new StockfishEngine()
       engineRef.current = engine
       await engine.init()
+      if (cancelledRef.current) return
       const analyzed: AnalyzedGame[] = []
       for (let i = 0; i < games.length; i++) {
         const game = games[i]
         const myColor = game.white.username.toLowerCase() === name.toLowerCase() ? 'white' : 'black'
         const res = await analyzeGame(engine, game, myColor, (ply, plyCount) => {
+          if (cancelledRef.current) return
           setProgress({ game: i + 1, total: games.length, ply: `${Math.min(ply + 1, plyCount)}/${plyCount}` })
         })
+        if (cancelledRef.current) return
         analyzed.push(res)
         setDone([...analyzed])
         setProgress({ game: i + 1, total: games.length, ply: '' })
       }
+      if (cancelledRef.current) return
       engine.terminate()
       engineRef.current = null
       saveGames(analyzed)
@@ -57,6 +71,7 @@ export function Import() {
     } catch {
       engineRef.current?.terminate()
       engineRef.current = null
+      if (cancelledRef.current) return
       setPhase('error')
     }
   }
