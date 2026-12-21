@@ -4,7 +4,7 @@ import { useSettings } from '../SettingsProvider'
 import { fetchRecentGames } from '../chess/chesscom'
 import { StockfishEngine } from '../engine/stockfish'
 import { analyzeGame } from '../analysis/analyze'
-import { saveGames, type AnalyzedGame } from '../data/games'
+import { saveGamesAndWait, type AnalyzedGame } from '../data/games'
 import type { MsgKey } from '../i18n'
 
 type Phase = 'idle' | 'fetching' | 'analyzing' | 'error'
@@ -66,7 +66,8 @@ export function Import() {
       if (cancelledRef.current) return
       engine.terminate()
       engineRef.current = null
-      saveGames(analyzed)
+      await saveGamesAndWait(analyzed)
+      if (cancelledRef.current) return
       navigate('/bilan')
     } catch {
       engineRef.current?.terminate()
