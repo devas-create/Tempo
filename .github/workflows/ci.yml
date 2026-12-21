@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -20,6 +22,5 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Vérifie les types (tsc) puis construit l'app : une PR qui casse le build est détectée avant le merge.
       - run: npm run build
       - run: npm test
