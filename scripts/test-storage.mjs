@@ -3,6 +3,7 @@ import { createServer } from 'vite'
 
 const values = new Map()
 let failNextWriteFor = null
+let failNextRemoveFor = null
 const localStorageMock = {
   getItem(key) {
     return values.has(key) ? values.get(key) : null
@@ -15,6 +16,10 @@ const localStorageMock = {
     values.set(key, String(value))
   },
   removeItem(key) {
+    if (failNextRemoveFor === key) {
+      failNextRemoveFor = null
+      throw new Error('Simulated remove error')
+    }
     values.delete(key)
   },
 }
@@ -99,6 +104,17 @@ try {
   await storage.removeItems(['tempo.games', 'tempo.single'])
   equal(storage.getItem('tempo.games'), undefined, 'removeItems doit supprimer la donnée du cache')
   equal(values.has('tempo.single'), false, 'removeItems doit supprimer la donnée persistée')
+
+  await storage.setItemAndWait('tempo.keep', { id: 'preserved' })
+  failNextRemoveFor = 'tempo.keep'
+  await assert.rejects(() => storage.removeItems(['tempo.keep']), /Simulated remove error/)
+  checks += 1
+  equal(storage.getItem('tempo.keep').id, 'preserved', 'un échec de suppression ne doit pas vider le cache')
+  equal(JSON.parse(values.get('tempo.keep')).id, 'preserved', 'un échec de suppression doit préserver la donnée persistée')
+  check(storage.getStorageStatus().error?.includes('Suppression impossible'), 'un échec de suppression doit être visible')
+  await storage.removeItems(['tempo.keep'])
+  equal(storage.getItem('tempo.keep'), undefined, 'une suppression confirmée doit vider le cache')
+  equal(values.has('tempo.keep'), false, 'une suppression confirmée doit vider localStorage')
 
   unsubscribe()
   console.log(`Local storage regression checks: ${checks} assertions passed`)
