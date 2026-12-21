@@ -15,8 +15,8 @@ export const boardThemes: Record<BoardTheme, BoardColors> = {
   // Contraste entre cases ~3,4:1 (avant ~2,5:1) ; pièces noires et blanches restent lisibles (≥ 4:1) sur les cases foncées.
   tempo: { light: '#E3EEF0', dark: '#4F8793' },
   classic: { light: '#EBECD0', dark: '#739552' },
-  walnut: { light: '#F0D9B5', dark: '#B58863', grain: 0.5 },
-  wood: { light: '#EDCB94', dark: '#A8733F', grain: 1 },
+  walnut: { light: '#EFD9B2', dark: '#B88A5E', grain: 0.8 },
+  wood: { light: '#EBD2A2', dark: '#B48552', grain: 1.1 },
   violet: { light: '#EFEFF2', dark: '#8476BA' },
   slate: { light: '#D9E0E6', dark: '#7B93A6' },
   onyx: { light: '#B8C0CA', dark: '#5F6B78' },
