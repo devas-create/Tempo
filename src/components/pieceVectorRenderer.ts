@@ -5,7 +5,7 @@
 // Prend en charge ce que contient le jeu Merida : <path>, <circle>, remplissage uni ou dégradé linéaire,
 // contour, rendu « evenodd ». Un élément ou un attribut inconnu est ignoré, jamais une erreur.
 
-export const PIECE_SET = 'merida'
+export const PIECE_SET = 'cburnett'
 const PIECE_CODES = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'] as const
 
 type Paint = { kind: 'color'; value: string } | { kind: 'gradient'; id: string } | null
@@ -16,6 +16,7 @@ interface Shape {
   stroke: string | null
   strokeWidth: number
   lineJoin: CanvasLineJoin
+  lineCap: CanvasLineCap
   fillRule: CanvasFillRule
 }
 
@@ -46,6 +47,14 @@ function paintOf(value: string | null): Paint {
   if (!value || value === 'none') return null
   const url = value.match(/^url\(#([^)]+)\)$/)
   return url ? { kind: 'gradient', id: url[1] } : { kind: 'color', value }
+}
+
+/** Valeur d'un attribut de présentation, héritée des groupes parents comme dans un vrai SVG. */
+function inherited(el: Element, name: string): string | null {
+  for (let node: Element | null = el; node && node.nodeName !== 'svg'; node = node.parentElement) {
+    if (node.hasAttribute(name)) return node.getAttribute(name)
+  }
+  return null
 }
 
 /** Lit un fichier SVG de pièce. Renvoie null si le contenu n'est pas un SVG exploitable. */
@@ -92,15 +101,20 @@ export function parsePieceSvg(text: string): VectorPiece | null {
       path = new Path2D()
       path.arc(Number(el.getAttribute('cx') ?? 0), Number(el.getAttribute('cy') ?? 0), r, 0, Math.PI * 2)
     }
-    const join = el.getAttribute('stroke-linejoin')
+    const join = inherited(el, 'stroke-linejoin')
+    const cap = inherited(el, 'stroke-linecap')
+    const fill = inherited(el, 'fill')
+    const stroke = inherited(el, 'stroke')
+    const rule = inherited(el, 'fill-rule')
     shapes.push({
       path,
       // Sans attribut fill, le SVG remplit en noir.
-      fill: el.hasAttribute('fill') ? paintOf(el.getAttribute('fill')) : { kind: 'color', value: '#000000' },
-      stroke: el.hasAttribute('stroke') && el.getAttribute('stroke') !== 'none' ? el.getAttribute('stroke') : null,
-      strokeWidth: Number(el.getAttribute('stroke-width') ?? 1),
+      fill: fill === null ? { kind: 'color', value: '#000000' } : paintOf(fill),
+      stroke: stroke && stroke !== 'none' ? stroke : null,
+      strokeWidth: Number(inherited(el, 'stroke-width') ?? 1),
       lineJoin: join === 'round' || join === 'bevel' ? join : 'miter',
-      fillRule: el.getAttribute('fill-rule') === 'evenodd' ? 'evenodd' : el.getAttribute('fill-rule') === 'nonzero' ? 'nonzero' : rootRule,
+      lineCap: cap === 'round' || cap === 'square' ? cap : 'butt',
+      fillRule: rule === 'evenodd' ? 'evenodd' : rule === 'nonzero' ? 'nonzero' : rootRule,
     })
   }
   return shapes.length > 0 ? { size: box[2], shapes, gradients } : null
@@ -158,7 +172,7 @@ function retint(color: string, hex: string): string {
 }
 
 /** Style des pièces de l'app. */
-export const PIECE_STYLE: PieceStyle = { strokeScale: 0.7 }
+export const PIECE_STYLE: PieceStyle = {}
 
 /** Dessine la pièce dans un carré de `pixels` pixels de côté. */
 export function drawVectorPiece(
@@ -232,6 +246,7 @@ export function drawVectorPiece(
       ctx.strokeStyle = strokeOverride ?? shape.stroke
       ctx.lineWidth = shape.strokeWidth * (style.strokeScale ?? 1)
       ctx.lineJoin = shape.lineJoin
+      ctx.lineCap = shape.lineCap
       ctx.stroke(shape.path)
     }
   }

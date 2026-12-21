@@ -4,15 +4,11 @@ import { boardThemes, type BoardTheme } from '../settings'
 import { loadVectorPiece, drawVectorPiece, type PieceStyle, type VectorPiece } from '../components/pieceVectorRenderer'
 
 // Page de test jetable : compare des variantes de couleur et de taille des pièces, dessinées avec le même code que l'app.
-const BASE: PieceStyle = { strokeScale: 0.7 }
 const VARIANTS: { id: string; title: string; style: PieceStyle }[] = [
-  { id: '1', title: '1 — Actuel (celui de l’app)', style: { ...BASE } },
-  { id: '2', title: '2 — Ombrage renforcé (comme avant)', style: { ...BASE, shadePasses: 2 } },
-  { id: '3', title: '3 — Blanc éclatant : ombrage léger sur les blanches', style: { ...BASE, whiteFill: '#FFFFFF', whiteShadeOpacity: 0.3, blackShadePasses: 2 } },
-  { id: '4', title: '4 — Blanc éclatant, ombrage chaud (beige)', style: { ...BASE, whiteFill: '#FFFFFF', whiteShadeColor: '#C9B48A', whiteShadeOpacity: 0.7, blackShadePasses: 2 } },
-  { id: '5', title: '5 — Blanc éclatant, ombrage froid (bleu clair)', style: { ...BASE, whiteFill: '#FFFFFF', whiteShadeColor: '#8FA9C0', whiteShadeOpacity: 0.6, blackShadePasses: 2 } },
-  { id: '6', title: '6 — Ivoire lumineux, ombrage chaud doux', style: { ...BASE, whiteFill: '#FFFBEE', whiteShadeColor: '#D9C59A', whiteShadeOpacity: 0.5, blackShadePasses: 2 } },
-  { id: '7', title: '7 — Blanc pur sans ombrage, noires renforcées', style: { ...BASE, whiteFill: '#FFFFFF', whiteShadeOpacity: 0, blackShadePasses: 2 } },
+  { id: '1', title: '1 — Dessin Lichess (cburnett), tel quel', style: {} },
+  { id: '2', title: '2 — Contour un peu plus épais', style: { strokeScale: 1.2 } },
+  { id: '3', title: '3 — Pièces un peu plus grandes', style: { scale: 1.08 } },
+  { id: '4', title: '4 — Blanc ivoire', style: { whiteFill: '#FFF8E8' } },
 ]
 const ORDER = ['K', 'Q', 'R', 'B', 'N', 'P']
 
