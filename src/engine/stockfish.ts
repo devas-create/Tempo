@@ -116,6 +116,11 @@ export class StockfishEngine {
 
   terminate(): void {
     this.worker.terminate()
+    const pending = this.waiters.splice(0)
+    pending.forEach((waiter) => {
+      clearTimeout(waiter.timer)
+      waiter.reject(new Error('engine terminated'))
+    })
   }
 }
 
