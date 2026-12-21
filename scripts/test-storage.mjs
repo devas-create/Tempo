@@ -61,6 +61,7 @@ const check = (condition, message) => {
 
 try {
   const storage = await server.ssrLoadModule('/src/data/storage.ts')
+  const gamesData = await server.ssrLoadModule('/src/data/games.ts')
   const unsubscribe = storage.subscribeStorageStatus(() => {})
   await storage.initStorage()
 
@@ -115,6 +116,25 @@ try {
   await storage.removeItems(['tempo.keep'])
   equal(storage.getItem('tempo.keep'), undefined, 'une suppression confirmée doit vider le cache')
   equal(values.has('tempo.keep'), false, 'une suppression confirmée doit vider localStorage')
+
+  // L'import de parties doit attendre la persistance avant de pouvoir naviguer.
+  await gamesData.saveGamesAndWait([
+    { id: 'imported-1', opponent: 'alpha', color: 'white', result: 'win', date: '2026-01-01', url: '', timeClass: 'rapid', errors: [] },
+  ])
+  equal(storage.getItem('tempo.games').at(-1).id, 'imported-1', 'saveGamesAndWait doit mettre à jour le cache après confirmation')
+  equal(JSON.parse(values.get('tempo.games')).at(-1).id, 'imported-1', 'saveGamesAndWait doit confirmer la persistance des parties')
+
+  const beforeFailedImport = storage.getItem('tempo.games')
+  failNextWriteFor = 'tempo.games'
+  await assert.rejects(
+    () => gamesData.saveGamesAndWait([
+      { id: 'imported-failed', opponent: 'beta', color: 'black', result: 'loss', date: '2026-01-02', url: '', timeClass: 'rapid', errors: [] },
+    ]),
+    /Simulated quota error/,
+  )
+  checks += 1
+  equal(storage.getItem('tempo.games'), beforeFailedImport, 'un import non persisté ne doit pas modifier le cache des parties')
+  check(!JSON.parse(values.get('tempo.games')).some((game) => game.id === 'imported-failed'), 'un import échoué ne doit pas apparaître comme sauvegardé')
 
   unsubscribe()
   console.log(`Local storage regression checks: ${checks} assertions passed`)
