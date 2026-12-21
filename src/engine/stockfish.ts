@@ -20,6 +20,7 @@ export class StockfishEngine {
   private waiters: Waiter[] = []
   private lastInfoLine = ''
   private lastInfoDepth = -1
+  private terminated = false
 
   kind: 'wasm' | 'asm' = 'wasm'
 
@@ -80,7 +81,7 @@ export class StockfishEngine {
     try {
       await this.handshake(this.kind === 'wasm' ? 8000 : 20000)
     } catch (err) {
-      if (this.kind === 'asm') throw err
+      if (this.terminated || this.kind === 'asm') throw err
       this.worker.terminate()
       this.waiters = []
       this.worker = this.spawn('asm')
@@ -115,7 +116,13 @@ export class StockfishEngine {
   }
 
   terminate(): void {
+    this.terminated = true
     this.worker.terminate()
+    const pending = this.waiters.splice(0)
+    pending.forEach((waiter) => {
+      clearTimeout(waiter.timer)
+      waiter.reject(new Error('engine terminated'))
+    })
   }
 }
 
