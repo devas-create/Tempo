@@ -50,6 +50,7 @@ try {
   const handshake = second.init()
   second.terminate()
   await assert.rejects(handshake, /engine terminated/)
+  assert.equal(FakeWorker.instances.length, 2, 'termination must not spawn the asm fallback')
   console.log('Stockfish worker lifecycle checks: 5 assertions passed')
 } finally {
   await server.close()
