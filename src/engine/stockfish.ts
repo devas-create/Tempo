@@ -9,6 +9,7 @@ export interface EngineScore {
 interface Waiter {
   test: (line: string) => boolean
   resolve: (line: string) => void
+  reject: (error: Error) => void
   timer: number
 }
 
@@ -39,8 +40,6 @@ export class StockfishEngine {
       const line =
         typeof data === 'string' ? data : typeof (data as { data?: unknown })?.data === 'string' ? (data as { data: string }).data : ''
       if (!line) return
-      // Ne garder que les lignes d'analyse scorées, et retenir la profondeur la plus élevée.
-      // Les messages « info string » ou les lignes incomplètes ne doivent pas écraser la PV utile.
       const depthMatch = line.match(/^info depth (\d+)\b/)
       if (depthMatch && /\bscore (?:cp|mate) -?\d+\b/.test(line)) {
         const infoDepth = Number(depthMatch[1])
@@ -56,6 +55,13 @@ export class StockfishEngine {
         x.resolve(line)
       }
     }
+    w.onerror = () => {
+      const pending = this.waiters.splice(0)
+      pending.forEach((waiter) => {
+        clearTimeout(waiter.timer)
+        waiter.reject(new Error('engine worker error'))
+      })
+    }
     return w
   }
 
@@ -66,7 +72,7 @@ export class StockfishEngine {
         if (i !== -1) this.waiters.splice(i, 1)
         reject(new Error('engine timeout'))
       }, timeoutMs)
-      this.waiters.push({ test, resolve, timer })
+      this.waiters.push({ test, resolve, reject, timer })
     })
   }
 
@@ -97,11 +103,11 @@ export class StockfishEngine {
     const bm = await this.waitFor((l) => l.startsWith('bestmove'), 60000)
     const best = bm.split(' ')[1]
     const bestUci = best && best !== '(none)' ? best : undefined
-    // Stockfish émet la PV sur la même ligne info que son score de profondeur finale.
     const pvMatch = this.lastInfoLine.match(/\bpv\s+(.+)$/)
     const pv = pvMatch?.[1].trim().split(/\s+/).filter(Boolean)
     const m = this.lastInfoLine.match(/score (cp|mate) (-?\d+)/)
-    if (!m) return { cp: 0, mate: null, best: bestUci, pv }
+    // Never turn a missing engine score into a plausible-looking 0 cp evaluation.
+    if (!m) throw new Error('engine returned no score')
     const v = parseInt(m[2], 10)
     return m[1] === 'cp'
       ? { cp: v, mate: null, best: bestUci, pv }

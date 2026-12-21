@@ -70,12 +70,29 @@ export async function restoreBackup(value: unknown): Promise<void> {
     && (settings.tone === 'kind' || settings.tone === 'direct' || settings.tone === 'tech' || settings.tone === 'friend')
     && Number.isFinite(settings.target)
     && typeof settings.pseudo === 'string'
-    && (settings.board === 'tempo' || settings.board === 'classic' || settings.board === 'walnut' || settings.board === 'slate' || settings.board === 'onyx')
+    && (settings.board === 'tempo' || settings.board === 'classic' || settings.board === 'walnut' || settings.board === 'wood' || settings.board === 'violet' || settings.board === 'slate' || settings.board === 'onyx')
   if (!validSettings) throw new Error('Les réglages de cette sauvegarde sont invalides.')
+
+  // Keep a snapshot so a settings write failure cannot leave only part of the profile restored.
+  const previousGames = loadGames()
+  const previousTrainingAttempts = loadTrainingAttempts()
+  const previousSettings = loadSettings()
 
   await setItemsAndWait({ [GAMES_KEY]: backup.games, [TRAINING_KEY]: backup.trainingAttempts })
   saveSettings(settings)
   if (JSON.stringify(loadSettings()) !== JSON.stringify(settings)) {
-    throw new Error('Les réglages n’ont pas pu être restaurés.')
+    try {
+      await setItemsAndWait({
+        [GAMES_KEY]: previousGames,
+        [TRAINING_KEY]: previousTrainingAttempts,
+      })
+      saveSettings(previousSettings)
+      if (JSON.stringify(loadSettings()) !== JSON.stringify(previousSettings)) {
+        throw new Error('Impossible de confirmer la restauration des anciens réglages.')
+      }
+    } catch (rollbackError) {
+      throw new Error(`La restauration a échoué et le retour arrière doit être vérifié : ${String(rollbackError)}`)
+    }
+    throw new Error('Les réglages n’ont pas pu être restaurés. Les anciennes données ont été conservées.')
   }
 }

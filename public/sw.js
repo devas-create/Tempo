@@ -26,12 +26,19 @@ self.addEventListener('fetch', (event) => {
       .then((response) => {
         if (response.ok && (response.type === 'basic' || response.type === 'default')) {
           const copy = response.clone()
-          caches.open(CACHE).then((cache) => cache.put(request, copy))
+          caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {})
         }
         return response
       })
-      .catch(() =>
-        caches.match(request).then((hit) => hit || caches.match('./index.html')),
-      ),
+      .catch(async () => {
+        const cached = await caches.match(request)
+        if (cached) return cached
+        // Only document navigations may fall back to the app shell. Returning HTML
+        // for a missing JS/WASM/CSS asset causes opaque parse and MIME failures.
+        if (request.mode === 'navigate') {
+          return (await caches.match('./index.html')) || Response.error()
+        }
+        return Response.error()
+      }),
   )
 })
