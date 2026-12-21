@@ -45,6 +45,10 @@ export function Concept() {
             <h2 style={{ fontSize: 20 }}>{t('concept.escape')}</h2>
             {list(p.escape)}
           </div>
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, borderColor: 'var(--accent)' }}>
+            <h2 style={{ fontSize: 20 }}>{t('concept.rule')}</h2>
+            <p style={{ margin: 0, fontWeight: 600, fontSize: 16 }}>{p.rule[s.lang]}</p>
+          </div>
           <Link className="btn block" to="/exercices">{t('concept.train')}</Link>
         </div>
       </section>
