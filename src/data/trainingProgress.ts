@@ -1,4 +1,4 @@
-import { getItem, setItem } from './storage'
+import { getItem, setItemAndWait } from './storage'
 import type { DomainKey } from '../analysis/metrics'
 
 export type TrainingOutcome = 'independent' | 'assisted' | 'solution'
@@ -54,20 +54,25 @@ export function loadTrainingAttempts(): TrainingAttempt[] {
 }
 
 /** Enregistre une fin d'exercice, sans transmettre les données hors de l'appareil. */
+// Sérialiser les ajouts : deux fins d'exercice rapprochées ne doivent jamais s'écraser.
+let writeQueue: Promise<void> = Promise.resolve()
+
+/** Enregistre une tentative et ne la confirme qu'après persistance durable. */
 export function recordTrainingAttempt(
   attempt: Omit<TrainingAttempt, 'id' | 'completedAt'>,
-): void {
-  try {
-    const attempts = loadTrainingAttempts()
-    attempts.push({
+): Promise<TrainingAttempt> {
+  const pending = writeQueue.then(async () => {
+    const saved: TrainingAttempt = {
       ...attempt,
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
       completedAt: Date.now(),
-    })
-    setItem(TRAINING_KEY, attempts)
-  } catch {
-    // Le suivi est facultatif : un stockage indisponible ne bloque jamais l'exercice.
-  }
+    }
+    await setItemAndWait(TRAINING_KEY, [...loadTrainingAttempts(), saved])
+    return saved
+  })
+  // Une erreur ne doit pas bloquer les tentatives suivantes dans la file.
+  writeQueue = pending.then(() => undefined, () => undefined)
+  return pending
 }
 
 function independentRate(attempts: TrainingAttempt[]): number {
