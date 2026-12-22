@@ -136,6 +136,39 @@ try {
   equal(storage.getItem('tempo.games'), beforeFailedImport, 'un import non persisté ne doit pas modifier le cache des parties')
   check(!JSON.parse(values.get('tempo.games')).some((game) => game.id === 'imported-failed'), 'un import échoué ne doit pas apparaître comme sauvegardé')
 
+
+  // Les tentatives d'exercices ne sont confirmées qu'après écriture effective.
+  const trainingProgress = await server.ssrLoadModule('/src/data/trainingProgress.ts')
+  await storage.setItemAndWait(trainingProgress.TRAINING_KEY, [])
+  const firstAttempt = {
+    exerciseId: 'lichess:durable-1',
+    theme: 'fork',
+    outcome: 'independent',
+    hintUsed: false,
+    puzzleRating: 1200,
+  }
+  const savedAttempt = await trainingProgress.recordTrainingAttempt(firstAttempt)
+  equal(savedAttempt.exerciseId, 'lichess:durable-1', 'une tentative sauvegardée doit être renvoyée au demandeur')
+  equal(trainingProgress.loadTrainingAttempts().length, 1, 'une tentative confirmée doit apparaître dans la progression')
+  equal(JSON.parse(values.get(trainingProgress.TRAINING_KEY)).length, 1, 'une tentative confirmée doit être persistée dans localStorage')
+
+  failNextWriteFor = trainingProgress.TRAINING_KEY
+  await assert.rejects(
+    () => trainingProgress.recordTrainingAttempt({ ...firstAttempt, exerciseId: 'lichess:failed' }),
+    /Simulated quota error/,
+  )
+  checks += 1
+  equal(trainingProgress.loadTrainingAttempts().length, 1, 'une sauvegarde échouée ne doit pas polluer le cache')
+  equal(JSON.parse(values.get(trainingProgress.TRAINING_KEY)).length, 1, 'une sauvegarde échouée doit préserver les tentatives existantes')
+
+  const concurrent = await Promise.all([
+    trainingProgress.recordTrainingAttempt({ ...firstAttempt, exerciseId: 'lichess:concurrent-a' }),
+    trainingProgress.recordTrainingAttempt({ ...firstAttempt, exerciseId: 'lichess:concurrent-b' }),
+  ])
+  equal(concurrent.length, 2, 'les deux écritures concurrentes doivent être confirmées')
+  equal(trainingProgress.loadTrainingAttempts().length, 3, 'les écritures concurrentes ne doivent perdre aucune tentative')
+  equal(JSON.parse(values.get(trainingProgress.TRAINING_KEY)).length, 3, 'les trois tentatives doivent être durablement persistées')
+
   unsubscribe()
   console.log(`Local storage regression checks: ${checks} assertions passed`)
 } finally {
