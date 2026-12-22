@@ -59,6 +59,7 @@
   .app{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
   .page{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right));padding-bottom:40px}
   .avatar{width:44px;height:44px}
+  .topbar .seg button{min-height:44px}
   .bottom-nav{
     display:flex;
     position:fixed;
