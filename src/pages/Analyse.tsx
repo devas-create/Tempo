@@ -9,6 +9,7 @@ import { liveEval, formatEval, whiteWinPct, type LiveEval } from '../engine/shar
 import { coachLine } from '../coach'
 import { findConcept } from '../data/concepts'
 import { moveAccuracy } from '../analysis/metrics'
+import { rankMoveErrors } from '../analysis/moveReview'
 import type { MsgKey } from '../i18n'
 
 const CAT_COLOR = { blunder: 'var(--bad)', mistake: 'var(--warn)', inaccuracy: 'var(--muted)' } as const
@@ -26,8 +27,8 @@ export function Analyse() {
   const mine = (cp: number) => (game?.color === 'white' ? cp : -cp)
 
   const moments = useMemo(
-    () => (game ? game.errors.filter((e) => e.fen).slice().sort((a, b) => b.lossCp - a.lossCp).slice(0, 3) : []),
-    [game],
+    () => (game ? rankMoveErrors(game.errors.filter((e) => e.fen), cps ?? [], game.color, 3) : []),
+    [game, cps],
   )
   const [pos, setPos] = useState(moments[0]?.ply ?? 0)
   useEffect(() => setPos(moments[0]?.ply ?? 0), [moments])
