@@ -26,8 +26,34 @@ const T: Record<Lang, Record<Tone, string>> = {
   },
 }
 
+/** Décrit uniquement les propriétés tactiques explicitement visibles dans la notation SAN. */
+export function bestMoveHint(lang: Lang, best?: string): string {
+  if (!best) return ''
+  if (best.includes('#')) {
+    return lang === 'fr'
+      ? `Le meilleur coup (${best}) donnait échec et mat : il fallait chercher les coups forcés.`
+      : `The best move (${best}) delivered checkmate: look for forcing moves first.`
+  }
+  if (best.includes('+')) {
+    return lang === 'fr'
+      ? `Le meilleur coup (${best}) donnait échec : une menace forcée était disponible.`
+      : `The best move (${best}) gave check: a forcing threat was available.`
+  }
+  if (best.includes('x')) {
+    return lang === 'fr'
+      ? `Le meilleur coup (${best}) gagnait du matériel par une prise immédiate.`
+      : `The best move (${best}) won material with an immediate capture.`
+  }
+  if (best.startsWith('O-O')) {
+    return lang === 'fr'
+      ? `Le meilleur coup (${best}) mettait le roi à l'abri par le roque.`
+      : `The best move (${best}) sheltered the king by castling.`
+  }
+  return lang === 'fr' ? `Le moteur préférait ${best} dans cette position.` : `The engine preferred ${best} in this position.`
+}
+
 export function coachLine(lang: Lang, tone: Tone, i: CoachInput): string {
-  const best = i.best ? (lang === 'fr' ? `Le meilleur coup était ${i.best}. ` : `The best move was ${i.best}. `) : ''
+  const best = i.best ? bestMoveHint(lang, i.best) + ' ' : ''
   return T[lang][tone]
     .replace('{played}', i.played)
     .replace('{loss}', String(i.lossPct))
