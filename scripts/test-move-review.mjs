@@ -21,6 +21,7 @@ const check = (condition, message) => {
 try {
   const { buildMoveReviews } = await server.ssrLoadModule('/src/analysis/moveReview.ts')
   const { rankMoveErrors } = await server.ssrLoadModule('/src/analysis/moveReview.ts')
+  const { bestMoveHint } = await server.ssrLoadModule('/src/coach.ts')
   const chess = new Chess()
   const fens = [chess.fen()]
   const sans = []
@@ -63,6 +64,10 @@ try {
     2,
   )
   equal(rankedForBlack[0].ply, 2, 'le classement doit être calculé du point de vue du joueur noir')
+  check(bestMoveHint('fr', 'Qh7#').includes('échec et mat'), 'une variante SAN avec # doit expliquer le mat trouvé')
+  check(bestMoveHint('en', 'Qxe5').includes('immediate capture'), 'une prise dans la meilleure SAN doit être expliquée comme telle')
+  check(bestMoveHint('fr', 'O-O').includes('roque'), 'le roque doit être expliqué sans inventer une menace')
+  equal(bestMoveHint('fr', undefined), '', 'sans meilleur coup, ne pas inventer d’explication')
 
   const blackAdvantage = buildMoveReviews(
     ['e4'],
