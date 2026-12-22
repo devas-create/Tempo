@@ -199,8 +199,8 @@ export function Analyse() {
               {branch ? t('a.free') : pos === 0 ? t('a.start') : moveLabel(pos - 1, game.allSans?.[pos - 1] ?? '')} · {turnIsMe ? t('a.yourTurn') : t('a.oppTurn')}
             </span>
             <span className="tabrow">
-              <button className="btn ghost" style={{ padding: '6px 14px' }} onClick={() => setPos(Math.max(0, pos - 1))} aria-label={t('a.prev')}>←</button>
-              <button className="btn ghost" style={{ padding: '6px 14px' }} onClick={() => setPos(Math.min(last, pos + 1))} aria-label={t('a.next')}>→</button>
+              <button className="btn ghost" style={{ padding: '6px 14px', minWidth: 44, minHeight: 44 }} onClick={() => setPos(Math.max(0, pos - 1))} aria-label={t('a.prev')}>←</button>
+              <button className="btn ghost" style={{ padding: '6px 14px', minWidth: 44, minHeight: 44 }} onClick={() => setPos(Math.min(last, pos + 1))} aria-label={t('a.next')}>→</button>
             </span>
           </div>
         </div>
@@ -252,8 +252,8 @@ export function Analyse() {
                 {coachLine(s.lang, s.tone, { category: cur.category, played: cur.san, best: cur.bestSan, lossPct: lossPct(cur) })}
               </p>
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 14 }}>
-                <span><span style={{ color: 'bad' }}>●</span> {t('a.played')} <b className="mono">{cur.san}</b></span>
-                {cur.bestSan && <span><span style={{ color: 'good' }}>●</span> {t('a.best')} <b className="mono">{cur.bestSan}</b></span>}
+                <span><span style={{ color: 'var(--bad)' }}>●</span> {t('a.played')} <b className="mono">{cur.san}</b></span>
+                {cur.bestSan && <span><span style={{ color: 'var(--good)' }}>●</span> {t('a.best')} <b className="mono">{cur.bestSan}</b></span>}
               </div>
               {(() => {
                 const k = findConcept(CONCEPT_FOR[cur.category])
