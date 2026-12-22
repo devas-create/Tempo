@@ -18,6 +18,28 @@ const CONCEPT_FOR: Record<string, string> = { blunder: 'hanging', mistake: 'thre
 
 const moveLabel = (ply: number, san: string) => `${Math.floor(ply / 2) + 1}${ply % 2 ? '...' : '.'} ${san}`
 
+/** Convertit la variante principale UCI en notation lisible, en arrêtant au premier coup invalide. */
+function principalVariationSan(fen: string, pv?: string[]): string[] {
+  if (!pv?.length) return []
+  try {
+    const chess = new Chess(fen)
+    const sans: string[] = []
+    for (const uci of pv.slice(0, 6)) {
+      if (!uci || uci.length < 4) break
+      const move = chess.move({
+        from: uci.slice(0, 2),
+        to: uci.slice(2, 4),
+        promotion: uci[4] || undefined,
+      })
+      if (!move) break
+      sans.push(move.san)
+    }
+    return sans
+  } catch {
+    return []
+  }
+}
+
 export function Analyse() {
   const { id } = useParams()
   const { s, t } = useSettings()
@@ -123,6 +145,8 @@ export function Analyse() {
   const myAcc = sideAcc(true)
   const oppAcc = sideAcc(false)
   const cur = moments.find((m) => m.ply === pos)
+  const storedReview = cur ? game.moves?.find((move) => move.ply === cur.ply) : undefined
+  const pvSan = cur ? principalVariationSan(cur.fen ?? fens[cur.ply], storedReview?.bestPv) : []
   const arrows: Arrow[] = []
   const hl: string[] = []
   if (cur?.bestUci) arrows.push({ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'good' })
@@ -256,6 +280,13 @@ export function Analyse() {
                 <span><span style={{ color: 'var(--bad)' }}>●</span> {t('a.played')} <b className="mono">{cur.san}</b></span>
                 {cur.bestSan && <span><span style={{ color: 'var(--good)' }}>●</span> {t('a.best')} <b className="mono">{cur.bestSan}</b></span>}
               </div>
+              {pvSan.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: 'var(--bg)', borderRadius: 12, padding: 14 }}>
+                  <b style={{ fontSize: 14 }}>{t('a.continuation')}</b>
+                  <p className="mono" style={{ margin: 0, lineHeight: 1.7, overflowWrap: 'anywhere' }}>{pvSan.join(' · ')}</p>
+                  <span className="muted" style={{ fontSize: 12 }}>{t('a.continuationHint')}</span>
+                </div>
+              )}
               {(() => {
                 const k = findConcept(CONCEPT_FOR[cur.category])
                 if (!k) return null
