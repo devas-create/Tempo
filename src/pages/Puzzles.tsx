@@ -243,7 +243,7 @@ export function Puzzles() {
               onMove={phase === 'playing' ? onMove : undefined}
             />
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, padding: '0 4px 2px', fontSize: 14 }}>
-              <span style={{ fontWeight: 600 }}>{t(flip ? 'x.blackToMove' : 'x.whiteToMove')}</span>
+              <span style={{ fontWeight: 600 }}>{t(fen.split(' ')[1] === 'b' ? 'x.blackToMove' : 'x.whiteToMove')}</span>
               <span className="muted">{t('p.rating').replace('{n}', String(puzzle.rating))}</span>
             </div>
           </div>
