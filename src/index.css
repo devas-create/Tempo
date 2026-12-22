@@ -67,7 +67,7 @@
     z-index:50;
     background:var(--surface);
     border-top:1px solid var(--line);
-    padding:6px max(8px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-right));
+    padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
     justify-content:space-around;
   }
   .bottom-nav a{
