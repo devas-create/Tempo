@@ -124,13 +124,17 @@ export function principalVariationSan(fen: string, pv?: string[], maxPlies = 6):
     const sans: string[] = []
     for (const uci of pv.slice(0, maxPlies)) {
       if (!uci || uci.length < 4) break
-      const move = chess.move({
-        from: uci.slice(0, 2),
-        to: uci.slice(2, 4),
-        promotion: uci[4] || undefined,
-      })
-      if (!move) break
-      sans.push(move.san)
+      try {
+        const move = chess.move({
+          from: uci.slice(0, 2),
+          to: uci.slice(2, 4),
+          promotion: uci[4] || undefined,
+        })
+        if (!move) break
+        sans.push(move.san)
+      } catch {
+        break
+      }
     }
     return sans
   } catch {
