@@ -39,6 +39,20 @@ export function Analyse() {
     const touch = e.touches[0]
     swipeStart.current = { x: touch.clientX, y: touch.clientY }
   }
+  const navigateMoment = (direction: -1 | 1) => {
+    const currentIndex = moments.findIndex((moment) => moment.ply === pos)
+    if (currentIndex >= 0) {
+      const target = moments[currentIndex + direction]
+      if (target) setPos(target.ply)
+      return
+    }
+    // Si l'utilisateur a parcouru les coups manuellement, rejoindre le prochain moment clé.
+    const target = direction > 0
+      ? moments.find((moment) => moment.ply > pos)
+      : moments.slice().reverse().find((moment) => moment.ply < pos)
+    if (target) setPos(target.ply)
+  }
+
   const onSwipeEnd = (e: React.TouchEvent) => {
     const start = swipeStart.current
     swipeStart.current = null
@@ -47,8 +61,7 @@ export function Analyse() {
     const dx = touch.clientX - start.x
     const dy = touch.clientY - start.y
     if (Math.abs(dx) < 56 || Math.abs(dx) < 1.6 * Math.abs(dy)) return
-    if (dx < 0) setPos((p) => Math.min(last, p + 1))
-    else setPos((p) => Math.max(0, p - 1))
+    navigateMoment(dx < 0 ? 1 : -1)
   }
 
   useEffect(() => {
