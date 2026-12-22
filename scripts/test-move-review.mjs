@@ -22,6 +22,7 @@ try {
   const { buildMoveReviews } = await server.ssrLoadModule('/src/analysis/moveReview.ts')
   const { rankMoveErrors } = await server.ssrLoadModule('/src/analysis/moveReview.ts')
   const { bestMoveHint } = await server.ssrLoadModule('/src/coach.ts')
+  const { principalVariationSan } = await server.ssrLoadModule('/src/analysis/moveReview.ts')
   const chess = new Chess()
   const fens = [chess.fen()]
   const sans = []
@@ -49,6 +50,10 @@ try {
   check(reviews[1].lossCp > 0, 'la perte doit être calculée du point de vue du camp qui joue, ici les Noirs')
   equal(reviews[1].bestSan, 'e5', 'la meilleure réponse des Noirs doit être affichée correctement')
   equal(reviews[0].category, null, 'un coup qui conserve l’évaluation ne doit pas être une erreur')
+  equal(principalVariationSan(fens[0], ['e2e4', 'e7e5', 'g1f3']).join(' '), 'e4 e5 Nf3', 'la variante UCI doit être convertie en SAN en rejouant les coups')
+  equal(principalVariationSan(fens[0], ['e2e4', 'e7e5', 'g1f3'], 2).length, 2, 'la longueur de variante doit respecter la limite demandée')
+  equal(principalVariationSan(fens[0], ['e2e4', 'a1a8']).join(' '), 'e4', 'la conversion doit s’arrêter au premier coup illégal')
+  equal(principalVariationSan(fens[0], undefined).length, 0, 'une variante absente doit produire une liste vide')
 
   const ranked = rankMoveErrors(
     [{ ply: 0, lossCp: 500 }, { ply: 2, lossCp: 300 }],

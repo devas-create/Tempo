@@ -115,3 +115,25 @@ export function buildMoveReviews(
     }
   })
 }
+
+/** Convertit une variante principale UCI en SAN, sans exposer de coups illégaux. */
+export function principalVariationSan(fen: string, pv?: string[], maxPlies = 6): string[] {
+  if (!pv?.length || maxPlies <= 0) return []
+  try {
+    const chess = new Chess(fen)
+    const sans: string[] = []
+    for (const uci of pv.slice(0, maxPlies)) {
+      if (!uci || uci.length < 4) break
+      const move = chess.move({
+        from: uci.slice(0, 2),
+        to: uci.slice(2, 4),
+        promotion: uci[4] || undefined,
+      })
+      if (!move) break
+      sans.push(move.san)
+    }
+    return sans
+  } catch {
+    return []
+  }
+}

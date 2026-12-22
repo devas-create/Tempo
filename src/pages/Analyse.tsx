@@ -9,7 +9,7 @@ import { liveEval, formatEval, whiteWinPct, type LiveEval } from '../engine/shar
 import { coachLine } from '../coach'
 import { findConcept } from '../data/concepts'
 import { moveAccuracy } from '../analysis/metrics'
-import { rankMoveErrors } from '../analysis/moveReview'
+import { principalVariationSan, rankMoveErrors } from '../analysis/moveReview'
 import type { MsgKey } from '../i18n'
 
 const CAT_COLOR = { blunder: 'var(--bad)', mistake: 'var(--warn)', inaccuracy: 'var(--muted)' } as const
@@ -18,27 +18,6 @@ const CONCEPT_FOR: Record<string, string> = { blunder: 'hanging', mistake: 'thre
 
 const moveLabel = (ply: number, san: string) => `${Math.floor(ply / 2) + 1}${ply % 2 ? '...' : '.'} ${san}`
 
-/** Convertit la variante principale UCI en notation lisible, en arrêtant au premier coup invalide. */
-function principalVariationSan(fen: string, pv?: string[]): string[] {
-  if (!pv?.length) return []
-  try {
-    const chess = new Chess(fen)
-    const sans: string[] = []
-    for (const uci of pv.slice(0, 6)) {
-      if (!uci || uci.length < 4) break
-      const move = chess.move({
-        from: uci.slice(0, 2),
-        to: uci.slice(2, 4),
-        promotion: uci[4] || undefined,
-      })
-      if (!move) break
-      sans.push(move.san)
-    }
-    return sans
-  } catch {
-    return []
-  }
-}
 
 export function Analyse() {
   const { id } = useParams()
