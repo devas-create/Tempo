@@ -337,7 +337,7 @@ try {
   storage.setItem(training.TRAINING_KEY, [attempts[0], { ...attempts[1], outcome: 'invalid' }, null])
   equal(training.loadTrainingAttempts().length, 1, 'les tentatives locales invalides doivent être filtrées')
   const beforeRecord = training.loadTrainingAttempts().length
-  training.recordTrainingAttempt({ exerciseId: 'recorded', theme: 'fork', outcome: 'independent', hintUsed: false })
+  await training.recordTrainingAttempt({ exerciseId: 'recorded', theme: 'fork', outcome: 'independent', hintUsed: false })
   equal(training.loadTrainingAttempts().length, beforeRecord + 1, 'une tentative terminée doit être conservée localement')
 
   // Sauvegarde : export, restauration, validation et rollback en cas d'échec d'écriture.

@@ -47,6 +47,9 @@ export function Puzzles() {
   const mistakes = useRef(0)
   const hintUsed = useRef(false)
   const recorded = useRef(false)
+  const saving = useRef(false)
+  const pendingOutcome = useRef<'independent' | 'assisted' | 'solution' | null>(null)
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const requestId = useRef(0)
   const abort = useRef<AbortController | null>(null)
   const timer = useRef<number | undefined>(undefined)
@@ -69,6 +72,9 @@ export function Puzzles() {
     mistakes.current = 0
     hintUsed.current = false
     recorded.current = false
+    saving.current = false
+    pendingOutcome.current = null
+    setSaveState('idle')
 
     const attempts = loadTrainingAttempts()
     const progress = summarizeTrainingProgress(attempts)
@@ -107,16 +113,32 @@ export function Puzzles() {
     }
   }, [load])
 
-  const record = (outcome: 'independent' | 'assisted' | 'solution') => {
-    if (!puzzle || !plan || recorded.current) return
-    recorded.current = true
-    recordTrainingAttempt({
-      exerciseId: `lichess:${puzzle.id}`,
-      theme: plan.theme ?? plan.angle,
-      outcome,
-      hintUsed: hintUsed.current,
-      puzzleRating: puzzle.rating,
-    })
+  const record = async (outcome: 'independent' | 'assisted' | 'solution') => {
+    if (!puzzle || !plan || recorded.current || saving.current) return
+    pendingOutcome.current = outcome
+    saving.current = true
+    setSaveState('saving')
+    const exerciseRequest = requestId.current
+    try {
+      await recordTrainingAttempt({
+        exerciseId: `lichess:${puzzle.id}`,
+        theme: plan.theme ?? plan.angle,
+        outcome,
+        hintUsed: hintUsed.current,
+        puzzleRating: puzzle.rating,
+      })
+      if (exerciseRequest !== requestId.current) return
+      recorded.current = true
+      setSaveState('saved')
+    } catch {
+      if (exerciseRequest === requestId.current) setSaveState('error')
+    } finally {
+      saving.current = false
+    }
+  }
+
+  const retryRecord = () => {
+    if (pendingOutcome.current) void record(pendingOutcome.current)
   }
 
   const onMove = (from: string, to: string, promotion?: string) => {
@@ -138,7 +160,7 @@ export function Puzzles() {
     setFen(game.fen())
     const next = step + 1
     if (next >= puzzle.solution.length || game.isCheckmate()) {
-      record(mistakes.current === 0 && !hintUsed.current ? 'independent' : 'assisted')
+      void record(mistakes.current === 0 && !hintUsed.current ? 'independent' : 'assisted')
       setStep(next)
       setPhase('solved')
       return true
@@ -169,7 +191,7 @@ export function Puzzles() {
       }
     }
     setSolutionLine(line.join(' '))
-    record('solution')
+    void record('solution')
     setPhase('solution')
   }
 
@@ -250,7 +272,15 @@ export function Puzzles() {
                 <p className="muted" style={{ margin: 0 }}>
                   {t('p.themes').replace('{list}', puzzle.themes.map((theme) => PUZZLE_THEMES.find((item) => item.angle === theme)?.[s.lang] ?? theme).join(', '))}
                 </p>
-                <button className="btn block" onClick={() => void load(choice)}>{t('p.next')}</button>
+                {saveState === 'saving' && <p className="muted" role="status" style={{ margin: 0 }}>{t('p.savePending')}</p>}
+                {saveState === 'error' && (
+                  <div role="alert" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <p style={{ margin: 0, color: 'var(--bad)' }}>{t('p.saveError')}</p>
+                    <button className="btn ghost" onClick={retryRecord}>{t('p.saveRetry')}</button>
+                  </div>
+                )}
+                {saveState === 'saved' && <p className="muted" role="status" style={{ margin: 0 }}>{t('p.saveDone')}</p>}
+                <button className="btn block" disabled={saveState !== 'saved'} onClick={() => void load(choice)}>{t('p.next')}</button>
               </div>
             )}
             <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('p.source')}</p>
