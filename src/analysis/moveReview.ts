@@ -20,6 +20,29 @@ export interface MoveReview {
   afterMate: number | null
 }
 
+/** Classe les erreurs selon la perte de chances de gain, pas selon les centipions bruts.
+ * Les scores de mat sont volontairement saturés en centipions : leur écart n'est pas une
+ * mesure comparable à une perte matérielle ou positionnelle classique.
+ */
+export function rankMoveErrors<T extends { ply: number; lossCp: number }>(
+  errors: T[],
+  allCp: number[],
+  playerColor: 'white' | 'black',
+  limit = 3,
+): T[] {
+  const sign = playerColor === 'white' ? 1 : -1
+  const loss = (error: T) => {
+    const before = allCp[error.ply]
+    const after = allCp[error.ply + 1]
+    if (Number.isFinite(before) && Number.isFinite(after)) {
+      return Math.max(0, winPercent(before * sign) - winPercent(after * sign))
+    }
+    // Compatibilité avec les anciennes parties qui n'ont pas la courbe complète.
+    return error.lossCp
+  }
+  return errors.slice().sort((a, b) => loss(b) - loss(a)).slice(0, Math.max(0, limit))
+}
+
 export interface MovePositionAnalysis {
   cp: number // évaluation absolue, du point de vue des Blancs
   turn: 'w' | 'b'

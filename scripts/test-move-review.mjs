@@ -20,6 +20,7 @@ const check = (condition, message) => {
 
 try {
   const { buildMoveReviews } = await server.ssrLoadModule('/src/analysis/moveReview.ts')
+  const { rankMoveErrors } = await server.ssrLoadModule('/src/analysis/moveReview.ts')
   const chess = new Chess()
   const fens = [chess.fen()]
   const sans = []
@@ -47,6 +48,21 @@ try {
   check(reviews[1].lossCp > 0, 'la perte doit être calculée du point de vue du camp qui joue, ici les Noirs')
   equal(reviews[1].bestSan, 'e5', 'la meilleure réponse des Noirs doit être affichée correctement')
   equal(reviews[0].category, null, 'un coup qui conserve l’évaluation ne doit pas être une erreur')
+
+  const ranked = rankMoveErrors(
+    [{ ply: 0, lossCp: 500 }, { ply: 2, lossCp: 300 }],
+    [1000, 500, 100, -200],
+    'white',
+    2,
+  )
+  equal(ranked[0].ply, 2, 'le classement doit privilégier la perte de chances de gain, pas les centipions bruts')
+  const rankedForBlack = rankMoveErrors(
+    [{ ply: 0, lossCp: 100 }, { ply: 2, lossCp: 300 }],
+    [-1000, -500, -100, 200],
+    'black',
+    2,
+  )
+  equal(rankedForBlack[0].ply, 2, 'le classement doit être calculé du point de vue du joueur noir')
 
   const blackAdvantage = buildMoveReviews(
     ['e4'],
