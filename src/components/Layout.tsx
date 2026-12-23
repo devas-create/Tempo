@@ -3,6 +3,11 @@ import { useSettings } from '../SettingsProvider'
 import { Logo } from './Logo'
 
 const NAV_ICONS: Record<string, React.ReactNode> = {
+  '/jouer': (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 4h12v16H6z" /><path d="M9 8h6M9 12h6M9 16h3" />
+    </svg>
+  ),
   '/bilan': (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 20h16" />
@@ -33,6 +38,7 @@ const NAV_ICONS: Record<string, React.ReactNode> = {
 }
 
 const NAV_ITEMS = [
+  { to: '/jouer', key: 'nav.play' },
   { to: '/bilan', key: 'nav.bilan' },
   { to: '/parties', key: 'nav.games' },
   { to: '/exercices', key: 'nav.train' },
@@ -53,6 +59,9 @@ export function Layout() {
               <span>Tempo</span>
             </Link>
             <nav className="nav">
+              <NavLink to="/jouer" className={navClass}>
+                {t('nav.play')}
+              </NavLink>
               <NavLink to="/bilan" className={navClass}>
                 {t('nav.bilan')}
               </NavLink>

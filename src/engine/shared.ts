@@ -15,7 +15,6 @@ export function getEngine(): Promise<StockfishEngine> {
       engine = e
       return e
     }).catch((error) => {
-      // Si les deux workers échouent à démarrer, ne pas laisser le worker ASM orphelin.
       e.terminate()
       if (ready === pending) ready = null
       throw error
@@ -27,12 +26,11 @@ export function getEngine(): Promise<StockfishEngine> {
 
 export interface LiveEval {
   whiteCp: number
-  mate: number | null // positif : les Blancs mattent
+  mate: number | null
   bestUci?: string
   turn: 'w' | 'b'
 }
 
-/** Convertit le score du moteur dans le repère des Blancs. */
 async function evaluateWithEngine(e: StockfishEngine, fen: string, depth: number): Promise<LiveEval> {
   const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w'
   const score = await e.evalPosition(fen, depth)
@@ -40,7 +38,6 @@ async function evaluateWithEngine(e: StockfishEngine, fen: string, depth: number
   return { whiteCp: toWhiteCp(score, turn), mate, bestUci: score.best, turn }
 }
 
-/** Évalue une position ; les demandes en attente sont remplacées par la plus récente. */
 export function liveEval(fen: string, depth = 12): Promise<LiveEval> {
   const requestId = ++latestLiveEvalRequest
   const run = async (): Promise<LiveEval> => {
@@ -54,12 +51,6 @@ export function liveEval(fen: string, depth = 12): Promise<LiveEval> {
   return p
 }
 
-/**
- * Évalue un groupe de positions dans une seule entrée de file.
- * Les comparaisons (ex. meilleur coup contre coup joué) doivent rester atomiques :
- * une demande live plus récente peut remplacer le groupe s'il attend encore, mais
- * ne doit pas annuler l'une de ses positions une fois le groupe commencé.
- */
 export function liveEvalBatch(fens: string[], depth = 12): Promise<LiveEval[]> {
   const requestId = ++latestLiveEvalRequest
   const run = async (): Promise<LiveEval[]> => {
@@ -67,9 +58,7 @@ export function liveEvalBatch(fens: string[], depth = 12): Promise<LiveEval[]> {
     const e = await getEngine()
     if (requestId !== latestLiveEvalRequest) throw new Error('evaluation superseded')
     const results: LiveEval[] = []
-    for (const fen of fens) {
-      results.push(await evaluateWithEngine(e, fen, depth))
-    }
+    for (const fen of fens) results.push(await evaluateWithEngine(e, fen, depth))
     return results
   }
   const p = chain.then(run, run)
@@ -84,4 +73,19 @@ export function formatEval(ev: { whiteCp: number; mate: number | null }): string
   if (ev.mate !== null) return (ev.mate > 0 ? '+' : '−') + 'M' + Math.abs(ev.mate)
   const v = ev.whiteCp / 100
   return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1)
+}
+
+/** Choisit un coup sans laisser les évaluations live annuler un tour de bot en attente. */
+export function chooseBotMove(fen: string, depth: number, skillLevel: number): Promise<string> {
+  const run = async (): Promise<string> => {
+    const e = await getEngine()
+    const result = await e.evalPosition(fen, depth, skillLevel)
+    if (!result.best) throw new Error('engine returned no legal move')
+    return result.best
+  }
+  // Les coups du bot sont des actions de jeu : ils doivent être sérialisés avec les analyses,
+  // mais ne doivent pas être remplacés par la politique « dernière analyse gagnante ».
+  const p = chain.then(run, run)
+  chain = p.catch(() => undefined)
+  return p
 }
