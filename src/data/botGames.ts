@@ -25,7 +25,7 @@ export function loadBotGames(): BotGameRecord[] {
     && (item.result === 'win' || item.result === 'loss' || item.result === 'draw')
     && typeof item.pgn === 'string'
     && Array.isArray(item.moves)
-    && item.moves.every((move) => typeof move === 'string'))
+    && item.moves.every((move: unknown) => typeof move === 'string'))
 }
 
 export async function saveBotGame(record: BotGameRecord): Promise<void> {
