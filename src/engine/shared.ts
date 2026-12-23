@@ -90,7 +90,7 @@ export function formatEval(ev: { whiteCp: number; mate: number | null }): string
 /** Choisit un coup pour un bot en réutilisant le moteur partagé et sa file de commandes. */
 export function chooseBotMove(fen: string, depth: number, skillLevel: number, multiPv = 1): Promise<import('./stockfish').EngineScore> {
   const requestId = ++latestLiveEvalRequest
-  const run = async (): Promise<string> => {
+  const run = async (): Promise<import('./stockfish').EngineScore> => {
     if (requestId !== latestLiveEvalRequest) throw new Error('bot move superseded')
     const e = await getEngine()
     if (requestId !== latestLiveEvalRequest) throw new Error('bot move superseded')
