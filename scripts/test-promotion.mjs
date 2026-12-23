@@ -27,7 +27,7 @@ try {
     assert.equal(game.get('a8').type, promotion, `selected ${promotion} appears on board`)
   }
 
-  console.log('Promotion selection checks: 13 assertions passed')
+  console.log('Promotion selection checks: 14 assertions passed')
 } finally {
   await server.close()
 }
