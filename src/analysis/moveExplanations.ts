@@ -47,6 +47,9 @@ export type MotifId =
   | 'seventhRank'
   | 'outpost'
   | 'exchange'
+  | 'battery'
+  | 'trappedPiece'
+  | 'kingAttack'
 
 export interface ExplanationFact {
   text: string
@@ -129,6 +132,9 @@ export const MOTIF_LABELS: Record<MotifId, Record<Lang, string>> = {
   seventhRank: { fr: '7e rangée', en: 'Seventh rank' },
   outpost: { fr: 'Avant-poste', en: 'Outpost' },
   exchange: { fr: 'Échange gagnant', en: 'Won exchange' },
+  battery: { fr: 'Batterie de tours', en: 'Rook battery' },
+  trappedPiece: { fr: 'Pièce prisonnière', en: 'Trapped piece' },
+  kingAttack: { fr: 'Attaque sur le roi', en: 'King attack' },
 }
 
 /** Concept pédagogique lié au motif (pour le lien « en savoir plus »). */
@@ -158,6 +164,9 @@ export const motifConcept = (motif: MotifId): string | undefined =>
     seventhRank: undefined,
     outpost: undefined,
     exchange: undefined,
+    battery: undefined,
+    trappedPiece: 'hanging',
+    kingAttack: 'king',
   })[motif]
 
 const TIPS: Partial<Record<MotifId, Record<Lang, string>>> = {
@@ -786,6 +795,183 @@ const bishopHomeBlocked = (fen: string, color: 'w' | 'b'): Square | null => {
   }
 }
 
+/** Batterie : deux tours de `color` doublées sur la même colonne, sans pièce entre elles. */
+const rookBattery = (afterFen: string, played: PieceLike): boolean => {
+  try {
+    if (played.piece !== 'r') return false
+    const game = new Chess(afterFen)
+    const file = played.to.charCodeAt(0) - 97
+    const rooks = game.board().flat().filter((cell): cell is NonNullable<typeof cell> => !!cell && cell.color === played.color && cell.type === 'r' && cell.square.charCodeAt(0) - 97 === file)
+    if (rooks.length < 2) return false
+    const ranks = rooks.map((cell) => Number(cell.square[1])).sort((a, b) => a - b)
+    for (let r = ranks[0] + 1; r < ranks[ranks.length - 1]; r++) {
+      if (game.get(('abcdefgh'[file] + String(r)) as Square)) return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** La tour se place directement derrière un pion passé ami (règle de Tarrasch). */
+const rookBehindPassedPawn = (afterFen: string, played: PieceLike): boolean => {
+  try {
+    if (played.piece !== 'r') return false
+    const game = new Chess(afterFen)
+    const file = played.to[0]
+    const rank = Number(played.to[1])
+    const pawnRank = played.color === 'w' ? rank + 1 : rank - 1
+    if (pawnRank < 1 || pawnRank > 8) return false
+    const pawn = game.get((file + String(pawnRank)) as Square)
+    if (!pawn || pawn.color !== played.color || pawn.type !== 'p') return false
+    return isPassedPawn(afterFen, (file + String(pawnRank)) as Square, played.color)
+  } catch {
+    return false
+  }
+}
+
+/** Prise à valeur égale alors qu'on mène déjà au matériel : l'échange favorable. */
+const favorableTrade = (played: PieceLike, beforeDiff: number): boolean =>
+  !!played && !!played.captured && beforeDiff > 0 && PIECE_VALUE[played.captured] === PIECE_VALUE[played.piece]
+
+/** Pièce prisonnière : attaquée par moins cher, toutes ses cases de fuite restent attaquées. */
+const findTrappedPiece = (afterFen: string, color: 'w' | 'b'): { square: Square; type: string } | null => {
+  try {
+    const game = new Chess(afterFen)
+    const theirColor = otherColor(color)
+    for (const cell of game.board().flat()) {
+      if (!cell || cell.color !== color || cell.type === 'k' || cell.type === 'p') continue
+      const attackers = game.attackers(cell.square, theirColor)
+      const cheapest = Math.min(...attackers.map((sq) => PIECE_VALUE[game.get(sq)?.type ?? 'k']))
+      if (attackers.length === 0 || cheapest >= PIECE_VALUE[cell.type]) continue
+      const escapes = game.moves({ square: cell.square, verbose: true })
+      if (escapes.length === 0) continue
+      const allCovered = escapes.every((move) => game.attackers(move.to as Square, theirColor).length > 0)
+      if (allCovered) return { square: cell.square, type: cell.type }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/** Nombre de pièces adverses distinctes qui visent les cases autour de notre roi. */
+const kingAttackersCount = (afterFen: string, color: 'w' | 'b'): number => {
+  try {
+    const game = new Chess(afterFen)
+    const theirColor = otherColor(color)
+    const king = game.board().flat().find((cell) => cell && cell.color === color && cell.type === 'k')
+    if (!king) return 0
+    const file = king.square.charCodeAt(0) - 97
+    const rank = Number(king.square[1])
+    const attackers = new Set<string>()
+    for (let df = -1; df <= 1; df++) {
+      for (let dr = -1; dr <= 1; dr++) {
+        const f = file + df
+        const r = rank + dr
+        if (f < 0 || f > 7 || r < 1 || r > 8 || (df === 0 && dr === 0)) continue
+        for (const sq of game.attackers(('abcdefgh'[f] + String(r)) as Square, theirColor)) {
+          const piece = game.get(sq)
+          if (piece && piece.type !== 'k') attackers.add(sq)
+        }
+      }
+    }
+    return attackers.size
+  } catch {
+    return 0
+  }
+}
+
+/** Tour adverse postée sur notre 2e rangée : elle attaque les pions restés à la maison. */
+const enemyRookOnSecondRank = (afterFen: string, color: 'w' | 'b'): Square | null => {
+  try {
+    const game = new Chess(afterFen)
+    const targetRank = color === 'w' ? '2' : '7'
+    const rook = game.board().flat().find((cell) => cell && cell.color !== color && cell.type === 'r' && cell.square[1] === targetRank)
+    return rook?.square ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Pièce mineure adverse installée dans notre camp, que nos pions ne pourront jamais chasser. */
+const enemyMinorInHole = (afterFen: string, color: 'w' | 'b'): { square: Square; type: string } | null => {
+  try {
+    const game = new Chess(afterFen)
+    const board = game.board()
+    const rows = color === 'w' ? [4, 3, 2] : [3, 4, 5]
+    for (const row of rows) {
+      for (let file = 1; file <= 6; file++) {
+        const cell = board[row][file]
+        if (!cell || cell.color === color || (cell.type !== 'n' && cell.type !== 'b')) continue
+        const occupiedNear = board.flat().some((pawn) => pawn && pawn.color === color && pawn.type === 'p' && Math.abs(pawn.square.charCodeAt(0) - 97 - file) <= 1)
+        if (occupiedNear) continue
+        return { square: cell.square, type: cell.type }
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/** Danger de pat : on mène gros mais l'adversaire n'a presque plus de coups légaux. */
+const stalemateRiskMoves = (afterGame: Chess, diff: number): number | null => {
+  try {
+    if (diff < 5 || afterGame.isCheckmate()) return null
+    const moves = afterGame.moves().length
+    return moves >= 1 && moves <= 2 ? moves : null
+  } catch {
+    return null
+  }
+}
+
+/** Majorité de pions sur une aile : renvoie l'aile ou null. */
+const pawnMajorityWing = (afterFen: string, color: 'w' | 'b'): 'queenside' | 'kingside' | null => {
+  try {
+    const game = new Chess(afterFen)
+    const count = (c: 'w' | 'b', wing: 'q' | 'k') =>
+      game.board().flat().filter((cell) => cell && cell.color === c && cell.type === 'p' && (wing === 'q' ? cell.square.charCodeAt(0) - 97 <= 3 : cell.square.charCodeAt(0) - 97 >= 4)).length
+    if (count(color, 'q') - count(otherColor(color), 'q') >= 2) return 'queenside'
+    if (count(color, 'k') - count(otherColor(color), 'k') >= 2) return 'kingside'
+    return null
+  } catch {
+    return null
+  }
+}
+
+/** Nombre d'îlots de pions (groupes de pions sur des fichiers non adjacents). */
+const pawnIslandCount = (afterFen: string, color: 'w' | 'b'): number => {
+  try {
+    const game = new Chess(afterFen)
+    const files = [...new Set(game.board().flat().filter((cell): cell is NonNullable<typeof cell> => !!cell && cell.color === color && cell.type === 'p').map((cell) => cell.square.charCodeAt(0) - 97))].sort((a, b) => a - b)
+    let islands = 0
+    let prev = -2
+    for (const file of files) {
+      if (file !== prev + 1) islands += 1
+      prev = file
+    }
+    return islands
+  } catch {
+    return 0
+  }
+}
+
+/** Le roi est-il loin du centre en finale (distance de Tchebychev > 2) ? */
+const kingFarFromCenter = (afterFen: string, color: 'w' | 'b'): Square | null => {
+  try {
+    const game = new Chess(afterFen)
+    const king = game.board().flat().find((cell) => cell && cell.color === color && cell.type === 'k')
+    if (!king) return null
+    const file = king.square.charCodeAt(0) - 97
+    const rank = Number(king.square[1])
+    const dist = Math.min(...[3, 4].flatMap((cf) => [3, 4].map((cr) => Math.max(Math.abs(file - cf), Math.abs(rank - cr)))))
+    return dist > 2 ? king.square : null
+  } catch {
+    return null
+  }
+}
+
 export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explanation {
   const my = (cp: number) => (input.color === 'white' ? cp : -cp)
   const before = winPercent(my(input.beforeCp))
@@ -882,11 +1068,36 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           'outpost',
         )
       }
+      if (played.piece === 'r' && afterGame && rookBattery(afterFen, played)) {
+        addFact(
+          lang === 'fr'
+            ? `Batterie de tours sur la colonne ${played.to[0]} : la deuxième appuie la première, c'est une pression très difficile à défendre.`
+            : `Rook battery on the ${played.to[0]}-file: the second rook backs up the first, very hard to defend.`,
+          'battery',
+        )
+      }
+      if (played.piece === 'r' && rookBehindPassedPawn(afterFen, played)) {
+        addFact(
+          lang === 'fr'
+            ? `Ta tour se place derrière ton pion passé : c'est la règle d'or (Tarrasch) — derrière, elle le pousse et le protège à la fois.`
+            : `Your rook goes behind your passed pawn: the golden rule (Tarrasch) — from behind, it pushes and protects it at once.`,
+          'passedPawn',
+        )
+      }
       if (played.promotion) {
         addFact(lang === 'fr' ? 'La promotion se concrétise : bon calcul.' : 'The promotion is coming: well calculated.', 'promotion')
       }
       if (played.captured) {
         addFact(lang === 'fr' ? `Bonne prise : ${aPiece(lang, played.captured)} adverse tombe sans contrepartie.` : `Good capture: you win ${aPiece(lang, played.captured)} for free.`, 'goodMove')
+        const beforeDiff = materialBalancePawns(input.fen, myColor)
+        if (favorableTrade(played, beforeDiff)) {
+          addFact(
+            lang === 'fr'
+              ? `Tu es déjà en avance au matériel : échange pièces contre pièces, chaque échange te rapproche de la victoire.`
+              : `You are already ahead in material: trade piece for piece, every trade brings the win closer.`,
+            'exchange',
+          )
+        }
         if (winsExchange(played)) {
           addFact(
             lang === 'fr'
@@ -1155,6 +1366,45 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       )
     }
 
+    // 10d. Pièce adverse prisonnière (aucune fuite sûre) : une cible à venir.
+    if (afterGame) {
+      const trapped = findTrappedPiece(afterGame.fen(), otherColor(myColor))
+      if (trapped) {
+        addFact(
+          lang === 'fr'
+            ? `${aPiece(lang, trapped.type)[0].toUpperCase() + aPiece(lang, trapped.type).slice(1)} adverse en ${trapped.square} est prisonnier : toutes ses cases de fuite restent contrôlées — attaque-le ou ignore-le, il ne peut plus bouger sans se perdre.`
+            : `The enemy ${PIECE_NAMES.en[trapped.type as PieceType]} on ${trapped.square} is trapped: every escape square stays covered — attack it or ignore it, it can no longer move without being lost.`,
+          'trappedPiece',
+        )
+      }
+    }
+
+    // 10e. Plusieurs pièces adverses visent les cases autour de notre roi.
+    if (afterGame) {
+      const attackers = kingAttackersCount(afterGame.fen(), myColor)
+      if (attackers >= 3) {
+        addFact(
+          lang === 'fr'
+            ? `${attackers} pièces adverses visent les cases autour de ton roi : l'attaque se prépare, renforce ta sécurité ou contre-attaque avant qu'il ne soit trop tard.`
+            : `${attackers} enemy pieces aim at the squares around your king: the attack is building up, shore up your safety or counterattack before it is too late.`,
+          'kingAttack',
+        )
+      }
+    }
+
+    // 10f. Pièce mineure adverse installée dans une case que nos pions ne peuvent plus contester.
+    if (afterGame) {
+      const settler = enemyMinorInHole(afterGame.fen(), myColor)
+      if (settler) {
+        addFact(
+          lang === 'fr'
+            ? `${aPiece(lang, settler.type)[0].toUpperCase() + aPiece(lang, settler.type).slice(1)} adverse s'est installé en ${settler.square} : aucun de tes pions ne pourra le chasser — échange-le ou attaque-le avec une pièce.`
+            : `The enemy ${PIECE_NAMES.en[settler.type as PieceType]} has settled on ${settler.square}: none of your pawns can ever chase it away — trade it off or attack it with a piece.`,
+          'outpost',
+        )
+      }
+    }
+
     // 11. Pièce clouée après le coup (elle ne peut plus bouger).
     if (afterGame) {
       const pins = pinnedAgainstMe(afterGame.fen(), myColor)
@@ -1211,7 +1461,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
 
   const contextCandidates: string[] = []
   const pushContext = (guard: boolean, text: string) => {
-    if (guard && contextCandidates.length < 6) contextCandidates.push(text)
+    if (guard && contextCandidates.length < 8) contextCandidates.push(text)
   }
 
   const diff = materialBalancePawns(afterFen, myColor)
@@ -1237,6 +1487,15 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     )
   }
 
+  const stalemateMoves = stalemateRiskMoves(afterGame as Chess, Math.abs(diff))
+  if (stalemateMoves !== null) {
+    pushContext(
+      true,
+      lang === 'fr'
+        ? `Tu gagnes largement, mais ton adversaire n'a plus que ${stalemateMoves} coup${stalemateMoves > 1 ? 's' : ''} ${stalemateMoves > 1 ? 'légaux' : 'légal'} : attention au pat — il ne doit jamais rester sans coup.`
+        : `You are winning big, but your opponent has only ${stalemateMoves} legal move${stalemateMoves > 1 ? 's' : ''} left: beware of stalemate — never leave them moveless.`,
+    )
+  }
   if (midgame) {
     if (kingIsCentered(afterFen, myColor)) {
       pushContext(
@@ -1262,6 +1521,15 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
         lang === 'fr'
           ? `Ton fou en ${blockedBishop} est enfermé derrière ses pions : libère sa diagonale avant qu'il ne reste spectateur.`
           : `Your bishop on ${blockedBishop} is trapped behind its pawns: free its diagonal before it stays a spectator.`,
+      )
+    }
+    const raider = enemyRookOnSecondRank(afterFen, myColor)
+    if (raider) {
+      pushContext(
+        true,
+        lang === 'fr'
+          ? `La tour adverse est postée en ${raider}, sur ta 2e rangée : elle attaque tes pions restés à la maison — chasse-la ou protège-les.`
+          : `The enemy rook sits on ${raider}, on your second rank: it attacks the pawns still at home — chase it away or defend them.`,
       )
     }
     const hole = findHole(afterFen, myColor)
@@ -1358,6 +1626,15 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
               : `Your pawns (${flaw.squares.join(' and ')}) are isolated: no neighbour pawn can defend them.`,
         )
       }
+      const islands = pawnIslandCount(afterFen, myColor)
+      if (islands >= 3) {
+        pushContext(
+          true,
+          lang === 'fr'
+            ? `Tes pions forment ${islands} îlots séparés : chaque îlot est une faiblesse que l'adversaire peut attaquer, garde une structure plus simple.`
+            : `Your pawns form ${islands} separate islands: each island is a weakness your opponent can attack, keep a simpler structure.`,
+        )
+      }
       const rim = knightOnRim(afterFen, myColor)
       if (rim) {
         pushContext(
@@ -1403,7 +1680,31 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       )
     }
   }
-  if (contextCandidates.length < 4 && (input.ply ?? 99) >= 24 && isEndgame(afterFen)) {
+  if ((input.ply ?? 99) >= 16) {
+    const majority = pawnMajorityWing(afterFen, myColor)
+    if (majority && advanced) {
+      pushContext(
+        true,
+        lang === 'fr'
+          ? majority === 'queenside'
+            ? 'Tu as une majorité de pions à gauche : avance-la méthodiquement pour créer un pion passé pendant que l\'adversaire regarde ailleurs.'
+            : 'Tu as une majorité de pions à droite : avance-la méthodiquement pour créer un pion passé pendant que l\'adversaire regarde ailleurs.'
+          : majority === 'queenside'
+            ? 'You have a queenside pawn majority: advance it methodically to create a passed pawn while the opponent looks elsewhere.'
+            : 'You have a kingside pawn majority: advance it methodically to create a passed pawn while the opponent looks elsewhere.',
+      )
+    }
+  }
+  if ((input.ply ?? 99) >= 24 && isEndgame(afterFen)) {
+    const farKing = kingFarFromCenter(afterFen, myColor)
+    if (farKing) {
+      pushContext(
+        true,
+        lang === 'fr'
+          ? `Ton roi en ${farKing} reste loin du combat : en finale, c'est la pièce la plus forte — marche vers le centre, chaque coup du roi compte.`
+          : `Your king on ${farKing} stays far from the action: in the endgame it is the strongest piece — walk it toward the centre, every king move counts.`,
+      )
+    }
     pushContext(
       true,
       lang === 'fr'
@@ -1411,12 +1712,12 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
         : 'The endgame is near: activate your king, it becomes a full attacking piece.',
     )
   }
-  const context = contextCandidates.slice(0, 2)
+  const context = contextCandidates.slice(0, 4)
 
   const primaryMotif = facts.find((fact) => fact.motif && fact.motif !== 'goodMove')?.motif ?? facts.find((fact) => fact.motif)?.motif
 
   const finalFacts: ExplanationFact[] = [
-    ...facts.slice(0, 5),
+    ...facts.slice(0, 6),
     ...context.map((text) => ({ text })),
   ]
   // Le conseil de méthode ne peut jamais être coupé par le contexte.
@@ -1473,4 +1774,15 @@ export const _internals = {
   winsExchange,
   passiveRook,
   bishopHomeBlocked,
+  rookBattery,
+  rookBehindPassedPawn,
+  favorableTrade,
+  findTrappedPiece,
+  kingAttackersCount,
+  enemyRookOnSecondRank,
+  enemyMinorInHole,
+  stalemateRiskMoves,
+  pawnMajorityWing,
+  pawnIslandCount,
+  kingFarFromCenter,
 }

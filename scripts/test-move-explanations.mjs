@@ -379,6 +379,83 @@ check('winPercent(300)∈[70,80]', winPercent(300), (v) => v > 70 && v < 80)
   check('fou enfermé: message dédié', out.text, (s) => s.includes('fou en c1'))
 }
 
+// 44. Bon coup : batterie de tours doublées.
+{
+  const fen = '4k3/8/8/R7/8/8/8/3RK3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Rad5', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('batterie de tours: message dédié', out.text, (s) => s.includes('Batterie de tours') && s.includes('colonne d'))
+}
+
+// 45. Bon coup : tour derrière pion passé (Tarrasch).
+{
+  const fen = '4k3/8/8/4P3/R7/8/8/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Re4', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('tour derrière pion passé: message dédié', out.text, (s) => s.includes('derrière ton pion passé'))
+}
+
+// 46. Bon coup : échange favorable alors qu'on mène.
+{
+  const fen = '4k3/8/8/3n4/4B3/8/8/4K2R w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Bxd5', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('échange favorable: message dédié', out.text, (s) => s.includes('chaque échange'))
+}
+
+// 47. Erreur : pièce prisonnière sans fuite.
+{
+  const fen = '4k2n/8/4B1P1/7P/8/8/8/6K1 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'g7', bestUci: undefined, bestSan: undefined, beforeCp: 600, afterCp: 200, color: 'white' })
+  check('pièce adverse prisonnière: message dédié', out.text, (s) => s.includes('prisonnier') && s.includes('h8'))
+}
+
+// 48. Erreur : plusieurs pièces adverses visent le roi.
+{
+  const fen = '6k1/8/8/8/2b1qn2/8/1P6/6K1 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'b3', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: -200, color: 'white' })
+  check('attaque sur le roi: message dédié', out.text, (s) => s.includes('3 pièces adverses') && s.includes('ton roi'))
+}
+
+// 49. Contexte : tour adverse sur la 2e rangée.
+{
+  const fen = '6k1/8/8/8/8/8/3r1P1P/6K1 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'g3', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('tour sur 2e rangée: message dédié', out.text, (s) => s.includes('2e rangée') && s.includes('d2'))
+}
+
+// 50. Erreur : pièce mineure adverse installée dans notre camp.
+{
+  const fen = '6k1/8/8/3n4/8/8/5P1P/6K1 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kf1', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: -200, color: 'white' })
+  check('pièce adverse installée: message dédié', out.text, (s) => s.includes('installé en d5') && s.includes('chasser'))
+}
+
+// 51. Contexte : danger de pat en gagnant largement.
+{
+  const fen = '7k/p5p1/6K1/8/8/8/8/Q7 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Qa2', bestUci: undefined, bestSan: undefined, beforeCp: 900, afterCp: 500, color: 'white', ply: 30 })
+  check('danger de pat: message dédié', out.text, (s) => s.includes('pat'))
+}
+
+// 52. Contexte : majorité de pions (niveau avancé).
+{
+  const fen = '4k3/8/8/8/8/8/PPP2P1P/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kd2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1300 })
+  check('majorité de pions: message dédié', out.text, (s) => s.includes('majorité de pions') && s.includes('gauche'))
+}
+
+// 53. Contexte : îlots de pions (niveau débutant).
+{
+  const fen = '4k3/8/8/8/8/8/P1P1P3/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kd2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1100 })
+  check('îlots de pions: message dédié', out.text, (s) => s.includes('îlots'))
+}
+
+// 54. Contexte : roi passif loin du centre en finale.
+{
+  const fen = '4k3/8/8/8/8/8/6P1/6K1 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kh1', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1200 })
+  check('roi passif en finale: message dédié', out.text, (s) => s.includes('loin du combat'))
+}
+
 await server.close()
 console.log(`${passed} assertions passed, ${failed} failed`)
 if (failed > 0) process.exit(1)
