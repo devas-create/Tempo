@@ -11,6 +11,10 @@ import { detectSkillDiagnostics, type DiagnosticThemeId } from '../analysis/skil
 import { detectForkAfterMove } from '../analysis/tacticalThemes'
 import { detectPinsAfterMove } from '../analysis/tacticalPins'
 import { detectDiscoveredAttackAfterMove, detectSkewerAfterMove } from '../analysis/tacticalPatterns'
+import { winPercent } from '../analysis/winPercent'
+import { classifyDrop, type ErrorCategory } from '../chess/parse'
+import { principalVariationSan } from '../analysis/moveReview'
+import { toWhiteCp, type EngineScore } from '../engine/stockfish'
 import type { MsgKey } from '../i18n'
 
 type Difficulty = 'beginner' | 'casual' | 'club' | 'strong'
@@ -70,6 +74,18 @@ const RESULT_KEYS: Record<BotGameResult, MsgKey> = {
   win: 'bot.result.win',
   loss: 'bot.result.loss',
   draw: 'bot.result.draw',
+}
+
+interface CoachFeedback {
+  category: ErrorCategory | null
+  dropWinPct: number
+  yourSan: string
+  bestSan?: string
+  bestPvSan?: string[]
+}
+
+interface CoachEval extends EngineScore {
+  fen: string
 }
 
 function choosePersonalityMove(
@@ -235,12 +251,69 @@ export function Play() {
   const [focus, setFocus] = useState<Focus>('none')
   const [activeTheme, setActiveTheme] = useState<FocusTheme | null>(null)
   const [motifCount, setMotifCount] = useState(0)
+  const [coach, setCoach] = useState(false)
+  const [coachLine, setCoachLine] = useState<CoachFeedback | null>(null)
+  const [hint, setHint] = useState<string[]>([])
+  const [hintLoading, setHintLoading] = useState(false)
+  const coachEvalRef = useRef<CoachEval | null>(null)
+  const playerFenRef = useRef<string | null>(null)
 
 
   useEffect(() => () => {
     sessionRef.current += 1
     if (timerRef.current !== null) window.clearTimeout(timerRef.current)
   }, [])
+
+  const takeback = () => {
+    const game = gameRef.current
+    if (!game || !coach || phase !== 'playing' || thinking) return
+    const playerSide = playerColor === 'white' ? 'w' : 'b'
+    if (game.history().length === 0) return
+    sessionRef.current += 1
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+    let undone = 0
+    while (game.history().length > 0 && undone < 2) {
+      game.undo()
+      undone += 1
+      if (game.turn() === playerSide) break
+    }
+    playerFenRef.current = null
+    coachEvalRef.current = null
+    setCoachLine(null)
+    setHint([])
+    setHintLoading(false)
+    setMessage('')
+    setFen(game.fen())
+    setMoves(game.history())
+    if (game.turn() !== playerSide) {
+      const session = sessionRef.current
+      timerRef.current = window.setTimeout(() => { void playBot(session) }, 300)
+    }
+  }
+
+  const showHint = async () => {
+    const game = gameRef.current
+    if (!game || !coach || phase !== 'playing' || thinking || hintLoading) return
+    if (game.turn() !== (playerColor === 'white' ? 'w' : 'b')) return
+    const session = sessionRef.current
+    const pre = coachEvalRef.current
+    if (pre && pre.fen === game.fen() && pre.best) {
+      setHint([pre.best.slice(0, 2)])
+      return
+    }
+    try {
+      setHintLoading(true)
+      const res = await chooseBotMove(game.fen(), 10, 20, 1)
+      if (session === sessionRef.current && gameRef.current === game && res.best) {
+        coachEvalRef.current = { ...res, fen: game.fen() }
+        setHint([res.best.slice(0, 2)])
+      }
+    } catch {
+      setMessage(t('bot.engineError'))
+    } finally {
+      if (session === sessionRef.current) setHintLoading(false)
+    }
+  }
 
   const finishGame = async (game: Chess, forcedResult?: BotGameResult) => {
     setPhase('finished')
@@ -261,6 +334,7 @@ export function Play() {
       difficulty,
       personality,
       focus: activeTheme ?? undefined,
+      coach,
       result,
       pgn: game.pgn(),
       moves: game.history(),
@@ -292,6 +366,39 @@ export function Play() {
       if (activeTheme && createsMotif(preMoveFen, uci, activeTheme)) setMotifCount((count) => count + 1)
       setFen(game.fen())
       setMoves(game.history())
+      if (coach) {
+        const pre = coachEvalRef.current
+        const fen0 = playerFenRef.current
+        if (pre && fen0 && pre.fen === fen0) {
+          const playerSide = playerColor === 'white' ? 'w' : 'b'
+          const before = toWhiteCp(pre, playerSide)
+          const after = toWhiteCp(analysis, playerSide === 'w' ? 'b' : 'w')
+          const dropWinPct = Math.max(0, winPercent(before) - winPercent(after))
+          let bestSan: string | undefined
+          try {
+            bestSan = pre.best
+              ? new Chess(pre.fen).move({ from: pre.best.slice(0, 2), to: pre.best.slice(2, 4), promotion: pre.best[4] || undefined })?.san
+              : undefined
+          } catch {
+            bestSan = undefined
+          }
+          setCoachLine({
+            category: classifyDrop(dropWinPct),
+            dropWinPct,
+            yourSan: move.san,
+            bestSan,
+            bestPvSan: bestSan ? principalVariationSan(pre.fen, pre.lines?.[0]?.pv, 4) : undefined,
+          })
+        } else {
+          setCoachLine(null)
+        }
+        setHint([])
+        if (!game.isGameOver()) {
+          void chooseBotMove(game.fen(), 10, 20, 1).then((pre) => {
+            if (session === sessionRef.current && gameRef.current === game) coachEvalRef.current = { ...pre, fen: game.fen() }
+          }).catch(() => undefined)
+        }
+      }
       if (game.isGameOver()) await finishGame(game)
     } catch {
       if (session === sessionRef.current) setMessage(t('bot.engineError'))
@@ -312,6 +419,11 @@ export function Play() {
     setPersonality(style)
     setActiveTheme(focus === 'auto' ? (trainingThemes[0] ?? null) : focus === 'none' ? null : focus)
     setMotifCount(0)
+    setCoachLine(null)
+    setHint([])
+    setHintLoading(false)
+    coachEvalRef.current = null
+    playerFenRef.current = null
     setFen(game.fen())
     setMoves([])
     setMessage('')
@@ -326,6 +438,10 @@ export function Play() {
     const game = gameRef.current
     if (!game || phase !== 'playing' || thinking || game.turn() !== (playerColor === 'white' ? 'w' : 'b')) return false
     try {
+      if (coach) {
+        playerFenRef.current = game.fen()
+        setHint([])
+      }
       const move = game.move({ from, to, promotion })
       if (!move) return false
       setFen(game.fen())
@@ -407,6 +523,13 @@ export function Play() {
               {focus !== 'none' && <span className="muted" style={{ fontSize: 12 }}>{t('bot.focus.active')}</span>}
             </label>
           </div>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+            <input type="checkbox" checked={coach} onChange={(event) => setCoach(event.target.checked)} style={{ width: 18, height: 18, marginTop: 3 }} />
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <b>{t('bot.coach')}</b>
+              <span className="muted" style={{ fontSize: 12 }}>{t('bot.coach.desc')}</span>
+            </span>
+          </label>
           <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
             <span className="pill">{t('bot.recommended')} : {t(LEVEL_KEYS[recommendedLevel])}</span>
             {botRecord.games > 0
@@ -427,13 +550,34 @@ export function Play() {
                 <span className="pill">{t(LEVEL_KEYS[difficulty])} · {t(PERSONALITY_NAME_KEYS[personality])}</span>
               </span>
             </div>
-            <Board fen={fen} flip={playerColor === 'black'} onMove={phase === 'playing' && !thinking ? playHumanMove : undefined} />
+            <Board fen={fen} flip={playerColor === 'black'} highlight={hint} onMove={phase === 'playing' && !thinking ? playHumanMove : undefined} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <span className="muted" role="status">{gameStatus}</span>
               {phase === 'playing'
                 ? <button className="btn ghost" onClick={resign}>{t('bot.resign')}</button>
                 : <button className="btn" onClick={() => startGame()}>{t('bot.playAgain')}</button>}
             </div>
+            {coach && phase === 'playing' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {coachLine && (
+                  <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 10, borderRadius: 9, background: 'var(--bg)', border: '1px solid var(--line)' }}>
+                    <b style={coachLine.category ? { color: 'var(--bad)' } : undefined}>
+                      {coachLine.category ? t(('bot.coach.' + coachLine.category) as MsgKey) : t('bot.coach.ok')}
+                    </b>
+                    {coachLine.category && coachLine.bestSan && (
+                      <span className="muted" style={{ fontSize: 13 }}>
+                        {t('bot.coach.best')} {coachLine.bestSan}
+                        {coachLine.bestPvSan && coachLine.bestPvSan.length > 1 ? ` (${coachLine.bestPvSan.slice(0, 4).join(' ')})` : ''}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <button className="btn ghost" onClick={() => { void showHint() }} disabled={hintLoading || hint.length > 0}>{t('bot.coach.hint')}</button>
+                  <button className="btn ghost" onClick={takeback} disabled={thinking || moves.length === 0}>{t('bot.coach.takeback')}</button>
+                </div>
+              </div>
+            )}
             {message && <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}><p style={{ color: 'var(--bad)', margin: 0 }}>{message}</p>{phase === 'playing' && <button className="btn ghost" onClick={() => { void playBot(sessionRef.current) }}>{t('bot.retry')}</button>}</div>}
           </div>
 

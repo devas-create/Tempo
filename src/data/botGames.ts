@@ -8,6 +8,7 @@ export interface BotGameRecord {
   difficulty: string
   personality?: string
   focus?: string
+  coach?: boolean
   result: BotGameResult
   pgn: string
   moves: string[]
