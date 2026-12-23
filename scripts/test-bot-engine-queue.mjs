@@ -40,7 +40,8 @@ try {
   // Une analyse plus récente ne doit pas annuler un coup de bot déjà placé dans la file.
   const analysis = liveEval('startpos', 8)
   const [move, evaluation] = await Promise.all([botMove, analysis])
-  assert.equal(move, 'e2e4')
+  assert.equal(move.best, 'e2e4')
+  assert.equal(move.lines?.[0]?.best, 'e2e4')
   assert.equal(evaluation.whiteCp, 35)
   assert.equal(evaluation.bestUci, 'e2e4')
   console.log('Bot/analysis queue checks: 3 assertions passed')
