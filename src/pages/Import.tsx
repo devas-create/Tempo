@@ -51,7 +51,7 @@ export function Import() {
       if (games.length === 0) throw new Error('no rapid games found')
       setPhase('analyzing')
       setProgress({ game: 1, total: games.length, ply: 0, plyCount: 0 })
-      const engine = new StockfishEngine()
+      let engine = new StockfishEngine()
       engineRef.current = engine
       await engine.init()
       if (cancelledRef.current) return
