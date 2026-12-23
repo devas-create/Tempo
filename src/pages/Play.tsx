@@ -8,6 +8,7 @@ import { loadBotGames, saveBotGame, type BotGameRecord, type BotGameResult } fro
 import type { MsgKey } from '../i18n'
 
 type Difficulty = 'beginner' | 'casual' | 'club' | 'strong'
+type Personality = 'balanced' | 'aggressive' | 'solid' | 'tactical' | 'positional' | 'unpredictable'
 type Color = 'white' | 'black'
 type Phase = 'setup' | 'playing' | 'finished'
 
@@ -23,10 +24,72 @@ const LEVEL_KEYS: Record<Difficulty, MsgKey> = {
   club: 'bot.level.club',
   strong: 'bot.level.strong',
 }
+const PERSONALITY_KEYS: Record<Personality, MsgKey> = {
+  balanced: 'bot.personality.balanced',
+  aggressive: 'bot.personality.aggressive',
+  solid: 'bot.personality.solid',
+  tactical: 'bot.personality.tactical',
+  positional: 'bot.personality.positional',
+  unpredictable: 'bot.personality.unpredictable',
+}
 const RESULT_KEYS: Record<BotGameResult, MsgKey> = {
   win: 'bot.result.win',
   loss: 'bot.result.loss',
   draw: 'bot.result.draw',
+}
+
+function choosePersonalityMove(
+  game: Chess,
+  candidates: Array<{ cp: number; mate: number | null; best: string; pv: string[] }>,
+  personality: Personality,
+): string | undefined {
+  if (candidates.length <= 1 || personality === 'balanced') return candidates[0]?.best
+  const scoreOf = (candidate: typeof candidates[number]) =>
+    candidate.mate === null ? candidate.cp : candidate.mate > 0 ? 10000 : -10000
+  const bestScore = scoreOf(candidates[0])
+  const viable = candidates.filter((candidate) => scoreOf(candidate) >= bestScore - 180)
+  const ranked = viable.map((candidate) => {
+    const next = new Chess(game.fen())
+    const move = next.move({
+      from: candidate.best.slice(0, 2),
+      to: candidate.best.slice(2, 4),
+      promotion: candidate.best[4] || undefined,
+    })
+    if (!move) return { candidate, preference: -1000 }
+    let preference = 0
+    const capture = !!move.captured
+    const check = next.isCheck()
+    const file = move.to.charCodeAt(0) - 97
+    const rank = Number(move.to[1]) - 1
+    const centerDistance = Math.abs(3.5 - file) + Math.abs(3.5 - rank)
+    if (personality === 'aggressive') {
+      preference += capture ? 65 : 0
+      preference += check ? 100 : 0
+      preference += move.promotion ? 250 : 0
+    } else if (personality === 'tactical') {
+      preference += capture ? 90 : 0
+      preference += check ? 85 : 0
+      preference += move.promotion ? 300 : 0
+      preference += capture && check ? 45 : 0
+    } else if (personality === 'solid') {
+      preference += move.san.includes('O-O') ? 65 : 0
+      preference -= move.piece === 'k' ? 35 : 0
+      const forcingReplies = next.moves({ verbose: true })
+        .filter((reply) => reply.san.includes('+') || reply.san.includes('x')).length
+      preference -= forcingReplies * 7
+      preference += capture ? 8 : 0
+    } else if (personality === 'positional') {
+      preference += Math.max(0, 4 - centerDistance) * 13
+      preference += move.piece === 'n' || move.piece === 'b' ? 18 : 0
+      preference += move.san.includes('O-O') ? 45 : 0
+      preference -= check ? 4 : 0
+    } else if (personality === 'unpredictable') {
+      preference += Math.random() * 100
+    }
+    const enginePenalty = candidate.mate === null ? Math.max(0, bestScore - candidate.cp) * 0.35 : 0
+    return { candidate, preference: preference - enginePenalty }
+  }).sort((a, b) => b.preference - a.preference)
+  return ranked[0]?.candidate.best ?? candidates[0]?.best
 }
 
 export function Play() {
@@ -40,6 +103,7 @@ export function Play() {
   const [moves, setMoves] = useState<string[]>([])
   const [playerColor, setPlayerColor] = useState<Color>('white')
   const [difficulty, setDifficulty] = useState<Difficulty>('casual')
+  const [personality, setPersonality] = useState<Personality>('balanced')
   const [thinking, setThinking] = useState(false)
   const [message, setMessage] = useState('')
   const [history, setHistory] = useState<BotGameRecord[]>(loadBotGames)
@@ -66,6 +130,7 @@ export function Play() {
       createdAt: Date.now(),
       playerColor,
       difficulty,
+      personality,
       result,
       pgn: game.pgn(),
       moves: game.history(),
@@ -85,13 +150,12 @@ export function Play() {
     setMessage('')
     try {
       const level = LEVELS[difficulty]
-      const uci = await chooseBotMove(game.fen(), level.depth, level.skill)
+      const analysis = await chooseBotMove(game.fen(), level.depth, level.skill, 4)
       if (session !== sessionRef.current || gameRef.current !== game) return
-      const move = game.move({
-        from: uci.slice(0, 2),
-        to: uci.slice(2, 4),
-        promotion: uci[4] || undefined,
-      })
+      const candidates = (analysis.lines ?? []).filter((line) => line.best)
+      const uci = choosePersonalityMove(game, candidates, personality) ?? analysis.best
+      if (!uci) throw new Error('The engine returned no move')
+      const move = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined })
       if (!move) throw new Error('The engine returned an illegal move')
       setFen(game.fen())
       setMoves(game.history())
@@ -103,7 +167,7 @@ export function Play() {
     }
   }
 
-  const startGame = (color = playerColor, level = difficulty) => {
+  const startGame = (color = playerColor, level = difficulty, style = personality) => {
     sessionRef.current += 1
     const session = sessionRef.current
     if (timerRef.current !== null) window.clearTimeout(timerRef.current)
@@ -112,6 +176,7 @@ export function Play() {
     savedRef.current = false
     setPlayerColor(color)
     setDifficulty(level)
+    setPersonality(style)
     setFen(game.fen())
     setMoves([])
     setMessage('')
@@ -188,6 +253,13 @@ export function Play() {
                 <option value="strong">{t('bot.level.strong')}</option>
               </select>
             </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 7, flex: '1 1 220px' }}>
+              <span className="muted">{t('bot.personality')}</span>
+              <select value={personality} onChange={(event) => setPersonality(event.target.value as Personality)}
+                style={{ padding: 11, borderRadius: 9, background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--line)' }}>
+                {(Object.keys(PERSONALITY_KEYS) as Personality[]).map((style) => <option key={style} value={style}>{t(PERSONALITY_KEYS[style])}</option>)}
+              </select>
+            </label>
           </div>
           <button className="btn" onClick={() => startGame()}>{t('bot.start')}</button>
         </section>
@@ -198,7 +270,7 @@ export function Play() {
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <b>{t('bot.you')} · {playerColor === 'white' ? t('bot.white') : t('bot.black')}</b>
-              <span className="pill">{t(LEVEL_KEYS[difficulty])}</span>
+              <span className="pill">{t(LEVEL_KEYS[difficulty])} · {t(PERSONALITY_KEYS[personality])}</span>
             </div>
             <Board fen={fen} flip={playerColor === 'black'} onMove={phase === 'playing' && !thinking ? playHumanMove : undefined} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -237,7 +309,7 @@ export function Play() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
             {history.slice(0, 8).map((item) => (
               <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', borderBottom: '1px solid var(--line)', paddingBottom: 9, flexWrap: 'wrap' }}>
-                <span>{t(LEVEL_KEYS[item.difficulty as Difficulty] ?? LEVEL_KEYS.casual)} · {item.playerColor === 'white' ? t('bot.white') : t('bot.black')}</span>
+                <span>{t(LEVEL_KEYS[item.difficulty as Difficulty] ?? LEVEL_KEYS.casual)} · {t(PERSONALITY_KEYS[(item.personality as Personality) ?? 'balanced'] ?? PERSONALITY_KEYS.balanced)} · {item.playerColor === 'white' ? t('bot.white') : t('bot.black')}</span>
                 <b>{t(RESULT_KEYS[item.result])}</b>
                 <span className="muted" style={{ fontSize: 12 }}>{new Date(item.createdAt).toLocaleDateString(s.lang)}</span>
               </div>
