@@ -126,3 +126,16 @@
 .prog-rating{text-align:right;white-space:nowrap}
 .prog-count{font-size:13px;text-align:right;white-space:nowrap}
 @media (max-width:700px){.prog-row{grid-template-columns:minmax(0,1fr) auto;row-gap:4px}.prog-spark{grid-column:1 / -1;order:3}.prog-count{grid-column:1;order:2;text-align:left}.prog-rating{order:1;grid-column:2}.prog-name{order:1}}
+
+
+/* Sur mobile, garder les commandes de l'exercice avant l'échiquier. */
+@media (max-width: 760px){
+  .exercise-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+  .exercise-side{display:contents}
+  .exercise-primary{order:1}
+  .exercise-board{order:2;width:100%;max-width:none;flex-basis:auto}
+  .exercise-support{order:3;min-width:0}
+  .exercise-primary.card{padding:14px;gap:10px}
+  .exercise-primary .tabrow{gap:8px}
+  .exercise-primary .btn{flex:1 1 auto;min-height:44px}
+}
