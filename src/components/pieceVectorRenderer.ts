@@ -254,6 +254,12 @@ export function drawVectorPiece(
 }
 
 const cache = new Map<string, Promise<VectorPiece | null>>()
+const ready = new Map<string, VectorPiece | null>()
+
+/** Pièce déjà chargée, disponible immédiatement ; undefined tant que le chargement n'est pas fini. */
+export function peekVectorPiece(code: string): VectorPiece | null | undefined {
+  return ready.get(code)
+}
 
 /** Charge (une seule fois) une pièce du jeu. Renvoie null si le fichier est absent ou illisible. */
 export function loadVectorPiece(code: string): Promise<VectorPiece | null> {
@@ -263,6 +269,10 @@ export function loadVectorPiece(code: string): Promise<VectorPiece | null> {
       .then((response) => (response.ok ? response.text() : null))
       .then((text) => (text ? parsePieceSvg(text) : null))
       .catch(() => null)
+      .then((piece) => {
+        ready.set(code, piece)
+        return piece
+      })
     cache.set(code, pending)
   }
   return pending
