@@ -188,6 +188,13 @@ export function Play() {
                 <option value="strong">{t('bot.level.strong')}</option>
               </select>
             </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 7, flex: '1 1 220px' }}>
+              <span className="muted">{t('bot.personality')}</span>
+              <select value={personality} onChange={(event) => setPersonality(event.target.value as Personality)}
+                style={{ padding: 11, borderRadius: 9, background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--line)' }}>
+                {(Object.keys(PERSONALITY_KEYS) as Personality[]).map((style) => <option key={style} value={style}>{t(PERSONALITY_KEYS[style])}</option>)}
+              </select>
+            </label>
           </div>
           <button className="btn" onClick={() => startGame()}>{t('bot.start')}</button>
         </section>
@@ -198,7 +205,7 @@ export function Play() {
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <b>{t('bot.you')} · {playerColor === 'white' ? t('bot.white') : t('bot.black')}</b>
-              <span className="pill">{t(LEVEL_KEYS[difficulty])}</span>
+              <span className="pill">{t(LEVEL_KEYS[difficulty])} · {t(PERSONALITY_KEYS[personality])}</span>
             </div>
             <Board fen={fen} flip={playerColor === 'black'} onMove={phase === 'playing' && !thinking ? playHumanMove : undefined} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -237,7 +244,7 @@ export function Play() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
             {history.slice(0, 8).map((item) => (
               <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', borderBottom: '1px solid var(--line)', paddingBottom: 9, flexWrap: 'wrap' }}>
-                <span>{t(LEVEL_KEYS[item.difficulty as Difficulty] ?? LEVEL_KEYS.casual)} · {item.playerColor === 'white' ? t('bot.white') : t('bot.black')}</span>
+                <span>{t(LEVEL_KEYS[item.difficulty as Difficulty] ?? LEVEL_KEYS.casual)} · {t(PERSONALITY_KEYS[(item.personality as Personality) ?? 'balanced'] ?? PERSONALITY_KEYS.balanced)} · {item.playerColor === 'white' ? t('bot.white') : t('bot.black')}</span>
                 <b>{t(RESULT_KEYS[item.result])}</b>
                 <span className="muted" style={{ fontSize: 12 }}>{new Date(item.createdAt).toLocaleDateString(s.lang)}</span>
               </div>
