@@ -393,11 +393,9 @@ export function Exercices() {
   const showSolution = () => { setBoardFen(ex.fen); setStatus('solution'); setExploring(false); setExplorationHistory([]); setExplorationStartFen('') }
   const startExploring = () => { setExplorationStartFen(boardFen); setExplorationHistory([]); setExploring(true) }
   const undoExploration = () => {
-    setExplorationHistory((history) => {
-      if (history.length === 0) return history
-      setBoardFen(history[history.length - 1])
-      return history.slice(0, -1)
-    })
+    if (explorationHistory.length === 0) return
+    setBoardFen(explorationHistory[explorationHistory.length - 1])
+    setExplorationHistory((history) => history.slice(0, -1))
   }
   const resetExploration = () => { setBoardFen(explorationStartFen || ex.fen); setExplorationHistory([]) }
   const msgColor = status === 'bad' ? 'var(--bad)' : 'var(--good)'
