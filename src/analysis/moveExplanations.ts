@@ -1,10 +1,11 @@
 // Explications de coups sans LLM : chaque phrase repose sur un fait vérifiable
-// par les règles des échecs (mat raté, fourchette, prise gagnante, pièce sans
-// défense, échec forcé, roque, promotion). Même principe que la vision produit :
-// mesuré, jamais inventé.
+// par les règles des échecs (mat, fourchette, clouage, pièce sans défense,
+// échec forcé, roque, promotion, pion passé, développement…). C'est un pilier
+// du produit : mesuré, jamais inventé. Même principe que la vision produit.
 import { Chess, type Square } from 'chess.js'
 import type { Lang } from '../i18n'
 import { winPercent } from './winPercent'
+import { detectPinsAfterMove } from './tacticalPins'
 
 export interface ExplanationInput {
   fen: string // position avant le coup joué
@@ -15,9 +16,32 @@ export interface ExplanationInput {
   afterCp: number // point de vue des Blancs
   color: 'white' | 'black'
   bestMate?: number | null // mat forcé dispo avant le coup, en coups (POV du joueur)
+  ply?: number // demi-coups joués depuis le début de la partie
 }
 
-interface PlayedMove {
+export type MotifId =
+  | 'mate'
+  | 'mateThreat'
+  | 'fork'
+  | 'pin'
+  | 'doubleCheck'
+  | 'hanging'
+  | 'forcedMove'
+  | 'promotion'
+  | 'castle'
+  | 'backrank'
+  | 'development'
+  | 'passedPawn'
+  | 'savedPiece'
+  | 'goodMove'
+
+export interface Explanation {
+  text: string
+  motif?: MotifId
+  motifLabel?: string
+}
+
+type PieceLike = {
   san: string
   from: string
   to: string
@@ -32,6 +56,7 @@ interface VulnerablePiece {
   square: Square
   attackerType?: string
   attackerSquare?: Square
+  overworked?: boolean // attaquée plus de fois qu'elle n'est défendue
 }
 
 interface ForkTarget {
@@ -39,12 +64,20 @@ interface ForkTarget {
   square: Square
 }
 
+interface PinnedPiece {
+  type: string
+  square: Square
+  byType: string
+  bySquare: Square
+}
+
 const PIECE_NAMES = {
   fr: { q: 'dame', r: 'tour', b: 'fou', n: 'cavalier', p: 'pion', k: 'roi' },
   en: { q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn', k: 'king' },
 } as const
 
-// Articles français pour nommer les pièces dans les phrases.
+type PieceType = keyof typeof PIECE_NAMES.fr
+
 const PIECE_ARTICLE = {
   fr: { q: 'la', r: 'la', b: 'le', n: 'le', p: 'le', k: 'le' },
   en: { q: 'the', r: 'the', b: 'the', n: 'the', p: 'the', k: 'the' },
@@ -52,15 +85,94 @@ const PIECE_ARTICLE = {
 
 const PIECE_VALUE: Record<string, number> = { q: 9, r: 5, b: 3, n: 3, p: 1, k: 0 }
 
+export const MOTIF_LABELS: Record<MotifId, Record<Lang, string>> = {
+  mate: { fr: 'Mat', en: 'Mate' },
+  mateThreat: { fr: 'Mat adverse', en: 'Mate threat' },
+  fork: { fr: 'Fourchette', en: 'Fork' },
+  pin: { fr: 'Clouage', en: 'Pin' },
+  doubleCheck: { fr: 'Double échec', en: 'Double check' },
+  hanging: { fr: 'Pièce sans défense', en: 'Undefended piece' },
+  forcedMove: { fr: 'Coup forcé', en: 'Forcing move' },
+  promotion: { fr: 'Promotion', en: 'Promotion' },
+  castle: { fr: 'Sécurité du roi', en: 'King safety' },
+  backrank: { fr: 'Dernière rangée', en: 'Back rank' },
+  development: { fr: 'Développement', en: 'Development' },
+  passedPawn: { fr: 'Pion passé', en: 'Passed pawn' },
+  savedPiece: { fr: 'Pièce sauvée', en: 'Saved piece' },
+  goodMove: { fr: 'Bon coup', en: 'Good move' },
+}
+
+/** Concept pédagogique lié au motif (pour le lien « en savoir plus »). */
+export const motifConcept = (motif: MotifId): string | undefined =>
+  ({
+    fork: 'fork',
+    pin: 'pin',
+    hanging: 'hanging',
+    backrank: 'backrank',
+    development: 'development',
+    mate: 'king',
+    mateThreat: 'king',
+    castle: 'king',
+    forcedMove: 'threat',
+    savedPiece: 'hanging',
+    promotion: undefined,
+    passedPawn: undefined,
+    doubleCheck: undefined,
+    goodMove: undefined,
+  })[motif]
+
+const TIPS: Partial<Record<MotifId, Record<Lang, string>>> = {
+  mate: {
+    fr: 'Avant de jouer, regarde d’abord les coups forcés : échecs et prises sont ceux qui décident.',
+    en: 'Before moving, look at forcing moves first: checks and captures decide the game.',
+  },
+  mateThreat: {
+    fr: 'Avant chaque coup, demande-toi ce que l’adversaire menace vraiment, pas seulement ce qu’il attaque.',
+    en: 'Before each move, ask what your opponent really threatens, not just what they attack.',
+  },
+  fork: {
+    fr: 'Avant chaque coup adverse, cherche la case d’où une seule pièce attaquerait deux des tiennes.',
+    en: 'After each enemy move, look for the square from which one piece would attack two of yours.',
+  },
+  pin: {
+    fr: 'Une pièce clouée ne peut plus défendre ailleurs : compte-la comme absente de ta défense.',
+    en: 'A pinned piece can no longer defend elsewhere: count it as absent from your defence.',
+  },
+  hanging: {
+    fr: 'Avant de bouger, vérifie ce que ton coup attaque… et surtout ce qu’il expose.',
+    en: 'Before moving, check what your move attacks… and above all what it exposes.',
+  },
+  backrank: {
+    fr: 'Un coup de pion devant le roi donne de l’air : c’est souvent la sécurité du royaume.',
+    en: 'A pawn move in front of your king gives air: it often buys safety for the whole kingdom.',
+  },
+  castle: {
+    fr: 'Roque tôt : un roi resté au centre est une cible toute désignée.',
+    en: 'Castle early: a king left in the centre is a standing target.',
+  },
+  promotion: {
+    fr: 'Un pion passé doit courir : c’est une pièce de plus pour la fin de partie.',
+    en: 'A passed pawn should run: it is an extra piece for the endgame.',
+  },
+  forcedMove: {
+    fr: 'Échec, prise, menace : dans cet ordre, cherche toujours les coups forcés d’abord.',
+    en: 'Check, capture, threat: in that order, always look for forcing moves first.',
+  },
+  development: {
+    fr: 'Dans l’ouverture, chaque coup doit activer une pièce : sort cavaliers et fous avant les pions du côté roi.',
+    en: 'In the opening, every move should activate a piece: bring out knights and bishops before king-side pawns.',
+  },
+}
+
 const otherColor = (color: 'w' | 'b') => (color === 'w' ? 'b' : 'w')
 
-const parseMove = (fen: string, notation: string, uci = false): PlayedMove | undefined => {
+const parseMove = (fen: string, notation: string, uci = false): PieceLike | undefined => {
   try {
     const game = new Chess(fen)
     const move = uci
       ? game.move({ from: notation.slice(0, 2), to: notation.slice(2, 4), promotion: notation[4] || undefined })
       : game.move(notation)
-    return move ?? undefined
+    return (move as PieceLike) ?? undefined
   } catch {
     return undefined
   }
@@ -80,6 +192,15 @@ const findMateInOne = (fen: string): string | undefined => {
   }
 }
 
+const playQuiet = (fen: string, move: { from: string; to: string; promotion?: string }): Chess | null => {
+  try {
+    const game = new Chess(fen)
+    return game.move({ from: move.from, to: move.to, promotion: move.promotion }) ? game : null
+  } catch {
+    return null
+  }
+}
+
 /** L'attaquant le moins cher d'une liste de cases (type + case). */
 const cheapestAttacker = (game: Chess, attackers: Square[]): { attackerType?: string; attackerSquare?: Square } => {
   if (attackers.length === 0) return {}
@@ -92,12 +213,11 @@ const cheapestAttacker = (game: Chess, attackers: Square[]): { attackerType?: st
 }
 
 /** Pièces du camp qui vient de jouer, attaquées sans défense suffisante après le coup. */
-const vulnerableAfter = (fen: string, played: PlayedMove): VulnerablePiece[] => {
+const vulnerableAfter = (fen: string, played: PieceLike): VulnerablePiece[] => {
   try {
-    const after = new Chess(fen)
-    const move = after.move({ from: played.from, to: played.to, promotion: played.promotion })
-    if (!move) return []
-    const mineColor = move.color
+    const after = playQuiet(fen, played)
+    if (!after) return []
+    const mineColor = played.color
     const theirColor = otherColor(mineColor)
     const found: VulnerablePiece[] = []
     for (const row of after.board()) {
@@ -116,6 +236,9 @@ const vulnerableAfter = (fen: string, played: PlayedMove): VulnerablePiece[] => 
         }, 99)
         if (cheapest < PIECE_VALUE[cell.type]) {
           found.push({ type: cell.type, square: cell.square, ...cheapestAttacker(after, attackers) })
+        } else if (attackers.length > defenders.length && PIECE_VALUE[cell.type] >= 3) {
+          // Attaquée plus de fois qu'elle n'est défendue : l'échange de matériel est perdant.
+          found.push({ type: cell.type, square: cell.square, ...cheapestAttacker(after, attackers), overworked: true })
         }
       }
     }
@@ -125,18 +248,20 @@ const vulnerableAfter = (fen: string, played: PlayedMove): VulnerablePiece[] => 
   }
 }
 
-/** La pièce déplacée par `best` attaque-t-elle au moins deux pièces adverses valables ? */
-const findForkTargets = (fen: string, best: PlayedMove): ForkTarget[] | null => {
+/** La pièce déplacée par `move` attaque-t-elle au moins deux pièces adverses valables ? */
+const findForkTargets = (
+  fen: string,
+  move: { from: string; to: string; promotion?: string; piece: string; color: 'w' | 'b' },
+): ForkTarget[] | null => {
   try {
-    const after = new Chess(fen)
-    const move = after.move({ from: best.from, to: best.to, promotion: best.promotion })
-    if (!move) return null
+    const after = playQuiet(fen, move)
+    if (!after) return null
     const mineColor = move.color
     const targets: ForkTarget[] = []
     for (const row of after.board()) {
       for (const cell of row) {
         if (!cell || cell.color === mineColor) continue
-        if (after.attackers(cell.square, mineColor).includes(move.to as Square)) {
+        if (after.attackers(cell.square, mineColor as 'w' | 'b').includes(move.to as Square)) {
           targets.push({ type: cell.type, square: cell.square })
         }
       }
@@ -148,11 +273,10 @@ const findForkTargets = (fen: string, best: PlayedMove): ForkTarget[] | null => 
       .filter(
         (target) =>
           PIECE_VALUE[target.type] >= PIECE_VALUE[move.piece] ||
-          after.attackers(target.square, otherColor(mineColor)).length === 0,
+          after.attackers(target.square, otherColor(mineColor as 'w' | 'b')).length === 0,
       )
       .sort((a, b) => PIECE_VALUE[b.type] - PIECE_VALUE[a.type])
     const valid = king && others.length >= 1 ? [king, others[0]] : others.length >= 2 ? others.slice(0, 2) : null
-    if (!valid) return null
     return valid
   } catch {
     return null
@@ -161,10 +285,170 @@ const findForkTargets = (fen: string, best: PlayedMove): ForkTarget[] | null => 
 
 const targetLabel = (lang: Lang, target: ForkTarget) =>
   lang === 'fr'
-    ? `${PIECE_ARTICLE.fr[target.type as keyof typeof PIECE_ARTICLE.fr]} ${PIECE_NAMES.fr[target.type as keyof typeof PIECE_NAMES.fr]} (${target.square})`
-    : `the ${PIECE_NAMES.en[target.type as keyof typeof PIECE_NAMES.en]} (${target.square})`
+    ? `${PIECE_ARTICLE.fr[target.type as PieceType]} ${PIECE_NAMES.fr[target.type as PieceType]} (${target.square})`
+    : `the ${PIECE_NAMES.en[target.type as PieceType]} (${target.square})`
 
-export function explainMove(lang: Lang, input: ExplanationInput): string {
+/** Pièces de `color` clouées à leur roi par une pièce adverse (géométrie). */
+const pinnedAgainstMe = (fen: string, color: 'w' | 'b'): PinnedPiece[] => {
+  try {
+    const game = new Chess(fen)
+    const board = game.board()
+    const found: PinnedPiece[] = []
+    const coords: { row: number; file: number }[] = []
+    for (let row = 0; row < 8; row++) {
+      for (let file = 0; file < 8; file++) {
+        const cell = board[row][file]
+        if (cell && cell.color === color && cell.type === 'k') coords.push({ row, file })
+      }
+    }
+    const king = coords[0]
+    if (!king) return []
+    const directions = [
+      [-1, -1], [-1, 0], [-1, 1],
+      [0, -1], [0, 1],
+      [1, -1], [1, 0], [1, 1],
+    ] as const
+    for (const [dr, df] of directions) {
+      let row = king.row + dr
+      let file = king.file + df
+      let first: { row: number; file: number; type: string } | null = null
+      while (row >= 0 && row < 8 && file >= 0 && file < 8) {
+        const cell = board[row][file]
+        if (cell) {
+          if (!first) {
+            if (cell.color !== color || cell.type === 'k') break
+            first = { row, file, type: cell.type }
+          } else {
+            const slider = board[row][file]
+            if (slider && slider.color !== color) {
+              const diagonal = dr !== 0 && df !== 0
+              const usable = slider.type === 'q' || (diagonal ? slider.type === 'b' : slider.type === 'r')
+              if (usable) {
+                found.push({
+                  type: first.type,
+                  square: board[first.row][first.file]!.square,
+                  byType: slider.type,
+                  bySquare: slider.square,
+                })
+              }
+            }
+            break
+          }
+        }
+        row += dr
+        file += df
+      }
+    }
+    return found
+  } catch {
+    return []
+  }
+}
+
+/** Le segment a→b passe-t-il par `through` (aligné et strictement entre les deux) ? */
+const betweenOnLine = (a: string, b: string, through: string): boolean => {
+  const ax = a.charCodeAt(0)
+  const ay = a.charCodeAt(1)
+  const bx = b.charCodeAt(0)
+  const by = b.charCodeAt(1)
+  const tx = through.charCodeAt(0)
+  const ty = through.charCodeAt(1)
+  if ((bx - ax) * (ty - ay) - (by - ay) * (tx - ax) !== 0) return false
+  const dot = (bx - ax) * (tx - ax) + (by - ay) * (ty - ay)
+  const length = (bx - ax) ** 2 + (by - ay) ** 2
+  return dot > 0 && dot < length
+}
+
+/** Le pion en `square` (couleur `color`) est-il passé ? */
+const isPassedPawn = (fen: string, square: string, color: 'w' | 'b'): boolean => {
+  try {
+    const game = new Chess(fen)
+    const board = game.board()
+    const file = square.charCodeAt(0) - 97
+    const rank = Number(square[1]) - 1
+    for (let df = -1; df <= 1; df++) {
+      const f = file + df
+      if (f < 0 || f > 7) continue
+      const ranks = color === 'w'
+        ? Array.from({ length: 7 - rank }, (_, index) => rank + 1 + index)
+        : Array.from({ length: rank }, (_, index) => rank - 1 - index)
+      for (const r of ranks) {
+        const cell = board[7 - r][f]
+        if (cell && cell.color !== color && cell.type === 'p') return false
+      }
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Le roi de `color` est-il bloqué sur sa dernière rangée avec une grosse pièce adverse ? */
+const backRankWeak = (fen: string, color: 'w' | 'b'): boolean => {
+  try {
+    const game = new Chess(fen)
+    const board = game.board()
+    const homeRank = color === 'w' ? 7 : 0
+    let king: { row: number; file: number } | null = null
+    for (let row = 0; row < 8; row++) {
+      for (let file = 0; file < 8; file++) {
+        const cell = board[row][file]
+        if (cell && cell.color === color && cell.type === 'k') king = { row, file }
+      }
+    }
+    if (!king || king.row !== homeRank) return false
+    for (const df of [-1, 0, 1]) {
+      const f = king.file + df
+      if (f < 0 || f > 7) continue
+      const inFront = board[homeRank + (color === 'w' ? -1 : 1)]?.[f]
+      if (df !== 0) {
+        const beside = board[homeRank][f]
+        if (!beside || beside.color !== color) return false
+      }
+      if (inFront && inFront.color !== color) return false
+    }
+    return board.flat().some((cell) => cell && cell.color !== color && (cell.type === 'r' || cell.type === 'q'))
+  } catch {
+    return false
+  }
+}
+
+/** L'adversaire a-t-il une fourchette imminente après le coup joué ? */
+const opponentForkThreat = (fen: string): { san: string; targets: ForkTarget[] } | null => {
+  try {
+    const game = new Chess(fen)
+    const candidates = game
+      .moves({ verbose: true })
+      .filter(
+        (move) =>
+          move.piece === 'n' ||
+          move.san.includes('+') ||
+          move.san.includes('x'),
+      )
+      .slice(0, 14)
+    for (const move of candidates) {
+      const targets = findForkTargets(fen, { from: move.from, to: move.to, promotion: move.promotion, piece: move.piece, color: move.color })
+      if (targets) return { san: move.san, targets }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+const pieceName = (lang: Lang, type: string) =>
+  lang === 'fr' ? PIECE_NAMES.fr[type as PieceType] : PIECE_NAMES.en[type as PieceType]
+
+/** « ta tour » / « ton cavalier » / « your queen ». */
+const myPiece = (lang: Lang, type: string) =>
+  lang === 'fr'
+    ? `${type === 'q' || type === 'r' ? 'ta' : 'ton'} ${PIECE_NAMES.fr[type as PieceType]}`
+    : `your ${PIECE_NAMES.en[type as PieceType]}`
+
+const aPiece = (lang: Lang, type: string) =>
+  lang === 'fr' ? `${PIECE_ARTICLE.fr[type as PieceType]} ${PIECE_NAMES.fr[type as PieceType]}` : `the ${PIECE_NAMES.en[type as PieceType]}`
+
+export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explanation {
   const my = (cp: number) => (input.color === 'white' ? cp : -cp)
   const before = winPercent(my(input.beforeCp))
   const after = winPercent(my(input.afterCp))
@@ -176,188 +460,318 @@ export function explainMove(lang: Lang, input: ExplanationInput): string {
       ? parseMove(input.fen, input.bestUci, true)
       : undefined
   const bestLabel = best?.san ?? input.bestSan ?? input.bestUci ?? ''
-
-  // Coup suffisant : brève explication positive.
-  if (drop < 10) {
-    if (played?.san.includes('#')) {
-      return lang === 'fr' ? 'Mat ! Un coup forcé, parfaitement vu.' : 'Mate! A forcing move, perfectly spotted.'
-    }
-    if (best && played && best.san === played.san) {
-      return lang === 'fr' ? 'Exactement le coup que préfère le moteur.' : 'Exactly the engine’s move.'
-    }
-    if (played?.promotion) {
-      return lang === 'fr' ? 'La promotion se concrétise : bon calcul.' : 'The promotion is coming: well calculated.'
-    }
-    if (played?.captured) {
-      return lang === 'fr' ? 'Bonne prise : tu gagnes du matériel sans contrepartie.' : 'Good capture: you win material for free.'
-    }
-    if (played?.san.includes('+')) {
-      return lang === 'fr' ? 'Bon coup forcé : l’échec met l’adversaire sous contrainte.' : 'Good forcing move: the check constrains your opponent.'
-    }
-    if (played?.san.startsWith('O-O')) {
-      return lang === 'fr' ? 'Le roi à l’abri : c’est le bon réflexe.' : 'King sheltered: the right reflex.'
-    }
-    // La pièce déplacée était attaquée et l'est plus : bien joué de l'avoir sauvée.
-    if (played) {
-      try {
-        const beforeGame = new Chess(input.fen)
-        const wasAttacked = beforeGame.attackers(played.from as Square, otherColor(played.color)).length > 0
-        if (wasAttacked) {
-          const afterGame = new Chess(input.fen)
-          afterGame.move({ from: played.from, to: played.to, promotion: played.promotion })
-          const stillAttacked = afterGame.attackers(played.to as Square, otherColor(played.color)).length > 0
-          if (!stillAttacked) {
-            return lang === 'fr'
-              ? `Bien vu : ta ${PIECE_NAMES.fr[played.piece as keyof typeof PIECE_NAMES.fr]} était attaquée, tu l’as mise en sécurité.`
-              : `Well spotted: your ${PIECE_NAMES.en[played.piece as keyof typeof PIECE_NAMES.en]} was attacked and you moved it to safety.`
-          }
-        }
-      } catch {
-        // on garde l'explication générique
-      }
-    }
-    return lang === 'fr' ? 'Coup solide : ta position ne se dégrade pas.' : 'Solid move: your position does not get worse.'
-  }
-
+  let motif: MotifId | undefined
   const parts: string[] = []
 
-  // 1. Le coup joué permet à l'adversaire de mater en un coup.
-  if (played) {
-    try {
-      const afterGame = new Chess(input.fen)
-      afterGame.move({ from: played.from, to: played.to, promotion: played.promotion })
-      const opponentMate = findMateInOne(afterGame.fen())
-      if (opponentMate) {
+  const setMotif = (id: MotifId) => {
+    if (!motif) motif = id
+  }
+
+  // ── Coup suffisant : explication positive, enrichie quand un motif est détecté.
+  if (drop < 10) {
+    if (played?.san.includes('#')) {
+      setMotif('mate')
+      parts.push(lang === 'fr' ? 'Mat ! Un coup forcé, parfaitement vu.' : 'Mate! A forcing move, perfectly spotted.')
+    } else if (best && played && best.san === played.san) {
+      setMotif('goodMove')
+      parts.push(lang === 'fr' ? 'Exactement le coup que préfère le moteur.' : 'Exactly the engine’s move.')
+    } else if (played) {
+      const playedFork = findForkTargets(input.fen, played)
+      const playedUci = `${played.from}${played.to}${played.promotion ?? ''}`
+      // Nouveau clouage = créé par ce coup : la pièce déplacée cloue elle-même,
+      // ou elle libère la ligne du cloueur (échec à la découverte sur la ligne).
+      const playedPin = detectPinsAfterMove(input.fen, playedUci).find(
+        (candidate) => candidate.pinner === played.to || betweenOnLine(candidate.pinner, candidate.pinned, played.from),
+      )
+      if (playedFork) {
+        setMotif('fork')
         parts.push(
           lang === 'fr'
-            ? `Danger : après ton coup, l’adversaire pouvait mater en un coup (${opponentMate}).`
-            : `Danger: after your move, your opponent could mate in one (${opponentMate}).`,
+            ? `Fourchette ! Ton coup attaque à la fois ${playedFork.map((target) => targetLabel(lang, target)).join(' et ')} : l’adversaire ne pourra en sauver qu’une.`
+            : `Fork! Your move attacks both ${playedFork.map((target) => targetLabel(lang, target)).join(' and ')}: your opponent can only save one.`,
+        )
+      } else if (playedPin) {
+        setMotif('pin')
+        const after = playQuiet(input.fen, played)
+        const pinnedPiece = after?.get(playedPin.pinned as Square)
+        parts.push(
+          lang === 'fr'
+            ? `Bien vu : ce coup cloue ${pinnedPiece ? `${aPiece(lang, pinnedPiece.type)} en ${playedPin.pinned}` : 'une pièce adverse'} — elle ne peut plus bouger sans conséquence.`
+            : `Well played: this move pins ${pinnedPiece ? `${aPiece(lang, pinnedPiece.type)} on ${playedPin.pinned}` : 'an enemy piece'} — it can no longer move without consequences.`,
+        )
+      } else if (played.promotion) {
+        setMotif('promotion')
+        parts.push(lang === 'fr' ? 'La promotion se concrétise : bon calcul.' : 'The promotion is coming: well calculated.')
+      } else if (played.captured) {
+        setMotif('goodMove')
+        parts.push(lang === 'fr' ? 'Bonne prise : tu gagnes du matériel sans contrepartie.' : 'Good capture: you win material for free.')
+      } else if (played.san.includes('+')) {
+        setMotif('forcedMove')
+        parts.push(lang === 'fr' ? 'Bon coup forcé : l’échec met l’adversaire sous contrainte.' : 'Good forcing move: the check constrains your opponent.')
+      } else if (played.san.startsWith('O-O') || played.san.startsWith('O-O-O')) {
+        setMotif('castle')
+        parts.push(lang === 'fr' ? 'Le roi à l’abri : c’est le bon réflexe.' : 'King sheltered: the right reflex.')
+      } else {
+        // La pièce déplacée était attaquée et l'est plus : bien joué de l'avoir sauvée.
+        try {
+          const beforeGame = new Chess(input.fen)
+          const wasAttacked = beforeGame.attackers(played.from as Square, otherColor(played.color)).length > 0
+          if (wasAttacked) {
+            const afterGame = playQuiet(input.fen, played)
+            const stillAttacked = afterGame
+              ? afterGame.attackers(played.to as Square, otherColor(played.color)).length > 0
+              : false
+            if (afterGame && !stillAttacked) {
+              setMotif('savedPiece')
+              parts.push(
+                lang === 'fr'
+                  ? `Bien vu : ${myPiece(lang, played.piece)} était attaquée, tu l’as mise en sécurité.`
+                  : `Well spotted: ${myPiece(lang, played.piece)} was attacked and you moved it to safety.`,
+              )
+            }
+          }
+        } catch {
+          // on garde l'explication générique
+        }
+        if (parts.length === 0 && played.piece === 'p' && isPassedPawn(input.fen, played.to, played.color)) {
+          setMotif('passedPawn')
+          parts.push(
+            lang === 'fr'
+              ? 'Tu pousses ton pion passé : il n’a aucun pion adverse sur sa route, il doit courir vers la dame.'
+              : 'You push your passed pawn: no enemy pawn stands in its way, it must run for the queen.',
+          )
+        }
+        if (parts.length === 0 && (input.ply ?? 99) < 20 && (played.piece === 'n' || played.piece === 'b')) {
+          const homeSquares = played.color === 'w' ? ['b1', 'g1', 'c1', 'f1'] : ['b8', 'g8', 'c8', 'f8']
+          if (homeSquares.includes(played.from)) {
+            setMotif('development')
+            parts.push(
+              lang === 'fr'
+                ? `Tu développes ${myPiece(lang, played.piece)} : dans l’ouverture, chaque coup doit activer une pièce.`
+                : `You develop ${myPiece(lang, played.piece)}: in the opening, every move should activate a piece.`,
+            )
+          }
+        }
+        if (parts.length === 0) {
+          setMotif('goodMove')
+          parts.push(lang === 'fr' ? 'Coup solide : ta position ne se dégrade pas.' : 'Solid move: your position does not get worse.')
+        }
+      }
+    } else {
+      setMotif('goodMove')
+      parts.push(lang === 'fr' ? 'Coup solide : ta position ne se dégrade pas.' : 'Solid move: your position does not get worse.')
+    }
+  } else {
+    // ── Erreur : on cherche le fait qui l'explique, du plus grave au plus précis.
+
+    // 1. Le coup joué permet à l'adversaire de mater en un coup.
+    if (played) {
+      const afterGame = playQuiet(input.fen, played)
+      const opponentMate = afterGame ? findMateInOne(afterGame.fen()) : undefined
+      if (opponentMate) {
+        setMotif('mateThreat')
+        parts.push(
+          lang === 'fr'
+            ? `Danger : après ton coup, l’adversaire avait un mat en un coup (${opponentMate}).`
+            : `Danger: after your move, your opponent had a mate in one (${opponentMate}).`,
         )
       }
-    } catch {
-      // la règle saute si la position est inhabituelle
     }
-  }
 
-  // 2. Mat immédiat raté.
-  if (parts.length === 0 && best?.san.includes('#')) {
-    parts.push(
-      lang === 'fr'
-        ? `Tu avais mat en un coup (${bestLabel}) : cherchais-tu les coups forcés d’abord ?`
-        : `You had mate in one (${bestLabel}): did you check forcing moves first?`,
-    )
-  }
-
-  // 3. Mat forcé en plusieurs coups raté.
-  if (parts.length === 0 && input.bestMate && input.bestMate >= 2 && best && !best.san.includes('#')) {
-    parts.push(
-      lang === 'fr'
-        ? `Le moteur trouvait un mat forcé en ${input.bestMate} coups (${bestLabel}).`
-        : `The engine found a forced mate in ${input.bestMate} (${bestLabel}).`,
-    )
-  }
-
-  // 4. Prise gagnante ignorée / 5. mauvaise cible de prise.
-  if (parts.length === 0 && best?.captured && !played?.captured) {
-    parts.push(
-      lang === 'fr'
-        ? `Il y avait une prise gagnante : ${bestLabel} prenait ${PIECE_ARTICLE.fr[best.captured as keyof typeof PIECE_ARTICLE.fr]} ${PIECE_NAMES.fr[best.captured as keyof typeof PIECE_NAMES.fr]}.`
-        : `There was a winning capture: ${bestLabel} took the ${PIECE_NAMES.en[best.captured as keyof typeof PIECE_NAMES.en]}.`,
-    )
-  } else if (parts.length === 0 && best?.captured && played?.captured && PIECE_VALUE[best.captured] > PIECE_VALUE[played.captured]) {
-    parts.push(
-      lang === 'fr'
-        ? `Ta prise prenait ${PIECE_ARTICLE.fr[played.captured as keyof typeof PIECE_ARTICLE.fr]} ${PIECE_NAMES.fr[played.captured as keyof typeof PIECE_ARTICLE.fr]}, mais ${bestLabel} prenait ${PIECE_ARTICLE.fr[best.captured as keyof typeof PIECE_ARTICLE.fr]} ${PIECE_NAMES.fr[best.captured as keyof typeof PIECE_ARTICLE.fr]}.`
-        : `Your capture took the ${PIECE_NAMES.en[played.captured as keyof typeof PIECE_NAMES.en]}, but ${bestLabel} took the ${PIECE_NAMES.en[best.captured as keyof typeof PIECE_NAMES.en]}.`,
-    )
-  }
-
-  // 6. Fourchette ratée : le meilleur coup attaquait deux pièces à la fois.
-  if (parts.length === 0 && best) {
-    const fork = findForkTargets(input.fen, best)
-    if (fork) {
+    // 2. Mat immédiat raté.
+    if (parts.length === 0 && best?.san.includes('#')) {
+      setMotif('mate')
       parts.push(
         lang === 'fr'
-          ? `${bestLabel} était une fourchette : ta pièce attaquait à la fois ${fork.map((target) => targetLabel(lang, target)).join(' et ')}.`
-          : `${bestLabel} was a fork: your piece attacked both ${fork.map((target) => targetLabel(lang, target)).join(' and ')}.`,
+          ? `Tu avais mat en un coup (${bestLabel}) : cherchais-tu les coups forcés d’abord ?`
+          : `You had mate in one (${bestLabel}): did you check forcing moves first?`,
+      )
+    }
+
+    // 3. Mat forcé en plusieurs coups raté.
+    if (parts.length === 0 && input.bestMate && input.bestMate >= 2 && best && !best.san.includes('#')) {
+      setMotif('mate')
+      parts.push(
+        lang === 'fr'
+          ? `Le moteur trouvait un mat forcé en ${input.bestMate} coups (${bestLabel}).`
+          : `The engine found a forced mate in ${input.bestMate} (${bestLabel}).`,
+      )
+    }
+
+    // 4. Prise gagnante ignorée / 5. mauvaise cible de prise.
+    if (parts.length === 0 && best?.captured && !played?.captured) {
+      setMotif('hanging')
+      parts.push(
+        lang === 'fr'
+          ? `Il y avait une prise gagnante : ${bestLabel} prenait ${aPiece(lang, best.captured)}.`
+          : `There was a winning capture: ${bestLabel} took ${aPiece(lang, best.captured)}.`,
+      )
+    } else if (parts.length === 0 && best?.captured && played?.captured && PIECE_VALUE[best.captured] > PIECE_VALUE[played.captured]) {
+      setMotif('hanging')
+      parts.push(
+        lang === 'fr'
+          ? `Ta prise prenait ${aPiece(lang, played.captured)}, mais ${bestLabel} prenait ${aPiece(lang, best.captured)}.`
+          : `Your capture took ${aPiece(lang, played.captured)}, but ${bestLabel} took ${aPiece(lang, best.captured)}.`,
+      )
+    }
+
+    // 6. Fourchette ratée : le meilleur coup attaquait deux pièces à la fois.
+    if (parts.length === 0 && best) {
+      const fork = findForkTargets(input.fen, best)
+      if (fork) {
+        setMotif('fork')
+        parts.push(
+          lang === 'fr'
+            ? `${bestLabel} était une fourchette : ta pièce attaquait à la fois ${fork.map((target) => targetLabel(lang, target)).join(' et ')}.`
+            : `${bestLabel} was a fork: your piece attacked both ${fork.map((target) => targetLabel(lang, target)).join(' and ')}.`,
+        )
+      }
+    }
+
+    // 7. Promotion ratée.
+    if (parts.length === 0 && best?.promotion && !played?.promotion) {
+      setMotif('promotion')
+      parts.push(
+        lang === 'fr'
+          ? `${bestLabel} promouvait ton pion : une pièce de plus, c’est souvent la victoire.`
+          : `${bestLabel} promoted your pawn: one more piece often means the win.`,
+      )
+    }
+
+    // 8. Coup forcé (échec) disponible.
+    if (parts.length === 0 && best?.san.includes('+') && !played?.san.includes('+')) {
+      setMotif('forcedMove')
+      parts.push(
+        lang === 'fr'
+          ? `${bestLabel} donnait échec : un coup forcé était à ta portée.`
+          : `${bestLabel} gave check: a forcing move was available.`,
+      )
+    }
+
+    // 9. Roque raté.
+    if (parts.length === 0 && best?.san.startsWith('O-O') && !played?.san.startsWith('O-O')) {
+      setMotif('castle')
+      parts.push(
+        lang === 'fr'
+          ? `${bestLabel} mettait ton roi à l’abri.`
+          : `${bestLabel} would have sheltered your king.`,
+      )
+    }
+
+    // 10. Pièces devenues vulnérables après le coup joué (ou échange perdant).
+    if (parts.length === 0 && played) {
+      const vulnerable = vulnerableAfter(input.fen, played)
+      if (vulnerable.length > 0) {
+        setMotif('hanging')
+        const movedHanging = vulnerable.some((item) => item.square === (played.to as Square))
+        if (played.captured && movedHanging) {
+          const item = vulnerable.find((entry) => entry.square === (played.to as Square))!
+          parts.push(
+            lang === 'fr'
+              ? `Ton échange perd du matériel : après ${played.san}, ta ${pieceName(lang, item.type)} en ${item.square} sera reprise${item.attackerType ? ` par ${aPiece(lang, item.attackerType)}` : ''}.`
+              : `Your trade loses material: after ${played.san}, your ${pieceName(lang, item.type)} on ${item.square} will be recaptured${item.attackerType ? ` by ${aPiece(lang, item.attackerType)}` : ''}.`,
+          )
+        } else {
+          const describe = (item: VulnerablePiece) =>
+            lang === 'fr'
+              ? `${myPiece(lang, item.type)} en ${item.square}` +
+                (item.attackerType ? ` (attaquée par ${aPiece(lang, item.attackerType)} en ${item.attackerSquare})` : '') +
+                (item.overworked ? ' — attaquée plus de fois qu’elle n’est défendue' : '')
+              : `your ${pieceName(lang, item.type)} on ${item.square}` +
+                (item.attackerType ? ` (attacked by ${aPiece(lang, item.attackerType)} on ${item.attackerSquare})` : '') +
+                (item.overworked ? ' — attacked more times than it is defended' : '')
+          const queen = vulnerable.find((item) => item.type === 'q')
+          if (queen) {
+            parts.push(
+              lang === 'fr'
+                ? `Ta dame est tombée : elle est ${queen.attackerType ? `attaquée par ${aPiece(lang, queen.attackerType)} en ${queen.attackerSquare}` : 'attaquée'} sans défense suffisante après ton coup.`
+                : `Your queen is lost: it is ${queen.attackerType ? `attacked by ${aPiece(lang, queen.attackerType)} on ${queen.attackerSquare}` : 'attacked'} without enough defence after your move.`,
+            )
+          } else {
+            const list = vulnerable.slice(0, 2).map(describe).join(lang === 'fr' ? ' et ' : ' and ')
+            parts.push(
+              lang === 'fr'
+                ? `Après ton coup, ${list} ${vulnerable.slice(0, 2).length === 1 ? 'est' : 'sont'} en danger.`
+                : `After your move, ${list} ${vulnerable.slice(0, 2).length === 1 ? 'is' : 'are'} in danger.`,
+            )
+          }
+        }
+      }
+    }
+
+    // 11. Pièce clouée après le coup (elle ne peut plus bouger).
+    if (parts.length === 0 && played) {
+      const afterGame = playQuiet(input.fen, played)
+      const pins = afterGame ? pinnedAgainstMe(afterGame.fen(), played.color) : []
+      const movedPinned = pins.find((item) => item.square === (played.to as Square))
+      if (movedPinned) {
+        setMotif('pin')
+        parts.push(
+          lang === 'fr'
+            ? `${myPiece(lang, movedPinned.type)[0].toUpperCase() + myPiece(lang, movedPinned.type).slice(1)} en ${movedPinned.square} est maintenant clouée par ${aPiece(lang, movedPinned.byType)} en ${movedPinned.bySquare} : elle ne peut plus bouger sans exposer ton roi.`
+            : `${myPiece(lang, movedPinned.type)[0].toUpperCase() + myPiece(lang, movedPinned.type).slice(1)} on ${movedPinned.square} is now pinned by ${aPiece(lang, movedPinned.byType)} on ${movedPinned.bySquare}: it can no longer move without exposing your king.`,
+        )
+      }
+    }
+
+    // 12. Fourchette imminente de l'adversaire.
+    if (parts.length === 0 && played) {
+      const afterGame = playQuiet(input.fen, played)
+      const threat = afterGame ? opponentForkThreat(afterGame.fen()) : null
+      if (threat) {
+        setMotif('fork')
+        parts.push(
+          lang === 'fr'
+            ? `Attention : l’adversaire prépare une fourchette — ${threat.san} attaquerait ${threat.targets.map((target) => targetLabel(lang, target)).join(' et ')}.`
+            : `Careful: your opponent is preparing a fork — ${threat.san} would attack ${threat.targets.map((target) => targetLabel(lang, target)).join(' and ')}.`,
+        )
+      }
+    }
+
+    // 13. Roi bloqué sur sa dernière rangée.
+    if (parts.length === 0 && played && backRankWeak((playQuiet(input.fen, played) ?? new Chess()).fen(), played.color)) {
+      setMotif('backrank')
+      parts.push(
+        lang === 'fr'
+          ? 'Ton roi manque d’air : bloqué sur sa dernière rangée, un échec vertical serait fatal.'
+          : 'Your king is short of air: stuck on its back rank, a vertical check would be fatal.',
+      )
+    }
+
+    // 14. Repli : ce que le meilleur coup faisait, d'après la notation seule.
+    if (parts.length === 0 && input.bestSan) {
+      parts.push(
+        lang === 'fr'
+          ? `Le moteur préférait ${bestLabel} dans cette position.`
+          : `The engine preferred ${bestLabel} in this position.`,
       )
     }
   }
 
-  // 7. Promotion ratée.
-  if (parts.length === 0 && best?.promotion && !played?.promotion) {
+  // Conseil pédagogique : une phrase de plus quand un motif est identifié.
+  if (motif && TIPS[motif]) {
+    parts.push(TIPS[motif]![lang])
+  }
+
+  // Quantification : toujours en dernier, uniquement sur les erreurs.
+  if (drop >= 10) {
     parts.push(
       lang === 'fr'
-        ? `${bestLabel} promouvait ton pion : une pièce de plus, c’est souvent la victoire.`
-        : `${bestLabel} promoted your pawn: one more piece often means the win.`,
+        ? `Tu passais de ${Math.round(before)} à ${Math.round(after)} % de chances de gain.`
+        : `You went from ${Math.round(before)} to ${Math.round(after)}% winning chances.`,
     )
   }
 
-  // 8. Coup forcé (échec) disponible.
-  if (parts.length === 0 && best?.san.includes('+') && !played?.san.includes('+')) {
-    parts.push(
-      lang === 'fr'
-        ? `${bestLabel} donnait échec : un coup forcé était à ta portée.`
-        : `${bestLabel} gave check: a forcing move was available.`,
-    )
+  return {
+    text: parts.join(' '),
+    motif,
+    motifLabel: motif ? MOTIF_LABELS[motif][lang] : undefined,
   }
-
-  // 9. Roque raté.
-  if (parts.length === 0 && best?.san.startsWith('O-O') && !played?.san.startsWith('O-O')) {
-    parts.push(
-      lang === 'fr'
-        ? `${bestLabel} mettait ton roi à l’abri.`
-        : `${bestLabel} would have sheltered your king.`,
-    )
-  }
-
-  // 10. Pièces devenues vulnérables après le coup joué.
-  if (parts.length === 0 && played) {
-    const vulnerable = vulnerableAfter(input.fen, played)
-    if (vulnerable.length > 0) {
-      const describe = (item: VulnerablePiece) =>
-        lang === 'fr'
-          ? `ta ${PIECE_NAMES.fr[item.type as keyof typeof PIECE_NAMES.fr]} en ${item.square}` +
-            (item.attackerType
-              ? ` (attaquée par le ${PIECE_NAMES.fr[item.attackerType as keyof typeof PIECE_NAMES.fr]} en ${item.attackerSquare})`
-              : '')
-          : `your ${PIECE_NAMES.en[item.type as keyof typeof PIECE_NAMES.en]} on ${item.square}` +
-            (item.attackerType
-              ? ` (attacked by the ${PIECE_NAMES.en[item.attackerType as keyof typeof PIECE_NAMES.en]} on ${item.attackerSquare})`
-              : '')
-      const queen = vulnerable.find((item) => item.type === 'q')
-      if (queen) {
-        parts.push(
-          lang === 'fr'
-            ? `Ta dame est tombée : elle est ${queen.attackerType ? `attaquée par le ${PIECE_NAMES.fr[queen.attackerType as keyof typeof PIECE_NAMES.fr]} en ${queen.attackerSquare}` : 'attaquée'} sans défense suffisante après ton coup.`
-            : `Your queen is lost: it is ${queen.attackerType ? `attacked by the ${PIECE_NAMES.en[queen.attackerType as keyof typeof PIECE_NAMES.en]} on ${queen.attackerSquare}` : 'attacked'} without enough defence after your move.`,
-        )
-      } else {
-        const list = vulnerable.slice(0, 2).map(describe).join(lang === 'fr' ? ' et ' : ' and your ')
-        parts.push(
-          lang === 'fr'
-            ? `Après ton coup, ${list} ${vulnerable.slice(0, 2).length === 1 ? 'est' : 'sont'} attaquée${vulnerable.slice(0, 2).length === 1 ? '' : 's'} sans défense suffisante.`
-            : `After your move, ${list} ${vulnerable.slice(0, 2).length === 1 ? 'is' : 'are'} attacked without enough defence.`,
-        )
-      }
-    }
-  }
-
-  // 11. Repli : ce que le meilleur coup faisait, d'après la notation seule.
-  if (parts.length === 0 && input.bestSan) {
-    parts.push(
-      lang === 'fr'
-        ? `Le moteur préférait ${bestLabel} dans cette position.`
-        : `The engine preferred ${bestLabel} in this position.`,
-    )
-  }
-
-  // Quantification : toujours en dernier.
-  parts.push(
-    lang === 'fr'
-      ? `Tu passais de ${Math.round(before)} à ${Math.round(after)} % de chances de gain.`
-      : `You went from ${Math.round(before)} to ${Math.round(after)}% winning chances.`,
-  )
-
-  return parts.join(' ')
 }
+
+export function explainMove(lang: Lang, input: ExplanationInput): string {
+  return explainMoveDetailed(lang, input).text
+}
+
+/** Helpers internes exposés pour les tests. */
+export const _internals = { backRankWeak, isPassedPawn, pinnedAgainstMe, vulnerableAfter, findForkTargets, findMateInOne }

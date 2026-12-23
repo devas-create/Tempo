@@ -7,7 +7,7 @@ import { Chess } from 'chess.js'
 import { Board, type Arrow } from '../components/Board'
 import { liveEval, formatEval, whiteWinPct, type LiveEval } from '../engine/shared'
 import { coachLine } from '../coach'
-import { explainMove } from '../analysis/moveExplanations'
+import { explainMoveDetailed, motifConcept } from '../analysis/moveExplanations'
 import { findConcept } from '../data/concepts'
 import { moveAccuracy } from '../analysis/metrics'
 import { principalVariationSan, rankMoveErrors } from '../analysis/moveReview'
@@ -130,7 +130,7 @@ export function Analyse() {
   const beforeCp = cur ? cps[cur.ply] : undefined
   const afterCp = cur ? cps[cur.ply + 1] : undefined
   const explanation = cur && beforeCp !== undefined && afterCp !== undefined
-    ? explainMove(s.lang, {
+    ? explainMoveDetailed(s.lang, {
         fen: cur.fen ?? fens[cur.ply],
         san: cur.san,
         bestSan: cur.bestSan,
@@ -139,6 +139,7 @@ export function Analyse() {
         beforeCp,
         afterCp,
         color: game.color,
+        ply: cur.ply,
       })
     : undefined
   const pvSan = cur ? principalVariationSan(cur.fen ?? fens[cur.ply], storedReview?.bestPv) : []
@@ -268,8 +269,19 @@ export function Analyse() {
                 <h2 style={{ fontSize: 20 }}>{moveLabel(cur.ply, cur.san)}</h2>
                 {moments.length > 1 && <span className="swipe-hint muted" style={{ fontSize: 12 }}>{t('a.swipe')}</span>}
               </div>
+              {explanation?.motif && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span className="badge" style={{ background: 'var(--accent)' }}>{explanation.motifLabel}</span>
+                  <span className="muted" style={{ fontSize: 13 }}>{t('a.tacticalPoint')}</span>
+                  {motifConcept(explanation.motif) && (
+                    <Link to={`/concepts/${motifConcept(explanation.motif)}`} style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
+                      {t('a.conceptMore')}
+                    </Link>
+                  )}
+                </div>
+              )}
               <p style={{ margin: 0 }}>
-                {explanation ?? coachLine(s.lang, s.tone, { category: cur.category, played: cur.san, best: cur.bestSan, lossPct: lossPct(cur) })}
+                {explanation?.text ?? coachLine(s.lang, s.tone, { category: cur.category, played: cur.san, best: cur.bestSan, lossPct: lossPct(cur) })}
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 12, borderRadius: 10, background: 'var(--bg)' }}>
@@ -291,7 +303,8 @@ export function Analyse() {
                 </div>
               )}
               {(() => {
-                const k = findConcept(CONCEPT_FOR[cur.category])
+                const motifSlug = explanation?.motif ? motifConcept(explanation.motif) : undefined
+                const k = findConcept(motifSlug ?? CONCEPT_FOR[cur.category])
                 if (!k) return null
                 return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--bg)', borderRadius: 12, padding: 16 }}>
