@@ -146,6 +146,8 @@ export function Play() {
   const resign = () => {
     const game = gameRef.current
     if (!game || phase !== 'playing') return
+    sessionRef.current += 1
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current)
     void finishGame(game, 'loss')
   }
 
@@ -205,7 +207,7 @@ export function Play() {
                 ? <button className="btn ghost" onClick={resign}>{t('bot.resign')}</button>
                 : <button className="btn" onClick={() => startGame()}>{t('bot.playAgain')}</button>}
             </div>
-            {message && <p role="alert" style={{ color: 'var(--bad)', margin: 0 }}>{message}</p>}
+            {message && <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}><p style={{ color: 'var(--bad)', margin: 0 }}>{message}</p>{phase === 'playing' && <button className="btn ghost" onClick={() => { void playBot(sessionRef.current) }}>{t('bot.retry')}</button>}</div>}
           </div>
 
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
