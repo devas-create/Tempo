@@ -17,6 +17,7 @@ export interface ExplanationInput {
   color: 'white' | 'black'
   bestMate?: number | null // mat forcé dispo avant le coup, en coups (POV du joueur)
   ply?: number // demi-coups joués depuis le début de la partie
+  withMeasure?: boolean // ajouter la phrase « chances de gain » (défaut : oui)
 }
 
 export type MotifId =
@@ -518,6 +519,33 @@ const isEndgame = (fen: string): boolean => {
   }
 }
 
+/** Pions passés de chaque camp (cases). */
+const passedPawns = (fen: string): { white: string[]; black: string[] } => {
+  try {
+    const game = new Chess(fen)
+    const result = { white: [] as string[], black: [] as string[] }
+    for (const row of game.board()) {
+      for (const cell of row) {
+        if (!cell || cell.type !== 'p') continue
+        if (isPassedPawn(fen, cell.square, cell.color)) result[cell.color === 'w' ? 'white' : 'black'].push(cell.square)
+      }
+    }
+    return result
+  } catch {
+    return { white: [], black: [] }
+  }
+}
+
+/** Le camp `color` a-t-il la paire de fous ? */
+const hasBishopPair = (fen: string, color: 'w' | 'b'): boolean => {
+  try {
+    const game = new Chess(fen)
+    return game.board().flat().filter((cell) => cell && cell.color === color && cell.type === 'b').length >= 2
+  } catch {
+    return false
+  }
+}
+
 export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explanation {
   const my = (cp: number) => (input.color === 'white' ? cp : -cp)
   const before = winPercent(my(input.beforeCp))
@@ -856,7 +884,49 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           : `You are ${Math.abs(devDiff)} pieces behind in development: bring your pieces out before attacking.`,
       )
     }
-  } else if (isEndgame(afterFen)) {
+  } else if ((input.ply ?? 99) >= 16) {
+    const pawns = passedPawns(afterFen)
+    const theirPawns = myColor === 'w' ? pawns.black : pawns.white
+    const myPawns = myColor === 'w' ? pawns.white : pawns.black
+    const theirHomeRank = myColor === 'w' ? '2' : '7'
+    const myHomeRank = myColor === 'w' ? '7' : '2'
+    const theirAdvanced = theirPawns.find((square) => square[1] === theirHomeRank)
+    const myAdvanced = myPawns.find((square) => square[1] === myHomeRank)
+    if (theirAdvanced) {
+      context.push(
+        lang === 'fr'
+          ? `Le pion adverse en ${theirAdvanced} est à un pas de la dame : bloque-le ou prends-le, c'est l'urgence numéro une.`
+          : `The enemy pawn on ${theirAdvanced} is one step from queening: block or capture it, that is priority number one.`,
+      )
+    } else if (theirPawns.length > 0) {
+      context.push(
+        lang === 'fr'
+          ? `L'adversaire a un pion passé (${theirPawns[0]}) : garde une pièce devant lui ou devant sa case de promotion.`
+          : `Your opponent has a passed pawn (${theirPawns[0]}): keep a piece in front of it or of its promotion square.`,
+      )
+    }
+    if (myAdvanced) {
+      context.push(
+        lang === 'fr'
+          ? `Ton pion passé en ${myAdvanced} est à un pas de la dame : pousse-le dès que c'est sûr.`
+          : `Your passed pawn on ${myAdvanced} is one step from queening: push it as soon as it is safe.`,
+      )
+    } else if (myPawns.length > 0) {
+      context.push(
+        lang === 'fr'
+          ? `Tu as un pion passé (${myPawns[0]}) : c'est ton atout — pousse-le ou appuie-le avec une pièce.`
+          : `You have a passed pawn (${myPawns[0]}): it is your asset — push it or support it with a piece.`,
+      )
+    }
+    if (context.length < 2 && hasBishopPair(afterFen, myColor)) {
+      context.push(
+        lang === 'fr'
+          ? 'Tu as la paire de fous : évite d’échanger un des deux sans compensation, elle vaut en position ouverte.'
+          : 'You have the bishop pair: avoid trading one without compensation, it shines in open positions.',
+      )
+    }
+  }
+  if (context.length < 2 && (input.ply ?? 99) >= 24 && isEndgame(afterFen)) {
     context.push(
       lang === 'fr'
         ? 'La finale approche : active ton roi, il devient une pièce offensive à part entière.'
@@ -866,17 +936,18 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
 
   // Conseil pédagogique : une phrase de méthode sur le motif principal.
   const primaryMotif = facts.find((fact) => fact.motif && fact.motif !== 'goodMove')?.motif ?? facts.find((fact) => fact.motif)?.motif
-  if (primaryMotif && TIPS[primaryMotif]) {
-    context.push(TIPS[primaryMotif]![lang])
-  }
 
   const finalFacts: ExplanationFact[] = [
     ...facts.slice(0, 4),
     ...context.slice(0, 2).map((text) => ({ text })),
   ]
+  // Le conseil de méthode ne peut jamais être coupé par le contexte.
+  if (primaryMotif && TIPS[primaryMotif]) {
+    finalFacts.push({ text: TIPS[primaryMotif]![lang] })
+  }
 
   // Quantification : toujours en dernier, uniquement sur les erreurs.
-  if (drop >= 10) {
+  if (drop >= 10 && input.withMeasure !== false) {
     finalFacts.push({
       text:
         lang === 'fr'
@@ -909,4 +980,6 @@ export const _internals = {
   developmentCounts,
   kingIsCentered,
   isEndgame,
+  passedPawns,
+  hasBishopPair,
 }

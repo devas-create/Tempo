@@ -12,6 +12,7 @@ import { detectForkAfterMove } from '../analysis/tacticalThemes'
 import { detectPinsAfterMove } from '../analysis/tacticalPins'
 import { detectDiscoveredAttackAfterMove, detectSkewerAfterMove } from '../analysis/tacticalPatterns'
 import { winPercent } from '../analysis/winPercent'
+import { explainMoveDetailed, type Explanation } from '../analysis/moveExplanations'
 import { classifyDrop, type ErrorCategory } from '../chess/parse'
 import { principalVariationSan } from '../analysis/moveReview'
 import { toWhiteCp, type EngineScore } from '../engine/stockfish'
@@ -253,6 +254,7 @@ export function Play() {
   const [motifCount, setMotifCount] = useState(0)
   const [coach, setCoach] = useState(false)
   const [coachLine, setCoachLine] = useState<CoachFeedback | null>(null)
+  const [coachExplanation, setCoachExplanation] = useState<Explanation | null>(null)
   const [hint, setHint] = useState<string[]>([])
   const [hintLoading, setHintLoading] = useState(false)
   const coachEvalRef = useRef<CoachEval | null>(null)
@@ -280,6 +282,7 @@ export function Play() {
     playerFenRef.current = null
     coachEvalRef.current = null
     setCoachLine(null)
+    setCoachExplanation(null)
     setHint([])
     setHintLoading(false)
     setMessage('')
@@ -389,8 +392,21 @@ export function Play() {
             bestSan,
             bestPvSan: bestSan ? principalVariationSan(pre.fen, pre.lines?.[0]?.pv, 4) : undefined,
           })
+          setCoachExplanation(explainMoveDetailed(s.lang, {
+            fen: fen0,
+            san: move.san,
+            bestSan,
+            bestUci: pre.best,
+            bestMate: pre.mate && pre.mate > 0 ? pre.mate : undefined,
+            beforeCp: before,
+            afterCp: after,
+            color: playerColor,
+            ply: game.history().length - 1,
+            withMeasure: false,
+          }))
         } else {
           setCoachLine(null)
+          setCoachExplanation(null)
         }
         setHint([])
         if (!game.isGameOver()) {
@@ -420,6 +436,7 @@ export function Play() {
     setActiveTheme(focus === 'auto' ? (trainingThemes[0] ?? null) : focus === 'none' ? null : focus)
     setMotifCount(0)
     setCoachLine(null)
+    setCoachExplanation(null)
     setHint([])
     setHintLoading(false)
     coachEvalRef.current = null
@@ -569,6 +586,13 @@ export function Play() {
                         {t('bot.coach.best')} {coachLine.bestSan}
                         {coachLine.bestPvSan && coachLine.bestPvSan.length > 1 ? ` (${coachLine.bestPvSan.slice(0, 4).join(' ')})` : ''}
                       </span>
+                    )}
+                    {coachExplanation && coachExplanation.facts.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 4, paddingTop: 6, borderTop: '1px solid var(--line)' }}>
+                        {coachExplanation.facts.map((fact, index) => (
+                          <p key={index} className="muted" style={{ margin: 0, fontSize: 13 }}>{fact.text}</p>
+                        ))}
+                      </div>
                     )}
                   </div>
                 )}

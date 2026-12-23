@@ -254,7 +254,35 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
   check('finale: message dédié', out.text, (s) => s.includes('La finale approche'))
 }
 
-// 26. winPercent reste cohérent.
+// 26. Contexte : pion adverse à un pas de la dame.
+{
+  const fen = 'k7/8/8/8/8/8/1p6/1K6 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Ka2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('pion adverse: urgence signalée', out.text, (s) => s.includes('pion adverse en b2') && s.includes('un pas de la dame'))
+}
+
+// 27. Contexte : ton pion passé.
+{
+  const fen = 'k7/8/8/8/8/8/P7/1K6 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kc2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('pion passé: atout signalé', out.text, (s) => s.includes('pion passé (a2)'))
+}
+
+// 28. Contexte : paire de fous + matériel.
+{
+  const fen = 'k7/8/8/8/8/8/8/2B2B1K w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kg1', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('paire de fous + matériel', out.text, (s) => s.includes('paire de fous') && s.includes('matériel'))
+}
+
+// 29. Option withMeasure: false → pas de phrase « chances de gain ».
+{
+  const fen = '6k1/5ppp/8/8/8/8/8/K2R4 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Re1', bestSan: 'Rd8#', bestUci: undefined, beforeCp: 600, afterCp: 0, color: 'white', withMeasure: false })
+  check('withMeasure: sans quantification', out.text, (s) => !s.includes('chances de gain') && s.includes('mat en un coup'))
+}
+
+// 30. winPercent reste cohérent.
 check('winPercent(0)=50', winPercent(0), (v) => v === 50)
 check('winPercent(300)∈[70,80]', winPercent(300), (v) => v > 70 && v < 80)
 
