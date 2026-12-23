@@ -7,6 +7,7 @@ import { Chess } from 'chess.js'
 import { Board, type Arrow } from '../components/Board'
 import { liveEval, formatEval, whiteWinPct, type LiveEval } from '../engine/shared'
 import { coachLine } from '../coach'
+import { explainMove } from '../analysis/moveExplanations'
 import { findConcept } from '../data/concepts'
 import { moveAccuracy } from '../analysis/metrics'
 import { principalVariationSan, rankMoveErrors } from '../analysis/moveReview'
@@ -125,6 +126,20 @@ export function Analyse() {
   const oppAcc = sideAcc(false)
   const cur = moments.find((m) => m.ply === pos)
   const storedReview = cur ? game.moves?.find((move) => move.ply === cur.ply) : undefined
+  // Explication riche : on a besoin de l'éval avant/après le coup (point de vue des Blancs).
+  const beforeCp = cur ? cps[cur.ply] : undefined
+  const afterCp = cur ? cps[cur.ply + 1] : undefined
+  const explanation = cur && beforeCp !== undefined && afterCp !== undefined
+    ? explainMove(s.lang, {
+        fen: cur.fen ?? fens[cur.ply],
+        san: cur.san,
+        bestSan: cur.bestSan,
+        bestUci: cur.bestUci,
+        beforeCp,
+        afterCp,
+        color: game.color,
+      })
+    : undefined
   const pvSan = cur ? principalVariationSan(cur.fen ?? fens[cur.ply], storedReview?.bestPv) : []
   const arrows: Arrow[] = []
   const hl: string[] = []
@@ -253,7 +268,7 @@ export function Analyse() {
                 {moments.length > 1 && <span className="swipe-hint muted" style={{ fontSize: 12 }}>{t('a.swipe')}</span>}
               </div>
               <p style={{ margin: 0 }}>
-                {coachLine(s.lang, s.tone, { category: cur.category, played: cur.san, best: cur.bestSan, lossPct: lossPct(cur) })}
+                {explanation ?? coachLine(s.lang, s.tone, { category: cur.category, played: cur.san, best: cur.bestSan, lossPct: lossPct(cur) })}
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 12, borderRadius: 10, background: 'var(--bg)' }}>
