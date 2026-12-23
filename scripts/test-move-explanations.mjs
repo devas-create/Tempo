@@ -286,6 +286,50 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
 check('winPercent(0)=50', winPercent(0), (v) => v === 50)
 check('winPercent(300)∈[70,80]', winPercent(300), (v) => v > 70 && v < 80)
 
+// 31. Bon coup : enfilade jouée.
+{
+  const fen = '1r4k1/8/8/1q6/8/8/2K5/R7 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Rb1', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('enfilade jouée: message dédié', out.text, (s) => s.includes('enfilade') && s.includes('b5') && s.includes('b8'))
+}
+
+// 32. Erreur : enfilade ratée.
+{
+  const fen = '1r4k1/8/8/1q6/8/8/2K5/R7 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Rc1', bestSan: 'Rb1', bestUci: 'a1b1', beforeCp: 0, afterCp: -200, color: 'white' })
+  check('enfilade ratée: message dédié', out.text, (s) => s.includes('était une enfilade') && s.includes('b5'))
+}
+
+// 33. Erreur : pièce surchargée après le coup.
+{
+  const fen = '3rr1k1/8/8/8/4N3/8/3RQ3/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kf1', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: -200, color: 'white' })
+  check('surchargée: message dédié', out.text, (s) => s.includes('surchargée') && s.includes('dame'))
+}
+
+// 34. Contexte : trouée (niveau intermédiaire).
+{
+  const fen = 'k7/8/8/4p3/8/8/7P/6K1 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kf1', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1000 })
+  check('trouée: message dédié', out.text, (s) => s.includes('trouée') && /case [a-h][1-8]/.test(s))
+}
+
+// 35. Erreur : abri du roi fissuré par un coup de pion.
+{
+  const fen = 'r4rk1/pp3ppp/8/8/8/8/PP3PPP/R4RK1 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'g4', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: -200, color: 'white' })
+  check('abri fissuré: message dédié', out.text, (s) => s.includes('abri'))
+}
+
+// 36. Filtrage par niveau : Elo élevé → plus de message « matériel » évident.
+{
+  const fen = 'k7/8/8/8/8/8/8/KQ6 w - - 0 1'
+  const high = explainMoveDetailed('fr', { fen, san: 'Kb2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1500 })
+  const low = explainMoveDetailed('fr', { fen, san: 'Kb2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('niveau 1500: pas de message matériel', high.text, (s) => !s.includes('matériel'))
+  check('niveau non défini: message matériel présent', low.text, (s) => s.includes('matériel'))
+}
+
 await server.close()
 console.log(`${passed} assertions passed, ${failed} failed`)
 if (failed > 0) process.exit(1)

@@ -6,6 +6,7 @@ import { Chess, type Square } from 'chess.js'
 import type { Lang } from '../i18n'
 import { winPercent } from './winPercent'
 import { detectPinsAfterMove } from './tacticalPins'
+import { detectSkewerAfterMove, detectDiscoveredAttackAfterMove } from './tacticalPatterns'
 
 export interface ExplanationInput {
   fen: string // position avant le coup joué
@@ -18,6 +19,7 @@ export interface ExplanationInput {
   bestMate?: number | null // mat forcé dispo avant le coup, en coups (POV du joueur)
   ply?: number // demi-coups joués depuis le début de la partie
   withMeasure?: boolean // ajouter la phrase « chances de gain » (défaut : oui)
+  level?: number // Elo estimé du joueur : sert à ne jamais dire l'évident
 }
 
 export type MotifId =
@@ -35,6 +37,13 @@ export type MotifId =
   | 'passedPawn'
   | 'savedPiece'
   | 'goodMove'
+  | 'skewer'
+  | 'discoveredAttack'
+  | 'overload'
+  | 'openFile'
+  | 'kingShield'
+  | 'structure'
+  | 'mobility'
 
 export interface ExplanationFact {
   text: string
@@ -107,6 +116,13 @@ export const MOTIF_LABELS: Record<MotifId, Record<Lang, string>> = {
   passedPawn: { fr: 'Pion passé', en: 'Passed pawn' },
   savedPiece: { fr: 'Pièce sauvée', en: 'Saved piece' },
   goodMove: { fr: 'Bon coup', en: 'Good move' },
+  skewer: { fr: 'Enfilade', en: 'Skewer' },
+  discoveredAttack: { fr: 'Attaque à la découverte', en: 'Discovered attack' },
+  overload: { fr: 'Pièce surchargée', en: 'Overloaded piece' },
+  openFile: { fr: 'Colonne ouverte', en: 'Open file' },
+  kingShield: { fr: 'Abri du roi', en: 'King shelter' },
+  structure: { fr: 'Structure de pions', en: 'Pawn structure' },
+  mobility: { fr: 'Mobilité', en: 'Mobility' },
 }
 
 /** Concept pédagogique lié au motif (pour le lien « en savoir plus »). */
@@ -126,6 +142,13 @@ export const motifConcept = (motif: MotifId): string | undefined =>
     passedPawn: undefined,
     doubleCheck: undefined,
     goodMove: undefined,
+    skewer: undefined,
+    discoveredAttack: 'threat',
+    overload: 'hanging',
+    openFile: undefined,
+    kingShield: 'king',
+    structure: undefined,
+    mobility: undefined,
   })[motif]
 
 const TIPS: Partial<Record<MotifId, Record<Lang, string>>> = {
@@ -546,6 +569,147 @@ const hasBishopPair = (fen: string, color: 'w' | 'b'): boolean => {
   }
 }
 
+/** Pièce de `color` défendant au moins deux pièces attaquées : surchargée. */
+const findOverloaded = (fen: string, color: 'w' | 'b'): { square: Square; type: string; targets: { type: string; square: Square }[] } | null => {
+  try {
+    const game = new Chess(fen)
+    const theirColor = otherColor(color)
+    for (const row of game.board()) {
+      for (const cell of row) {
+        if (!cell || cell.color !== color || cell.type === 'k' || cell.type === 'p') continue
+        const targets: { type: string; square: Square }[] = []
+        for (const other of game.board().flat()) {
+          if (!other || other.color !== color || other.square === cell.square || other.type === 'k') continue
+          const attacked = game.attackers(other.square, theirColor).length > 0
+          const defendedByCell = game.attackers(other.square, color).includes(cell.square)
+          if (attacked && defendedByCell) targets.push({ type: other.type, square: other.square })
+        }
+        if (targets.length >= 2) return { square: cell.square, type: cell.type, targets: targets.slice(0, 2) }
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/** Première trouée : case vide de notre camp qu'aucun pion ne pourra défendre et que l'adversaire contrôle. */
+const findHole = (fen: string, color: 'w' | 'b'): Square | null => {
+  try {
+    const game = new Chess(fen)
+    const board = game.board()
+    const theirColor = otherColor(color)
+    const rows = color === 'w' ? [4, 3] : [3, 4]
+    for (const row of rows) {
+      for (let file = 2; file <= 5; file++) {
+        const cell = board[row][file]
+        if (cell) continue
+        const square = ('abcdefgh'[file] + String(8 - row)) as Square
+        if (board.flat().some((pawn) => pawn && pawn.color === color && pawn.type === 'p' && Math.abs(pawn.square.charCodeAt(0) - 97 - file) <= 1)) continue
+        if (game.attackers(square, theirColor).length === 0) continue
+        return square
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/** Le coup d'une prise ouvre-t-il entièrement la colonne d'arrivée ? */
+const openFileAfterCapture = (fen: string, played: PieceLike): string | null => {
+  try {
+    const game = new Chess(fen)
+    const move = game.move({ from: played.from, to: played.to, promotion: played.promotion })
+    if (!move || !move.captured) return null
+    const file = played.to.charCodeAt(0) - 97
+    const anyPawn = game.board().flat().some((cell) => cell && cell.type === 'p' && cell.square.charCodeAt(0) - 97 === file)
+    return anyPawn ? null : played.to[0]
+  } catch {
+    return null
+  }
+}
+
+/** Un pion avancé a-t-il fissuré l'abri du roi roqué ? */
+const shieldCracked = (fen: string, played: PieceLike): boolean => {
+  try {
+    const game = new Chess(fen)
+    const kingHome: Record<'w' | 'b', { king: string; shield: string[] }> = {
+      w: { king: 'g1', shield: ['f2', 'g2', 'h2'] },
+      b: { king: 'g8', shield: ['f7', 'g7', 'h7'] },
+    }
+    const home = kingHome[played.color]
+    const king = game.board().flat().find((cell) => cell && cell.color === played.color && cell.type === 'k')
+    if (!king || king.square !== home.king) return false
+    return played.piece === 'p' && home.shield.includes(played.from)
+  } catch {
+    return false
+  }
+}
+
+/** Écart de mobilité : renvoie (mes coups, leurs coups) si calculable. */
+const mobilityGap = (fen: string): { mine: number; theirs: number } | null => {
+  try {
+    const game = new Chess(fen)
+    const parts = fen.split(' ')
+    const theirs = game.moves().length
+    if (parts[1] !== 'w' && parts[1] !== 'b') return null
+    const swapped = [parts[0], parts[1] === 'w' ? 'b' : 'w', ...parts.slice(2)].join(' ')
+    const mine = new Chess(swapped).moves().length
+    return { mine, theirs }
+  } catch {
+    return null
+  }
+}
+
+/** Pions doublés ou isolés : renvoie le défaut et les cases. */
+const pawnStructureFlaws = (fen: string, color: 'w' | 'b'): { kind: 'doubled' | 'isolated'; squares: string[] } | null => {
+  try {
+    const game = new Chess(fen)
+    const byFile: Record<number, string[]> = {}
+    for (const cell of game.board().flat()) {
+      if (!cell || cell.color !== color || cell.type !== 'p') continue
+      const file = cell.square.charCodeAt(0) - 97
+      byFile[file] = [...(byFile[file] ?? []), cell.square]
+    }
+    const entries = Object.entries(byFile)
+    for (const [, squares] of entries) {
+      if (squares.length >= 2) return { kind: 'doubled', squares }
+    }
+    for (const [file, squares] of entries) {
+      const f = Number(file)
+      if (!(f - 1 in byFile) && !(f + 1 in byFile)) return { kind: 'isolated', squares }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/** Cavalier au bord (fichier a/h) : mal placé. */
+const knightOnRim = (fen: string, color: 'w' | 'b'): string | null => {
+  try {
+    const game = new Chess(fen)
+    const knight = game.board().flat().find((cell) => cell && cell.color === color && cell.type === 'n' && (cell.square[0] === 'a' || cell.square[0] === 'h'))
+    return knight?.square ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Dame adverse sans défenseur : une cible à chercher. */
+const enemyQueenUndefended = (fen: string, myColor: 'w' | 'b'): string | null => {
+  try {
+    const game = new Chess(fen)
+    const theirColor = otherColor(myColor)
+    const queen = game.board().flat().find((cell) => cell && cell.color === theirColor && cell.type === 'q')
+    if (!queen) return null
+    return game.attackers(queen.square, theirColor).length === 0 ? queen.square : null
+  } catch {
+    return null
+  }
+}
+
 export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explanation {
   const my = (cp: number) => (input.color === 'white' ? cp : -cp)
   const before = winPercent(my(input.beforeCp))
@@ -593,9 +757,29 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           'fork',
         )
       }
-      if (!playedFork && playedPin) {
-        const after = playQuiet(input.fen, played)
-        const pinnedPiece = after?.get(playedPin.pinned as Square)
+      const playedSkewer = !playedFork && detectSkewerAfterMove(input.fen, playedUci)
+      if (!playedFork && playedSkewer && afterGame) {
+        const front = afterGame.get(playedSkewer.front as Square)
+        const back = afterGame.get(playedSkewer.back as Square)
+        addFact(
+          lang === 'fr'
+            ? `Bien vu : ton coup crée une enfilade — ta pièce attaque ${front ? aPiece(lang, front.type) : 'une pièce'} en ${playedSkewer.front}, avec ${back ? aPiece(lang, back.type) : 'une pièce'} en ${playedSkewer.back} derrière : si la première s'écarte, la seconde tombe.`
+            : `Well played: your move creates a skewer — your piece attacks ${front ? `the ${PIECE_NAMES.en[front.type as PieceType]}` : 'a piece'} on ${playedSkewer.front}, with ${back ? `the ${PIECE_NAMES.en[back.type as PieceType]}` : 'a piece'} on ${playedSkewer.back} behind: if the first one moves, the second falls.`,
+          'skewer',
+        )
+      }
+      const playedDiscovered = !playedFork && !playedSkewer && detectDiscoveredAttackAfterMove(input.fen, playedUci)
+      if (!playedFork && !playedSkewer && playedDiscovered && afterGame && playedDiscovered.targets.length > 0) {
+        const target = afterGame.get(playedDiscovered.targets[0] as Square)
+        addFact(
+          lang === 'fr'
+            ? `Attaque à la découverte ! Ta pièce se dégage et en révèle une autre qui frappe ${target ? aPiece(lang, target.type) : 'une pièce'} adverse en ${playedDiscovered.targets[0]}.`
+            : `Discovered attack! Your piece steps aside, revealing another one that hits the enemy ${target ? PIECE_NAMES.en[target.type as PieceType] : 'piece'} on ${playedDiscovered.targets[0]}.`,
+          'discoveredAttack',
+        )
+      }
+      if (!playedFork && !playedSkewer && !playedDiscovered && playedPin) {
+        const pinnedPiece = afterGame?.get(playedPin.pinned as Square)
         addFact(
           lang === 'fr'
             ? `Bien vu : ce coup cloue ${pinnedPiece ? `${aPiece(lang, pinnedPiece.type)} en ${playedPin.pinned}` : 'une pièce adverse'} — elle ne peut plus bouger sans conséquence.`
@@ -608,6 +792,15 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       }
       if (played.captured) {
         addFact(lang === 'fr' ? `Bonne prise : ${aPiece(lang, played.captured)} adverse tombe sans contrepartie.` : `Good capture: you win ${aPiece(lang, played.captured)} for free.`, 'goodMove')
+        const openedFile = openFileAfterCapture(input.fen, played)
+        if (openedFile && (input.level === undefined || input.level < 1600)) {
+          addFact(
+            lang === 'fr'
+              ? `En prenant, tu ouvres la colonne ${openedFile} : regarde qui peut l'utiliser avec ses tours.`
+              : `By capturing you open the ${openedFile}-file: see who can use it with the rooks.`,
+            'openFile',
+          )
+        }
       }
       if (played.san.includes('+') && !playedFork) {
         addFact(lang === 'fr' ? 'Bon coup forcé : l’échec met l’adversaire sous contrainte.' : 'Good forcing move: the check constrains your opponent.', 'forcedMove')
@@ -708,6 +901,35 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       }
     }
 
+    // 4b. Enfilade ratée.
+    if (best) {
+      const skewer = detectSkewerAfterMove(input.fen, `${best.from}${best.to}${best.promotion ?? ''}`)
+      if (skewer && afterGame) {
+        const front = afterGame.get(skewer.front as Square)
+        const back = afterGame.get(skewer.back as Square)
+        addFact(
+          lang === 'fr'
+            ? `${bestLabel} était une enfilade : ta pièce attaquait ${front ? aPiece(lang, front.type) : 'une pièce'} en ${skewer.front}, avec ${back ? aPiece(lang, back.type) : 'une pièce'} en ${skewer.back} derrière — si l'une s'écarte, l'autre tombe.`
+            : `${bestLabel} was a skewer: your piece attacked ${front ? `the ${PIECE_NAMES.en[front.type as PieceType]}` : 'a piece'} on ${skewer.front}, with ${back ? `the ${PIECE_NAMES.en[back.type as PieceType]}` : 'a piece'} on ${skewer.back} behind — if one moves, the other falls.`,
+          'skewer',
+        )
+      }
+    }
+
+    // 4c. Attaque à la découverte ratée.
+    if (best) {
+      const discovered = detectDiscoveredAttackAfterMove(input.fen, `${best.from}${best.to}${best.promotion ?? ''}`)
+      if (discovered && afterGame && discovered.targets.length > 0) {
+        const target = afterGame.get(discovered.targets[0] as Square)
+        addFact(
+          lang === 'fr'
+            ? `${bestLabel} était une attaque à la découverte : ta pièce se dégageait et en révélait une autre qui frappait ${target ? aPiece(lang, target.type) : 'une pièce'} adverse en ${discovered.targets[0]}.`
+            : `${bestLabel} was a discovered attack: your piece stepped aside, revealing another one hitting the enemy ${target ? PIECE_NAMES.en[target.type as PieceType] : 'piece'} on ${discovered.targets[0]}.`,
+          'discoveredAttack',
+        )
+      }
+    }
+
     // 5. Prise gagnante ignorée / 6. mauvaise cible de prise.
     if (best?.captured && !played?.captured) {
       addFact(
@@ -798,6 +1020,30 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       }
     }
 
+    // 10b. Pièce surchargée après le coup.
+    if (afterGame) {
+      const over = findOverloaded(afterGame.fen(), myColor)
+      if (over) {
+        const targets = over.targets.map((item) => `${aPiece(lang, item.type)} en ${item.square}`)
+        addFact(
+          lang === 'fr'
+            ? `${myPiece(lang, over.type)[0].toUpperCase() + myPiece(lang, over.type).slice(1)} en ${over.square} défend à la fois ${targets.join(' et ')}, toutes deux attaquées : elle est surchargée, un des deux tombera.`
+            : `${myPiece(lang, over.type)[0].toUpperCase() + myPiece(lang, over.type).slice(1)} on ${over.square} defends both ${targets.join(' and ')}, both attacked: it is overloaded, one of them will fall.`,
+          'overload',
+        )
+      }
+    }
+
+    // 10c. Abri du roi fissuré par un coup de pion.
+    if (played && shieldCracked(input.fen, played)) {
+      addFact(
+        lang === 'fr'
+          ? 'Tu fissures l’abri de pions devant ton roi : ces pions étaient son bouclier, avance-les seulement si c’est nécessaire.'
+          : 'You crack the pawn shelter in front of your king: those pawns were its shield, move them only when necessary.',
+        'kingShield',
+      )
+    }
+
     // 11. Pièce clouée après le coup (elle ne peut plus bouger).
     if (afterGame) {
       const pins = pinnedAgainstMe(afterGame.fen(), myColor)
@@ -845,25 +1091,139 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     }
   }
 
-  // ── Contexte de position : 1 à 2 messages qui dépendent de la situation.
-  const context: string[] = []
+  // ── Contexte de position : 2 messages maximum, choisis selon la situation ET le niveau.
+  const lvl = input.level
+  const basics = lvl === undefined || lvl < 1400
+  const basics2 = lvl === undefined || lvl < 1200
+  const advanced = lvl === undefined || lvl >= 1200
+  const midgame = (input.ply ?? 99) >= 16
+
+  const contextCandidates: string[] = []
+  const pushContext = (guard: boolean, text: string) => {
+    if (guard && contextCandidates.length < 4) contextCandidates.push(text)
+  }
+
   const diff = materialBalancePawns(afterFen, myColor)
   if (diff !== 0) {
     const n = Math.abs(diff)
     const pluriel = n > 1 ? 's' : ''
-    context.push(
+    pushContext(
+      basics,
       lang === 'fr'
         ? diff > 0
-          ? `Au bilan tu mènes au matériel (l’équivalent de ${n} pion${pluriel} d’avance) : échangez pièces pour pièces.`
-          : `Tu es en retard au matériel (l’équivalent de ${n} pion${pluriel}) : cherche des complications plutôt qu’un jeu tranquille.`
+          ? `Au bilan tu mènes au matériel (l'équivalent de ${n} pion${pluriel} d'avance) : échangez pièces pour pièces.`
+          : `Tu es en retard au matériel (l'équivalent de ${n} pion${pluriel}) : cherche des complications plutôt qu'un jeu tranquille.`
         : diff > 0
           ? `You are ahead in material (the equivalent of ${n} pawn${pluriel}): trade pieces whenever you can.`
           : `You are behind in material (the equivalent of ${n} pawn${pluriel}): look for complications rather than a quiet game.`,
     )
   }
-  if ((input.ply ?? 99) < 24) {
-    if (kingIsCentered(afterFen, myColor)) {
-      context.push(
+
+  if (midgame) {
+    const hole = findHole(afterFen, myColor)
+    if (hole) {
+      pushContext(
+        lvl === undefined || lvl >= 900,
+        lang === 'fr'
+          ? `La case ${hole} est une trouée : aucun de tes pions ne peut la défendre, une pièce adverse peut s'y installer.`
+          : `Square ${hole} is a hole: none of your pawns can ever defend it, an enemy piece can settle there.`,
+      )
+    }
+    if (advanced) {
+      const mobility = mobilityGap(afterFen)
+      if (mobility && mobility.theirs >= 15 && mobility.mine * 5 <= mobility.theirs * 3) {
+        pushContext(
+          true,
+          lang === 'fr'
+            ? `Ta position est étouffée : tes pièces contrôlent bien moins de cases que les siennes (${mobility.mine} contre ${mobility.theirs}). Cherche à échanger une pièce pour respirer.`
+            : `Your position is cramped: your pieces control far fewer squares than theirs (${mobility.mine} vs ${mobility.theirs}). Trade a piece to breathe.`,
+        )
+      }
+      const queenTarget = enemyQueenUndefended(afterFen, myColor)
+      if (queenTarget) {
+        pushContext(
+          lvl === undefined || lvl < 1600,
+          lang === 'fr'
+            ? `La dame adverse en ${queenTarget} n'est pas défendue : cherche le moyen de la frapper.`
+            : `The enemy queen on ${queenTarget} is undefended: look for a way to hit it.`,
+        )
+      }
+    }
+    if (basics) {
+      const pawns = passedPawns(afterFen)
+      const theirPawns = myColor === 'w' ? pawns.black : pawns.white
+      const myPawns = myColor === 'w' ? pawns.white : pawns.black
+      const theirHomeRank = myColor === 'w' ? '2' : '7'
+      const myHomeRank = myColor === 'w' ? '7' : '2'
+      const theirAdvanced = theirPawns.find((square) => square[1] === theirHomeRank)
+      const myAdvanced = myPawns.find((square) => square[1] === myHomeRank)
+      if (theirAdvanced) {
+        pushContext(
+          true,
+          lang === 'fr'
+            ? `Le pion adverse en ${theirAdvanced} est à un pas de la dame : bloque-le ou prends-le, c'est l'urgence numéro une.`
+            : `The enemy pawn on ${theirAdvanced} is one step from queening: block or capture it, that is priority number one.`,
+        )
+      } else if (theirPawns.length > 0) {
+        pushContext(
+          true,
+          lang === 'fr'
+            ? `L'adversaire a un pion passé (${theirPawns[0]}) : garde une pièce devant lui ou devant sa case de promotion.`
+            : `Your opponent has a passed pawn (${theirPawns[0]}): keep a piece in front of it or of its promotion square.`,
+        )
+      }
+      if (myAdvanced) {
+        pushContext(
+          true,
+          lang === 'fr'
+            ? `Ton pion passé en ${myAdvanced} est à un pas de la dame : pousse-le dès que c'est sûr.`
+            : `Your passed pawn on ${myAdvanced} is one step from queening: push it as soon as it is safe.`,
+        )
+      } else if (myPawns.length > 0) {
+        pushContext(
+          true,
+          lang === 'fr'
+            ? `Tu as un pion passé (${myPawns[0]}) : c'est ton atout — pousse-le ou appuie-le avec une pièce.`
+            : `You have a passed pawn (${myPawns[0]}): it is your asset — push it or support it with a piece.`,
+        )
+      }
+    }
+    if (basics2) {
+      const flaw = pawnStructureFlaws(afterFen, myColor)
+      if (flaw) {
+        pushContext(
+          true,
+          lang === 'fr'
+            ? flaw.kind === 'doubled'
+              ? `Tes pions (${flaw.squares.join(' et ')}) sont doublés : ils ne peuvent plus se défendre entre eux.`
+              : `Tes pions (${flaw.squares.join(' et ')}) sont isolés : aucun pion voisin ne peut les défendre.`
+            : flaw.kind === 'doubled'
+              ? `Your pawns (${flaw.squares.join(' and ')}) are doubled: they can no longer defend each other.`
+              : `Your pawns (${flaw.squares.join(' and ')}) are isolated: no neighbour pawn can defend them.`,
+        )
+      }
+      const rim = knightOnRim(afterFen, myColor)
+      if (rim) {
+        pushContext(
+          true,
+          lang === 'fr'
+            ? `Ton cavalier en ${rim} est au bord de l'échiquier : il ne contrôle presque rien, replace-le vers le centre.`
+            : `Your knight on ${rim} is on the rim: it barely controls anything, bring it toward the centre.`,
+        )
+      }
+    }
+    if (contextCandidates.length < 4 && hasBishopPair(afterFen, myColor)) {
+      pushContext(
+        true,
+        lang === 'fr'
+          ? 'Tu as la paire de fous : évite d’échanger un des deux sans compensation, elle vaut en position ouverte.'
+          : 'You have the bishop pair: avoid trading one without compensation, it shines in open positions.',
+      )
+    }
+  } else if ((input.ply ?? 99) < 24) {
+    if (basics && kingIsCentered(afterFen, myColor)) {
+      pushContext(
+        true,
         lang === 'fr'
           ? 'Ton roi est encore au centre : le roque est la priorité des priorités.'
           : 'Your king is still in the centre: castling is the top priority.',
@@ -872,74 +1232,36 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     const dev = developmentCounts(afterFen)
     const devDiff = myColor === 'w' ? dev.white - dev.black : dev.black - dev.white
     if (devDiff >= 2) {
-      context.push(
+      pushContext(
+        basics,
         lang === 'fr'
-          ? `Tu as ${devDiff} pièces de développement d’avance : ouvre des lignes pendant que c’est ton tour de jouer.`
+          ? `Tu as ${devDiff} pièces de développement d'avance : ouvre des lignes pendant que c'est ton tour de jouer.`
           : `You are ${devDiff} pieces ahead in development: open lines while it is your turn.`,
       )
     } else if (devDiff <= -2) {
-      context.push(
+      pushContext(
+        basics,
         lang === 'fr'
-          ? `Tu es en retard de ${Math.abs(devDiff)} pièces de développement : sors tes pièces avant d’attaquer.`
+          ? `Tu es en retard de ${Math.abs(devDiff)} pièces de développement : sors tes pièces avant d'attaquer.`
           : `You are ${Math.abs(devDiff)} pieces behind in development: bring your pieces out before attacking.`,
       )
     }
-  } else if ((input.ply ?? 99) >= 16) {
-    const pawns = passedPawns(afterFen)
-    const theirPawns = myColor === 'w' ? pawns.black : pawns.white
-    const myPawns = myColor === 'w' ? pawns.white : pawns.black
-    const theirHomeRank = myColor === 'w' ? '2' : '7'
-    const myHomeRank = myColor === 'w' ? '7' : '2'
-    const theirAdvanced = theirPawns.find((square) => square[1] === theirHomeRank)
-    const myAdvanced = myPawns.find((square) => square[1] === myHomeRank)
-    if (theirAdvanced) {
-      context.push(
-        lang === 'fr'
-          ? `Le pion adverse en ${theirAdvanced} est à un pas de la dame : bloque-le ou prends-le, c'est l'urgence numéro une.`
-          : `The enemy pawn on ${theirAdvanced} is one step from queening: block or capture it, that is priority number one.`,
-      )
-    } else if (theirPawns.length > 0) {
-      context.push(
-        lang === 'fr'
-          ? `L'adversaire a un pion passé (${theirPawns[0]}) : garde une pièce devant lui ou devant sa case de promotion.`
-          : `Your opponent has a passed pawn (${theirPawns[0]}): keep a piece in front of it or of its promotion square.`,
-      )
-    }
-    if (myAdvanced) {
-      context.push(
-        lang === 'fr'
-          ? `Ton pion passé en ${myAdvanced} est à un pas de la dame : pousse-le dès que c'est sûr.`
-          : `Your passed pawn on ${myAdvanced} is one step from queening: push it as soon as it is safe.`,
-      )
-    } else if (myPawns.length > 0) {
-      context.push(
-        lang === 'fr'
-          ? `Tu as un pion passé (${myPawns[0]}) : c'est ton atout — pousse-le ou appuie-le avec une pièce.`
-          : `You have a passed pawn (${myPawns[0]}): it is your asset — push it or support it with a piece.`,
-      )
-    }
-    if (context.length < 2 && hasBishopPair(afterFen, myColor)) {
-      context.push(
-        lang === 'fr'
-          ? 'Tu as la paire de fous : évite d’échanger un des deux sans compensation, elle vaut en position ouverte.'
-          : 'You have the bishop pair: avoid trading one without compensation, it shines in open positions.',
-      )
-    }
   }
-  if (context.length < 2 && (input.ply ?? 99) >= 24 && isEndgame(afterFen)) {
-    context.push(
+  if (contextCandidates.length < 4 && (input.ply ?? 99) >= 24 && isEndgame(afterFen)) {
+    pushContext(
+      true,
       lang === 'fr'
         ? 'La finale approche : active ton roi, il devient une pièce offensive à part entière.'
         : 'The endgame is near: activate your king, it becomes a full attacking piece.',
     )
   }
+  const context = contextCandidates.slice(0, 2)
 
-  // Conseil pédagogique : une phrase de méthode sur le motif principal.
   const primaryMotif = facts.find((fact) => fact.motif && fact.motif !== 'goodMove')?.motif ?? facts.find((fact) => fact.motif)?.motif
 
   const finalFacts: ExplanationFact[] = [
     ...facts.slice(0, 4),
-    ...context.slice(0, 2).map((text) => ({ text })),
+    ...context.map((text) => ({ text })),
   ]
   // Le conseil de méthode ne peut jamais être coupé par le contexte.
   if (primaryMotif && TIPS[primaryMotif]) {
@@ -982,4 +1304,12 @@ export const _internals = {
   isEndgame,
   passedPawns,
   hasBishopPair,
+  findOverloaded,
+  findHole,
+  openFileAfterCapture,
+  shieldCracked,
+  mobilityGap,
+  pawnStructureFlaws,
+  knightOnRim,
+  enemyQueenUndefended,
 }

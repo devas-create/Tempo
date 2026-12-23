@@ -140,6 +140,7 @@ export function Analyse() {
         afterCp,
         color: game.color,
         ply: cur.ply,
+        level: s.target,
       })
     : undefined
   const pvSan = cur ? principalVariationSan(cur.fen ?? fens[cur.ply], storedReview?.bestPv) : []

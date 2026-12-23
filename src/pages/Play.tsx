@@ -402,6 +402,7 @@ export function Play() {
             afterCp: after,
             color: playerColor,
             ply: game.history().length - 1,
+            level: s.target,
             withMeasure: false,
           }))
         } else {
