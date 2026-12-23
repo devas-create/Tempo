@@ -74,7 +74,58 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
   check('échec forcé: mentionne Rg8+', out, (s) => s.includes('Rg8+') && s.includes('échec'))
 }
 
-// 7. Roque raté.
+// 7. Fourchette ratée (cavalier attaque roi et tour).
+{
+  const fen = 'r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1'
+  const out = white(fen, 'Ne3', 'Nc7+', 500, 100)
+  check('fourchette: mentionne Nc7+ et les cibles', out, (s) => s.includes('Nc7+') && s.includes('fourchette') && s.includes('roi') && s.includes('tour'))
+}
+
+// 8. Mat adverse laissé passer (back rank).
+{
+  const fen = '4r1k1/5ppp/8/8/8/8/PPPP1PPP/6K1 w - - 0 1'
+  const out = white(fen, 'a4', 'h3', 100, -800)
+  check('mat adverse: mentionne Re1#', out, (s) => s.includes('Re1#') && s.includes('mat'))
+}
+
+// 9. Mat forcé en plusieurs coups raté.
+{
+  const fen = 'k7/8/8/8/8/8/8/K6Q w - - 0 1'
+  const out = explainMove('fr', {
+    fen,
+    san: 'Qh6',
+    bestSan: 'Qh5',
+    bestUci: undefined,
+    bestMate: 3,
+    beforeCp: 900,
+    afterCp: 200,
+    color: 'white',
+  })
+  check('mat forcé: mentionne 3 coups', out, (s) => s.includes('mat forcé en 3') && s.includes('Qh5'))
+}
+
+// 10. Promotion ratée.
+{
+  const fen = 'k7/4P3/8/8/8/8/8/K7 w - - 0 1'
+  const out = white(fen, 'Kb2', 'e8=Q', 900, 400)
+  check('promotion: mentionne e8=Q', out, (s) => s.includes('e8=Q') && s.includes('promouvoir' ) || s.includes('promouvait'))
+}
+
+// 11. La dame tombe (attaquée par moins cher, sans défense).
+{
+  const fen = 'k7/8/8/8/8/2n5/8/K2Q4 w - - 0 1'
+  const out = white(fen, 'Qd5', 'Qe2', 900, -400)
+  check('dame tombée: message dédié + attaquant nommé', out, (s) => s.includes('Ta dame est tombée') && s.includes('cavalier en c3'))
+}
+
+// 12. Bon coup : pièce attaquée mise en sécurité.
+{
+  const fen = 'k7/8/8/8/8/3n4/8/K1R5 w - - 0 1'
+  const out = explainMove('fr', { fen, san: 'Rc2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white' })
+  check('pièce sauvée: message dédié', out, (s) => s.includes('mise en sécurité') && s.includes('tour'))
+}
+
+// 13. Roque raté.
 {
   const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 3'
   const out = white(fen, 'Bd3', 'O-O', 300, 50)
