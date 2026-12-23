@@ -75,16 +75,16 @@ export function formatEval(ev: { whiteCp: number; mate: number | null }): string
   return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1)
 }
 
-/** Choisit un coup sans laisser les évaluations live annuler un tour de bot en attente. */
-export function chooseBotMove(fen: string, depth: number, skillLevel: number): Promise<string> {
-  const run = async (): Promise<string> => {
+/** Choisit les candidats d'un bot sans qu'une analyse live puisse annuler son tour. */
+export function chooseBotMove(fen: string, depth: number, skillLevel: number, multiPv = 1): Promise<import('./stockfish').EngineScore> {
+  const run = async (): Promise<import('./stockfish').EngineScore> => {
     const e = await getEngine()
-    const result = await e.evalPosition(fen, depth, skillLevel)
+    const result = await e.evalPosition(fen, depth, skillLevel, multiPv)
     if (!result.best) throw new Error('engine returned no legal move')
-    return result.best
+    return result
   }
-  // Les coups du bot sont des actions de jeu : ils doivent être sérialisés avec les analyses,
-  // mais ne doivent pas être remplacés par la politique « dernière analyse gagnante ».
+  // Un tour de bot est une action de jeu : il est sérialisé avec les analyses,
+  // mais n'utilise pas leur mécanisme d'annulation « dernière demande gagnante ».
   const p = chain.then(run, run)
   chain = p.catch(() => undefined)
   return p
