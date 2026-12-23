@@ -412,16 +412,16 @@ export function Exercices() {
           <div style={{ width: `${(i / items.length) * 100}%`, height: '100%', background: 'var(--accent)', borderRadius: 99 }} />
         </div>
       </section>
-      <section className="row" style={{ gap: 28, alignItems: 'flex-start' }}>
-        <div className="card board-card">
+      <section className="row exercise-layout" style={{ gap: 28, alignItems: 'flex-start' }}>
+        <div className="card board-card exercise-board">
           <Board fen={boardFen} flip={flip} highlight={hint && status === 'idle' ? [ex.bestUci.slice(0, 2)] : []} arrows={arrows} onMove={status === 'idle' || (exploring && solved) ? onMove : undefined} />
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, padding: '0 4px 2px', fontSize: 14 }}>
             <span style={{ fontWeight: 600 }}>{t(flip ? 'x.blackToMove' : 'x.whiteToMove')}</span>
             <span className="muted">{t('x.from').replace('{opp}', ex.opponent)}</span>
           </div>
         </div>
-        <div className="side-col">
-          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="side-col exercise-side">
+          <div className="card exercise-primary" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h2 style={{ fontSize: 20 }}>{t('x.q2')}</h2>
             <p className="muted" style={{ margin: 0 }}>{t('x.play')}</p>
             {status === 'idle' && (
@@ -431,7 +431,7 @@ export function Exercices() {
             {status === 'checking' && <p className="muted" style={{ margin: 0 }}>{t('x.checking')}</p>}
           </div>
           {(solved || status === 'bad') && (
-            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, borderColor: msgColor }}>
+            <div className="card exercise-primary" style={{ display: 'flex', flexDirection: 'column', gap: 12, borderColor: msgColor }}>
               <h2 style={{ fontSize: 20, color: msgColor }}>
                 {status === 'good' ? t('x.good') : status === 'alt' ? t('x.alt') : status === 'solution' ? t('x.solution') : t('x.bad')}
               </h2>
@@ -462,6 +462,7 @@ export function Exercices() {
               )}
             </div>
           )}
+          <div className="exercise-support">
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '20px 24px' }}>
             <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.origin')}</h3>
             <p style={{ margin: 0, fontSize: 15 }}>
@@ -504,6 +505,7 @@ export function Exercices() {
                 })}
             </div>
           )}
+          </div>
         </div>
       </section>
     </main>
