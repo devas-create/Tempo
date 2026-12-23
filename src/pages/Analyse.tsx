@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { findGame, type MoveError } from '../data/games'
+import { savePendingExercise } from '../data/pendingExercise'
 import { winPercent } from '../analysis/metrics'
 import { Chess } from 'chess.js'
 import { Board, type Arrow } from '../components/Board'
@@ -22,6 +23,7 @@ const moveLabel = (ply: number, san: string) => `${Math.floor(ply / 2) + 1}${ply
 
 export function Analyse() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const { s, t } = useSettings()
   const game = useMemo(() => (id ? findGame(id) : undefined), [id])
   const fens = game?.allFens
@@ -177,6 +179,35 @@ export function Analyse() {
     } catch {
       // Une variante invalide ne doit pas bloquer la consultation de la partie.
     }
+  }
+
+  // Transformer l'erreur affichée en exercice immédiat : la position est
+  // transmise à la page Exercices, qui ouvre la séance sur ce coup précis.
+  const practiceThis = () => {
+    if (!cur?.bestUci || !cur.fen) return
+    let playedUci = cur.playedUci ?? ''
+    if (!playedUci) {
+      try {
+        const played = new Chess(cur.fen).move(cur.san)
+        if (!played) return
+        playedUci = played.from + played.to + (played.promotion ?? '')
+      } catch {
+        return
+      }
+    }
+    savePendingExercise({
+      gameId: game.id,
+      ply: cur.ply,
+      fen: cur.fen,
+      best: cur.bestSan ?? '',
+      bestUci: cur.bestUci,
+      played: cur.san,
+      playedUci,
+      opponent: game.opponent,
+      category: cur.category,
+      loss: lossPct(cur),
+    })
+    navigate('/exercices')
   }
 
   // courbe de chances de gain
@@ -336,7 +367,14 @@ export function Analyse() {
               {branch && (
                 <p className="muted" style={{ margin: 0, fontSize: 14 }}>{t('a.continueHint')}</p>
               )}
-              <Link className="btn block" to="/exercices">{t('a.cta')}</Link>
+              {cur.fen && cur.bestUci ? (
+                <>
+                  <button className="btn block" onClick={practiceThis}>{t('a.cta')}</button>
+                  <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('a.practiceThis')}</p>
+                </>
+              ) : (
+                <Link className="btn block" to="/exercices">{t('a.cta')}</Link>
+              )}
             </div>
           )}
         </div>

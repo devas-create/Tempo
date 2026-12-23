@@ -12,6 +12,7 @@ import { buildTrainingRecommendations } from '../analysis/trainingRecommendation
 import { buildPlayerProfile } from '../analysis/playerProfile'
 import { rankTrainingThemes, trainingDomainForExercise } from '../analysis/trainingPlan'
 import { recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
+import { takePendingExercise } from '../data/pendingExercise'
 import type { MsgKey } from '../i18n'
 
 interface Exercise {
@@ -315,13 +316,41 @@ const THEME_KEYS: Record<string, MsgKey> = {
 export function Exercices() {
   const { t } = useSettings()
   const allItems = useMemo(build, [])
+  // Exercice envoyé depuis l'analyse d'une partie : séance ciblée sur ce coup.
+  const [pending] = useState(() => takePendingExercise())
+  const pendingExercise = useMemo<Exercise | null>(() => {
+    if (!pending) return null
+    try {
+      const solution = new Chess(pending.fen).move({
+        from: pending.bestUci.slice(0, 2),
+        to: pending.bestUci.slice(2, 4),
+        promotion: pending.bestUci[4],
+      })
+      if (!solution) return null
+      const played = new Chess(pending.fen).move(pending.played)
+      if (!played) return null
+      return {
+        fen: pending.fen,
+        best: solution.san,
+        bestUci: pending.bestUci,
+        played: played.san,
+        playedUci: played.from + played.to + (played.promotion ?? ''),
+        opponent: pending.opponent,
+        category: pending.category,
+        loss: pending.loss,
+      }
+    } catch {
+      return null
+    }
+  }, [pending])
   const [selectedTheme, setSelectedTheme] = useState<'all' | Exercise['category']>('all')
   const [sessionLength, setSessionLength] = useState<'5' | '10' | '20' | 'all'>('10')
-  const [started, setStarted] = useState(false)
+  const [started, setStarted] = useState(pendingExercise !== null)
   const items = useMemo(() => {
+    if (pendingExercise) return [pendingExercise]
     const matching = selectedTheme === 'all' ? allItems : allItems.filter((item) => item.category === selectedTheme)
     return sessionLength === 'all' ? matching : matching.slice(0, Number(sessionLength))
-  }, [allItems, selectedTheme, sessionLength])
+  }, [allItems, selectedTheme, sessionLength, pendingExercise])
   const [i, setI] = useState(0)
   const [boardFen, setBoardFen] = useState(items[0]?.fen ?? '')
   const [status, setStatus] = useState<Status>('idle')
@@ -335,7 +364,7 @@ export function Exercices() {
   const [explorationStartFen, setExplorationStartFen] = useState('')
   const progress = useMemo(() => summarizeTrainingProgress(), [i])
 
-  if (allItems.length === 0) {
+  if (!pendingExercise && allItems.length === 0) {
     return (
       <main className="page">
         <h1 style={{ fontSize: 36 }}>{t('nav.train')}</h1>
@@ -401,6 +430,7 @@ export function Exercices() {
         <p className="muted">{t('x.score').replace('{n}', String(score)).replace('{total}', String(items.length))}</p>
         <div className="row" style={{ gap: 12 }}>
           <button className="btn" onClick={() => { setScore(0); reset(0) }}>{t('x.again')}</button>
+          {pending && <Link className="btn" to={`/analyse/${pending.gameId}`}>{t('x.practiceBack')}</Link>}
           <Link className="btn ghost" to="/puzzles">{t('p.link')}</Link>
           <Link className="btn ghost" to="/bilan">{t('x.quit')}</Link>
         </div>
@@ -484,6 +514,7 @@ export function Exercices() {
       <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div className="chart-head">
           <h1 style={{ fontSize: 30 }}>{t('x.n').replace('{n}', String(i + 1)).replace('{total}', String(items.length))}</h1>
+          {pending && <Link className="crumb" to={`/analyse/${pending.gameId}`}>{t('x.practiceBack')}</Link>}
           <Link className="crumb" to="/puzzles">{t('p.link')}</Link>
           <Link className="crumb" to="/bilan">{t('x.quit')}</Link>
         </div>
