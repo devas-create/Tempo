@@ -74,6 +74,9 @@ export function Layout() {
               <NavLink to="/concepts" className={navClass}>
                 {t('nav.concepts')}
               </NavLink>
+              <NavLink to="/ouvertures" className={navClass}>
+                {t('nav.openings')}
+              </NavLink>
             </nav>
           </div>
           <div className="right">
