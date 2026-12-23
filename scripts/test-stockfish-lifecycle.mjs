@@ -45,6 +45,21 @@ try {
   await assert.rejects(pending, /engine terminated/)
   assert.equal(worker.terminated, true)
 
+
+  // MultiPV exposes several legal candidate lines for personality-based selection.
+  const multiEngine = new StockfishEngine()
+  const multiWorker = FakeWorker.instances.at(-1)
+  const multiPromise = multiEngine.evalPosition('multi-fen', 8, 20, 3)
+  assert.ok(multiWorker.messages.includes('setoption name MultiPV value 3'))
+  multiWorker.onmessage?.({ data: 'info depth 8 multipv 1 score cp 100 pv e2e4 e7e5' })
+  multiWorker.onmessage?.({ data: 'info depth 8 multipv 2 score cp 70 pv d2d4 d7d5' })
+  multiWorker.onmessage?.({ data: 'bestmove e2e4' })
+  const multiResult = await multiPromise
+  assert.equal(multiResult.lines?.length, 2)
+  assert.equal(multiResult.lines?.[1].best, 'd2d4')
+  multiEngine.terminate()
+  console.log('Stockfish MultiPV checks: 3 assertions passed')
+
   // Un worker interrompu ne doit pas laisser un handshake suspendu pendant plusieurs secondes.
   const second = new StockfishEngine()
   const handshake = second.init()
