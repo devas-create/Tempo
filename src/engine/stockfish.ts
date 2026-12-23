@@ -4,6 +4,8 @@ export interface EngineScore {
   best?: string
   /** Variante principale UCI fournie par Stockfish, depuis la position évaluée. */
   pv?: string[]
+  /** Lignes candidates renvoyées par MultiPV, classées par score moteur. */
+  lines?: Array<{ cp: number; mate: number | null; best: string; pv: string[] }>
 }
 
 interface Waiter {
@@ -18,8 +20,7 @@ const MATE_CP = 10000
 export class StockfishEngine {
   private worker: Worker
   private waiters: Waiter[] = []
-  private lastInfoLine = ''
-  private lastInfoDepth = -1
+  private lastInfoLines = new Map<number, { depth: number; line: string }>()
   private terminated = false
 
   kind: 'wasm' | 'asm' = 'wasm'
@@ -44,10 +45,9 @@ export class StockfishEngine {
       const depthMatch = line.match(/^info depth (\d+)\b/)
       if (depthMatch && /\bscore (?:cp|mate) -?\d+\b/.test(line)) {
         const infoDepth = Number(depthMatch[1])
-        if (infoDepth >= this.lastInfoDepth) {
-          this.lastInfoDepth = infoDepth
-          this.lastInfoLine = line
-        }
+        const multipv = Number(line.match(/\bmultipv (\d+)\b/)?.[1] ?? 1)
+        const previous = this.lastInfoLines.get(multipv)
+        if (!previous || infoDepth >= previous.depth) this.lastInfoLines.set(multipv, { depth: infoDepth, line })
       }
       const i = this.waiters.findIndex((x) => x.test(line))
       if (i !== -1) {
@@ -96,24 +96,29 @@ export class StockfishEngine {
     await this.waitFor((l) => l === 'readyok', timeoutMs)
   }
 
-  async evalPosition(fen: string, depth = 10, skillLevel = 20): Promise<EngineScore> {
+  async evalPosition(fen: string, depth = 10, skillLevel = 20, multiPv = 1): Promise<EngineScore> {
     this.worker.postMessage('setoption name Skill Level value ' + Math.max(0, Math.min(20, Math.round(skillLevel))))
-    this.lastInfoLine = ''
-    this.lastInfoDepth = -1
+    this.worker.postMessage('setoption name MultiPV value ' + Math.max(1, Math.min(5, Math.round(multiPv))))
+    this.lastInfoLines.clear()
     this.worker.postMessage('position fen ' + fen)
     this.worker.postMessage('go depth ' + depth)
     const bm = await this.waitFor((l) => l.startsWith('bestmove'), 60000)
     const best = bm.split(' ')[1]
     const bestUci = best && best !== '(none)' ? best : undefined
-    const pvMatch = this.lastInfoLine.match(/\bpv\s+(.+)$/)
-    const pv = pvMatch?.[1].trim().split(/\s+/).filter(Boolean)
-    const m = this.lastInfoLine.match(/score (cp|mate) (-?\d+)/)
-    // Never turn a missing engine score into a plausible-looking 0 cp evaluation.
-    if (!m) throw new Error('engine returned no score')
-    const v = parseInt(m[2], 10)
-    return m[1] === 'cp'
-      ? { cp: v, mate: null, best: bestUci, pv }
-      : { cp: 0, mate: v, best: bestUci, pv }
+    const lines = [...this.lastInfoLines.entries()]
+      .sort(([a], [b]) => a - b)
+      .flatMap(([, item]) => {
+        const pvText = item.line.match(/\bpv\s+(.+)$/)?.[1]
+        const score = item.line.match(/score (cp|mate) (-?\d+)/)
+        if (!pvText || !score) return []
+        const pv = pvText.trim().split(/\s+/).filter(Boolean)
+        if (!pv[0]) return []
+        const value = Number(score[2])
+        return [{ cp: score[1] === 'cp' ? value : 0, mate: score[1] === 'mate' ? value : null, best: pv[0], pv }]
+      })
+    const primary = lines[0]
+    if (!primary) throw new Error('engine returned no score')
+    return { ...primary, best: bestUci ?? primary.best, lines }
   }
 
   terminate(): void {

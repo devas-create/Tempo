@@ -39,20 +39,40 @@ try {
   const engine = new StockfishEngine()
   const worker = FakeWorker.instances.at(-1)
   const pending = engine.evalPosition('startpos-fen')
-  assert.deepEqual(worker.messages, ['setoption name Skill Level value 20', 'position fen startpos-fen', 'go depth 10'])
+  assert.deepEqual(worker.messages, ['setoption name Skill Level value 20', 'setoption name MultiPV value 1', 'position fen startpos-fen', 'go depth 10'])
 
   engine.terminate()
   await assert.rejects(pending, /engine terminated/)
   assert.equal(worker.terminated, true)
 
 
+  // MultiPV exposes several legal candidate lines for personality-based selection.
+  const multiEngine = new StockfishEngine()
+  const multiWorker = FakeWorker.instances.at(-1)
+  const multiPromise = multiEngine.evalPosition('multi-fen', 8, 20, 3)
+  assert.ok(multiWorker.messages.includes('setoption name MultiPV value 3'))
+  multiWorker.onmessage?.({ data: 'info depth 8 multipv 1 score cp 100 pv e2e4 e7e5' })
+  multiWorker.onmessage?.({ data: 'info depth 8 multipv 2 score cp 70 pv d2d4 d7d5' })
+  multiWorker.onmessage?.({ data: 'bestmove e2e4' })
+  const multiResult = await multiPromise
+  assert.equal(multiResult.lines?.length, 2)
+  assert.equal(multiResult.lines?.[1].best, 'd2d4')
+  const resetPromise = multiEngine.evalPosition('reset-fen', 8, 20)
+  assert.ok(multiWorker.messages.includes('setoption name MultiPV value 1'))
+  multiWorker.onmessage?.({ data: 'info depth 8 score cp 50 pv g1f3' })
+  multiWorker.onmessage?.({ data: 'bestmove g1f3' })
+  const resetResult = await resetPromise
+  assert.equal(resetResult.best, 'g1f3')
+  multiEngine.terminate()
+  console.log('Stockfish MultiPV checks: 3 assertions passed')
 
   // Un worker interrompu ne doit pas laisser un handshake suspendu pendant plusieurs secondes.
+  const workersBeforeSecond = FakeWorker.instances.length
   const second = new StockfishEngine()
   const handshake = second.init()
   second.terminate()
   await assert.rejects(handshake, /engine terminated/)
-  assert.equal(FakeWorker.instances.length, 2, 'termination must not spawn the asm fallback')
+  assert.equal(FakeWorker.instances.length, workersBeforeSecond + 1, 'termination must not spawn the asm fallback')
 
   // Un échec du worker WASM puis du worker ASM doit nettoyer le dernier worker.
   const { getEngine } = await server.ssrLoadModule('/src/engine/shared.ts')
