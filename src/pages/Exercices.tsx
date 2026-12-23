@@ -283,6 +283,9 @@ export function Exercices() {
   const [score, setScore] = useState(0)
   const [lastSan, setLastSan] = useState('')
   const [lostPct, setLostPct] = useState(0)
+  const [exploring, setExploring] = useState(false)
+  const [explorationHistory, setExplorationHistory] = useState<string[]>([])
+  const [explorationStartFen, setExplorationStartFen] = useState('')
   const progress = useMemo(() => summarizeTrainingProgress(), [i])
 
   if (items.length === 0) {
@@ -311,7 +314,7 @@ export function Exercices() {
       hintUsed: hint,
     })
   }
-  const reset = (n: number) => { setI(n); setBoardFen(items[n]?.fen ?? ''); setStatus('idle'); setHint(false); setFirstTry(true) }
+  const reset = (n: number) => { setI(n); setBoardFen(items[n]?.fen ?? ''); setStatus('idle'); setHint(false); setFirstTry(true); setExploring(false); setExplorationHistory([]); setExplorationStartFen('') }
   if (i >= items.length) {
     return (
       <main className="page">
@@ -331,7 +334,19 @@ export function Exercices() {
   const solved = status === 'good' || status === 'alt' || status === 'solution'
 
   const onMove = (from: string, to: string, promotion?: string) => {
-    if (status !== 'idle') return false
+    if (status !== 'idle') {
+      if (!exploring || !['good', 'alt', 'solution'].includes(status)) return false
+      try {
+        const position = new Chess(boardFen)
+        const move = position.move({ from, to, promotion })
+        if (!move) return false
+        setExplorationHistory((history) => [...history, boardFen])
+        setBoardFen(position.fen())
+        return true
+      } catch {
+        return false
+      }
+    }
     let after: Chess
     let san: string
     try {
@@ -374,8 +389,15 @@ export function Exercices() {
     status === 'solution' || (status === 'bad' && false)
       ? [{ from: ex.bestUci.slice(0, 2), to: ex.bestUci.slice(2, 4), color: 'good' }]
       : []
-  const retry = () => { setBoardFen(ex.fen); setStatus('idle') }
-  const showSolution = () => { setBoardFen(ex.fen); setStatus('solution') }
+  const retry = () => { setBoardFen(ex.fen); setStatus('idle'); setExploring(false); setExplorationHistory([]); setExplorationStartFen('') }
+  const showSolution = () => { setBoardFen(ex.fen); setStatus('solution'); setExploring(false); setExplorationHistory([]); setExplorationStartFen('') }
+  const startExploring = () => { setExplorationStartFen(boardFen); setExplorationHistory([]); setExploring(true) }
+  const undoExploration = () => {
+    if (explorationHistory.length === 0) return
+    setBoardFen(explorationHistory[explorationHistory.length - 1])
+    setExplorationHistory((history) => history.slice(0, -1))
+  }
+  const resetExploration = () => { setBoardFen(explorationStartFen || ex.fen); setExplorationHistory([]) }
   const msgColor = status === 'bad' ? 'var(--bad)' : 'var(--good)'
 
   return (
@@ -392,7 +414,7 @@ export function Exercices() {
       </section>
       <section className="row" style={{ gap: 28, alignItems: 'flex-start' }}>
         <div className="card board-card">
-          <Board fen={boardFen} flip={flip} highlight={hint && status === 'idle' ? [ex.bestUci.slice(0, 2)] : []} arrows={arrows} onMove={status === 'idle' ? onMove : undefined} />
+          <Board fen={boardFen} flip={flip} highlight={hint && status === 'idle' ? [ex.bestUci.slice(0, 2)] : []} arrows={arrows} onMove={status === 'idle' || (exploring && solved) ? onMove : undefined} />
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, padding: '0 4px 2px', fontSize: 14 }}>
             <span style={{ fontWeight: 600 }}>{t(flip ? 'x.blackToMove' : 'x.whiteToMove')}</span>
             <span className="muted">{t('x.from').replace('{opp}', ex.opponent)}</span>
@@ -425,7 +447,18 @@ export function Exercices() {
                   <button className="btn ghost" onClick={showSolution}>{t('x.showSolution')}</button>
                 </div>
               ) : (
-                <button className="btn block" onClick={() => { completeExercise(); reset(i + 1) }}>{i + 1 >= items.length ? t('x.finish') : t('x.next')}</button>
+                <>
+                  <button className="btn block" onClick={() => { completeExercise(); reset(i + 1) }}>{i + 1 >= items.length ? t('x.finish') : t('x.next')}</button>
+                  {!exploring ? (
+                    <button className="btn ghost block" onClick={startExploring}>{t('x.explore')}</button>
+                  ) : (
+                    <div className="tabrow">
+                      <button className="btn ghost" onClick={undoExploration} disabled={explorationHistory.length === 0}>{t('x.exploreUndo')}</button>
+                      <button className="btn ghost" onClick={resetExploration}>{t('x.exploreReset')}</button>
+                      <button className="btn ghost" onClick={() => setExploring(false)}>{t('x.exploreClose')}</button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
