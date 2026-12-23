@@ -173,7 +173,10 @@ export const messages = {
     'import.analyzing': 'Analyse en cours…',
     'import.game': 'Partie {n} sur {total}',
     'import.count': 'On analyse tes {n} dernières parties rapides.',
-    'import.error': 'Impossible de récupérer les parties. Vérifie le pseudo ou réessaie.',
+    'import.error': 'Impossible de récupérer ou de démarrer l’analyse. Vérifie ta connexion et réessaie.',
+    'import.partial': '{n} partie(s) n’ont pas pu être analysées. Les autres ont été sauvegardées.',
+    'import.viewReport': 'Voir le bilan',
+    'import.saved': '{n} partie(s) analysée(s) et sauvegardée(s).',
     soon: 'Cet écran arrive à l’étape suivante du build.',
     'concepts.title': 'Concepts',
     'concepts.sub':
@@ -665,7 +668,10 @@ export const messages = {
     'import.analyzing': 'Analyzing…',
     'import.game': 'Game {n} of {total}',
     'import.count': 'We analyze your last {n} rapid games.',
-    'import.error': 'Could not fetch your games. Check the username and try again.',
+    'import.error': 'Could not fetch your games or start the analysis. Check your connection and try again.',
+    'import.partial': '{n} game(s) could not be analyzed. The others have been saved.',
+    'import.viewReport': 'View report',
+    'import.saved': '{n} game(s) analyzed and saved.',
     soon: 'This screen comes in the next build step.',
     'concepts.title': 'Concepts',
     'concepts.sub':
