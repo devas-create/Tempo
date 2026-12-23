@@ -98,7 +98,7 @@ export class StockfishEngine {
 
   async evalPosition(fen: string, depth = 10, skillLevel = 20, multiPv = 1): Promise<EngineScore> {
     this.worker.postMessage('setoption name Skill Level value ' + Math.max(0, Math.min(20, Math.round(skillLevel))))
-    if (multiPv > 1) this.worker.postMessage('setoption name MultiPV value ' + Math.max(1, Math.min(5, Math.round(multiPv))))
+    this.worker.postMessage('setoption name MultiPV value ' + Math.max(1, Math.min(5, Math.round(multiPv)))
     this.lastInfoLines.clear()
     this.worker.postMessage('position fen ' + fen)
     this.worker.postMessage('go depth ' + depth)

@@ -39,7 +39,7 @@ try {
   const engine = new StockfishEngine()
   const worker = FakeWorker.instances.at(-1)
   const pending = engine.evalPosition('startpos-fen')
-  assert.deepEqual(worker.messages, ['setoption name Skill Level value 20', 'position fen startpos-fen', 'go depth 10'])
+  assert.deepEqual(worker.messages, ['setoption name Skill Level value 20', 'setoption name MultiPV value 1', 'position fen startpos-fen', 'go depth 10'])
 
   engine.terminate()
   await assert.rejects(pending, /engine terminated/)
