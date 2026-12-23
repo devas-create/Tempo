@@ -4,6 +4,8 @@ import { Chessboard } from 'react-chessboard'
 import { useSettings } from '../SettingsProvider'
 import { boardThemes, type BoardTheme } from '../settings'
 import { canvasPieces, createCanvasSquare } from './CanvasBoardRenderers'
+import { defaultPieces } from './chessPieces'
+import { isPromotionMove, type PromotionPiece } from '../chess/promotion'
 
 type Sq = Parameters<NonNullable<React.ComponentProps<typeof Chessboard>['onSquareClick']>>[0]
 
@@ -15,6 +17,13 @@ export interface Arrow {
 }
 // react-chessboard dessine les flèches en attributs SVG : il faut des couleurs réelles, pas des variables CSS.
 const HEX: Record<ArrowColor, string> = { good: '#4CC38A', bad: '#EF6B5B', warn: '#E6B04A' }
+
+const PROMOTIONS: Array<{ piece: PromotionPiece; fr: string; en: string }> = [
+  { piece: 'q', fr: 'Dame', en: 'Queen' },
+  { piece: 'r', fr: 'Tour', en: 'Rook' },
+  { piece: 'b', fr: 'Fou', en: 'Bishop' },
+  { piece: 'n', fr: 'Cavalier', en: 'Knight' },
+]
 
 /**
  * Échiquier. Sans `onMove`, il est en lecture seule. Avec `onMove`, on peut déplacer les pièces
@@ -41,7 +50,11 @@ export function Board({
   const colors = boardThemes[theme ?? s.board] ?? boardThemes.tempo
   const canvasSquare = useMemo(() => createCanvasSquare(colors), [colors])
   const [selected, setSelected] = useState<string | null>(null)
-  useEffect(() => setSelected(null), [fen])
+  const [pendingPromotion, setPendingPromotion] = useState<{ from: string; to: string; color: 'w' | 'b' } | null>(null)
+  useEffect(() => {
+    setSelected(null)
+    setPendingPromotion(null)
+  }, [fen])
 
   const legalFrom = useMemo(() => {
     if (!selected) return []
@@ -63,18 +76,25 @@ export function Board({
     styles[t] = { ...styles[t], background: dot + (styles[t]?.background ? ', ' + styles[t].background : '') }
   }
 
-  const attempt = (from: string, to: string, piece?: string) => {
+  const attempt = (from: string, to: string) => {
     if (!onMove) return false
-    const promo = piece && /^[wb]P$/.test(piece) && (to[1] === '8' || to[1] === '1') ? 'q' : undefined
-    const ok = onMove(from, to, promo)
+    if (isPromotionMove(fen, from, to)) {
+      const pawn = new Chess(fen).get(from as CSquare)
+      if (pawn) {
+        setPendingPromotion({ from, to, color: pawn.color })
+        setSelected(null)
+      }
+      return false
+    }
+    const ok = onMove(from, to, undefined)
     setSelected(null)
     return ok
   }
 
   const onSquareClick = (sq: Sq) => {
-    if (!onMove) return
+    if (!onMove || pendingPromotion) return
     if (selected && legalFrom.some((m) => m.replace('x', '') === sq)) {
-      attempt(selected, sq, new Chess(fen).get(selected as CSquare) ? `${new Chess(fen).get(selected as CSquare)!.color}${new Chess(fen).get(selected as CSquare)!.type.toUpperCase()}` : undefined)
+      attempt(selected, sq)
       return
     }
     const p = new Chess(fen).get(sq as CSquare)
@@ -82,16 +102,26 @@ export function Board({
     setSelected(p && p.color === turn ? sq : null)
   }
 
+  const choosePromotion = (piece: PromotionPiece) => {
+    if (!pendingPromotion || !onMove) return
+    const accepted = onMove(pendingPromotion.from, pendingPromotion.to, piece)
+    if (accepted) {
+      setPendingPromotion(null)
+      setSelected(null)
+    }
+  }
+
+  const promotionLabels = s.lang === 'fr'
   return (
-    <div className="tempo-board" style={{ width: '100%', touchAction: 'manipulation', colorScheme: 'only light' }}>
+    <div className="tempo-board" style={{ position: 'relative', width: '100%', touchAction: 'manipulation', colorScheme: 'only light' }}>
       <Chessboard
         id="tempo-board"
         position={fen}
         boardOrientation={flip ? 'black' : 'white'}
-        arePiecesDraggable={!!onMove}
+        arePiecesDraggable={!!onMove && !pendingPromotion}
         areArrowsAllowed={false}
         animationDuration={150}
-        onPieceDrop={(from, to, piece) => attempt(from, to, piece)}
+        onPieceDrop={(from, to) => attempt(from, to)}
         onSquareClick={onSquareClick}
         customArrows={arrows.map((a) => [a.from, a.to, HEX[a.color]] as [Sq, Sq, string])}
         customSquareStyles={styles}
@@ -103,6 +133,69 @@ export function Board({
         customNotationStyle={{ fontSize: '11px', fontWeight: 700, opacity: 0.85 }}
         customBoardStyle={{ borderRadius: compact ? 6 : 12, overflow: 'hidden', boxShadow: compact ? 'none' : '0 4px 18px rgba(0,0,0,.28), 0 0 0 1px rgba(0,0,0,.12)' }}
       />
+      {pendingPromotion && (
+        <div
+          role="presentation"
+          onClick={() => setPendingPromotion(null)}
+          style={{
+            position: 'absolute', inset: 0, zIndex: 5, display: 'flex', alignItems: 'center',
+            justifyContent: 'center', padding: 12, borderRadius: compact ? 6 : 12,
+            background: 'rgba(5, 10, 16, .72)',
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={promotionLabels ? 'Choisir une pièce pour la promotion' : 'Choose a promotion piece'}
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: 'min(100%, 340px)', padding: '18px 14px', borderRadius: 16,
+              background: 'var(--surface)', border: '1px solid var(--line)',
+              boxShadow: '0 16px 48px rgba(0,0,0,.38)', display: 'flex',
+              flexDirection: 'column', alignItems: 'center', gap: 12,
+            }}
+          >
+            <strong style={{ fontSize: 16, textAlign: 'center' }}>
+              {promotionLabels ? 'Choisis ta pièce' : 'Choose your piece'}
+            </strong>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, width: '100%' }}>
+              {PROMOTIONS.map(({ piece, fr, en }) => {
+                const code = `${pendingPromotion.color}${piece.toUpperCase()}`
+                return (
+                  <button
+                    key={piece}
+                    type="button"
+                    aria-label={promotionLabels ? fr : en}
+                    onClick={() => choosePromotion(piece)}
+                    style={{
+                      minWidth: 0, minHeight: 76, display: 'flex', flexDirection: 'column',
+                      alignItems: 'center', justifyContent: 'center', gap: 2, padding: '7px 3px',
+                      borderRadius: 11, border: '1px solid var(--line)', background: 'var(--raised)',
+                      color: 'var(--ink)', cursor: 'pointer', font: '600 12px Inter, sans-serif',
+                      touchAction: 'manipulation',
+                    }}
+                  >
+                    <span style={{ display: 'flex', width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                      {defaultPieces[code]}
+                    </span>
+                    <span>{promotionLabels ? fr : en}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => setPendingPromotion(null)}
+              style={{
+                border: 0, background: 'transparent', color: 'var(--muted)',
+                padding: '6px 12px', minHeight: 40, cursor: 'pointer', font: '500 14px Inter, sans-serif',
+              }}
+            >
+              {promotionLabels ? 'Annuler' : 'Cancel'}
+            </button>
+          </section>
+        </div>
+      )}
     </div>
   )
 }
