@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
-import { loadGames, type AnalyzedGame } from '../data/games'
+import { loadGames } from '../data/games'
 import { fetchProfile, type ChessComProfile } from '../chess/chesscom'
 import {
   categoryCounts,
   computeMetrics,
-  gameAccuracy,
   ratingSeries,
-  sanitizeCpSeries,
   type RatingMode,
 } from '../analysis/metrics'
 import { Radar, RatingChart, Sparkline } from '../components/Charts'
@@ -439,43 +437,6 @@ export function Bilan() {
         </p>
       </section>
 
-      <section className="card games-card">
-        <div className="chart-head">
-          <h2 className="section-title">{t('bilan.games.title')}</h2>
-          <span className="muted" style={{ fontSize: 14 }}>
-            {t('bilan.games.sub')}
-          </span>
-        </div>
-        <div style={{ overflowX: 'auto' }}>
-          <div className="games-scroll">
-            <div className="games-head">
-              <span>{t('bilan.games.opp')}</span>
-              <span>{t('bilan.games.result')}</span>
-              <span>{t('bilan.games.mode')}</span>
-              <span>{t('bilan.games.acc')}</span>
-              <span>{t('bilan.games.curve')}</span>
-            </div>
-            {games.map((g: AnalyzedGame) => (
-              <Link key={g.id} className="rowlink" to={`/parties/${encodeURIComponent(g.id)}`}>
-                <span className="strong">
-                  {g.opponent}{' '}
-                  {g.oppRating !== undefined && (
-                    <span className="mono muted-inline">{g.oppRating}</span>
-                  )}
-                </span>
-                <span className="strong" style={{ fontSize: 14, color: g.result === 'win' ? 'var(--good)' : g.result === 'loss' ? 'var(--bad)' : 'var(--muted)' }}>
-                  {t(`bilan.${g.result}` as MsgKey)}
-                </span>
-                <span className="muted" style={{ fontSize: 14 }}>
-                  {g.timeClass}
-                </span>
-                <span className="mono strong">{gameAccuracy(g) ?? '—'} %</span>
-                <Sparkline values={sanitizeCpSeries(g.moves, g.color)} />
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-    </main>
+      </main>
   )
 }

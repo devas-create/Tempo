@@ -2,7 +2,8 @@ import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { loadGames } from '../data/games'
-import { gameAccuracy } from '../analysis/metrics'
+import { gameAccuracy, sanitizeCpSeries } from '../analysis/metrics'
+import { Sparkline } from '../components/Charts'
 
 export function Parties() {
   const { s, t } = useSettings()
@@ -24,7 +25,7 @@ export function Parties() {
       ) : (
         <section className="card games-card">
           <div className="games-head">
-            <span>{t('games.col.opp')}</span><span>{t('games.col.result')}</span><span>{t('games.col.errors')}</span><span>{t('games.col.acc')}</span><span />
+            <span>{t('games.col.opp')}</span><span>{t('games.col.result')}</span><span>{t('games.col.errors')}</span><span>{t('games.col.acc')}</span><span>{s.lang === 'fr' ? 'Courbe' : 'Curve'}</span><span />
           </div>
           {games.map((g) => {
             const acc = gameAccuracy(g)
@@ -38,6 +39,7 @@ export function Parties() {
                 <span style={{ fontWeight: 600, color: resColor[g.result] }}>{t(resKey[g.result])}</span>
                 <span className="muted">{big} {t('bilan.mistakes')} · {g.errors.length - big} {t('bilan.inaccuracies')}</span>
                 <span className="mono strong">{acc !== null ? `${acc} %` : '—'}</span>
+                <span className="game-spark"><Sparkline values={sanitizeCpSeries(g.moves, g.color)} /></span>
                 <span style={{ color: 'var(--accent)', fontWeight: 600, fontSize: 14 }}>{t('bilan.open')}</span>
               </Link>
             )
