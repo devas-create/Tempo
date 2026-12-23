@@ -284,7 +284,6 @@ function build(): Exercise[] {
       if (aPriority !== bPriority) return aPriority - bPriority
       return b.loss - a.loss
     })
-    .slice(0, 5)
 }
 
 type Status = 'idle' | 'checking' | 'good' | 'alt' | 'bad' | 'solution'
@@ -315,7 +314,14 @@ const THEME_KEYS: Record<string, MsgKey> = {
 
 export function Exercices() {
   const { t } = useSettings()
-  const items = useMemo(build, [])
+  const allItems = useMemo(build, [])
+  const [selectedTheme, setSelectedTheme] = useState<'all' | Exercise['category']>('all')
+  const [sessionLength, setSessionLength] = useState<'5' | '10' | '20' | 'all'>('10')
+  const [started, setStarted] = useState(false)
+  const items = useMemo(() => {
+    const matching = selectedTheme === 'all' ? allItems : allItems.filter((item) => item.category === selectedTheme)
+    return sessionLength === 'all' ? matching : matching.slice(0, Number(sessionLength))
+  }, [allItems, selectedTheme, sessionLength])
   const [i, setI] = useState(0)
   const [boardFen, setBoardFen] = useState(items[0]?.fen ?? '')
   const [status, setStatus] = useState<Status>('idle')
@@ -329,7 +335,7 @@ export function Exercices() {
   const [explorationStartFen, setExplorationStartFen] = useState('')
   const progress = useMemo(() => summarizeTrainingProgress(), [i])
 
-  if (items.length === 0) {
+  if (allItems.length === 0) {
     return (
       <main className="page">
         <h1 style={{ fontSize: 36 }}>{t('nav.train')}</h1>
@@ -356,6 +362,38 @@ export function Exercices() {
     })
   }
   const reset = (n: number) => { setI(n); setBoardFen(items[n]?.fen ?? ''); setStatus('idle'); setHint(false); setFirstTry(true); setExploring(false); setExplorationHistory([]); setExplorationStartFen('') }
+  if (!started) {
+    const themeOptions = [...new Set(allItems.map((item) => item.category))]
+    return (
+      <main className="page">
+        <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 720 }}>
+          <div>
+            <h1 style={{ fontSize: 30 }}>{t('x.sessionTitle')}</h1>
+            <p className="muted" style={{ margin: '8px 0 0' }}>{t('x.sessionIntro')}</p>
+          </div>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontWeight: 600 }}>
+            {t('x.sessionTheme')}
+            <select value={selectedTheme} onChange={(event) => setSelectedTheme(event.target.value as 'all' | Exercise['category'])} style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: 10, padding: '12px 14px', font: 'inherit' }}>
+              <option value="all">{t('x.sessionAllThemes')}</option>
+              {themeOptions.map((theme) => <option key={theme} value={theme}>{t(THEME_KEYS[theme])}</option>)}
+            </select>
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontWeight: 600 }}>
+            {t('x.sessionLength')}
+            <select value={sessionLength} onChange={(event) => setSessionLength(event.target.value as '5' | '10' | '20' | 'all')} style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: 10, padding: '12px 14px', font: 'inherit' }}>
+              <option value="5">{t('x.sessionFive')}</option>
+              <option value="10">{t('x.sessionTen')}</option>
+              <option value="20">{t('x.sessionTwenty')}</option>
+              <option value="all">{t('x.sessionAll')}</option>
+            </select>
+          </label>
+          <p className="muted" style={{ margin: 0 }}>{t('x.sessionAvailable').replace('{n}', String(items.length))}</p>
+          <button className="btn" disabled={items.length === 0} onClick={() => { setI(0); setBoardFen(items[0]?.fen ?? ''); setStatus('idle'); setHint(false); setFirstTry(true); setScore(0); setStarted(true) }}>{t('x.sessionStart')}</button>
+        </section>
+        <Link className="btn ghost" to="/bilan" style={{ alignSelf: 'flex-start' }}>{t('x.quit')}</Link>
+      </main>
+    )
+  }
   if (i >= items.length) {
     return (
       <main className="page">
