@@ -456,6 +456,76 @@ check('winPercent(300)∈[70,80]', winPercent(300), (v) => v > 70 && v < 80)
   check('roi passif en finale: message dédié', out.text, (s) => s.includes('loin du combat'))
 }
 
+// 55. Bon coup : tour sur colonne ouverte.
+{
+  const fen = '4k3/8/8/8/8/8/8/R3K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Rd1', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('colonne ouverte: message dédié', out.text, (s) => s.includes('colonne d') && s.includes('territoire des tours'))
+}
+
+// 56. Bon coup : pièce sur case forte.
+{
+  const fen = '4k3/8/8/8/4B3/8/8/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Bd5', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('case forte: message dédié', out.text, (s) => s.includes('d5') && s.includes('chasser'))
+}
+
+// 57. Bon coup : tours connectées (développement terminé).
+{
+  const fen = '4k3/8/8/8/8/8/8/R2R2K1 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Rf1', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 15 })
+  check('tours connectées: message dédié', out.text, (s) => s.includes('tours sont connectées'))
+}
+
+// 58. Bon coup : second fou adverse capturé, paire obtenue.
+{
+  const fen = '4k1b1/8/8/3b4/8/5B2/8/2B3K1 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Bxd5', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('paire de fous gagnée: message dédié', out.text, (s) => s.includes('second fou'))
+}
+
+// 60. Contexte : pion passé bloqué par une pièce adverse.
+{
+  const fen = '4k3/8/4n3/4P3/8/8/8/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kd2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('pion passé bloqué: message dédié', out.text, (s) => s.includes('bloqué') && s.includes('e6'))
+}
+
+// 61. Contexte : l'adversaire a la paire de fous (niveau avancé).
+{
+  const fen = '4k1b1/8/8/8/8/8/1b6/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kd2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1300 })
+  check('paire de fous adverse: message dédié', out.text, (s) => s.includes('paire de fous') && s.includes('adversaire'))
+}
+
+// 62. Contexte : échange cédé (niveau avancé).
+{
+  const fen = '4k3/8/8/3r4/8/8/4N3/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Nc3', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1300 })
+  check('échange cédé: message dédié', out.text, (s) => s.includes('cédé l\'échange'))
+}
+
+// 63. Contexte : simplification en finale gagnante (niveau 1500).
+{
+  const fen = '4k3/8/8/8/8/8/PPP5/2R1K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kd2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1500 })
+  check('simplification en finale: message dédié', out.text, (s) => s.includes('échange les pièces') && s.includes('pion passé'))
+}
+
+// 64. Contexte : îlots de pions adverses (niveau avancé).
+{
+  const fen = '4k3/p1p1p3/8/8/8/8/8/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kd2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1300 })
+  check('îlots adverses: message dédié', out.text, (s) => s.includes('îlots de pions') && s.includes('adversaire'))
+}
+
+// 65. Contexte : fou mauvais gêné par ses pions (niveau avancé).
+{
+  const fen = '4k3/8/8/8/8/8/1P1P1P1P/2B1K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kf1', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1300 })
+  check('fou mauvais: message dédié', out.text, (s) => s.includes('mauvais') && s.includes('c1'))
+}
+
 await server.close()
 console.log(`${passed} assertions passed, ${failed} failed`)
 if (failed > 0) process.exit(1)

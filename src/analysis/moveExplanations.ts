@@ -50,6 +50,9 @@ export type MotifId =
   | 'battery'
   | 'trappedPiece'
   | 'kingAttack'
+  | 'strongSquare'
+  | 'connectedRooks'
+  | 'bishopPair'
 
 export interface ExplanationFact {
   text: string
@@ -135,6 +138,9 @@ export const MOTIF_LABELS: Record<MotifId, Record<Lang, string>> = {
   battery: { fr: 'Batterie de tours', en: 'Rook battery' },
   trappedPiece: { fr: 'Pièce prisonnière', en: 'Trapped piece' },
   kingAttack: { fr: 'Attaque sur le roi', en: 'King attack' },
+  strongSquare: { fr: 'Case forte', en: 'Strong square' },
+  connectedRooks: { fr: 'Tours connectées', en: 'Connected rooks' },
+  bishopPair: { fr: 'Paire de fous', en: 'Bishop pair' },
 }
 
 /** Concept pédagogique lié au motif (pour le lien « en savoir plus »). */
@@ -167,6 +173,9 @@ export const motifConcept = (motif: MotifId): string | undefined =>
     battery: undefined,
     trappedPiece: 'hanging',
     kingAttack: 'king',
+    strongSquare: undefined,
+    connectedRooks: undefined,
+    bishopPair: undefined,
   })[motif]
 
 const TIPS: Partial<Record<MotifId, Record<Lang, string>>> = {
@@ -972,6 +981,113 @@ const kingFarFromCenter = (afterFen: string, color: 'w' | 'b'): Square | null =>
   }
 }
 
+/** La tour prend une colonne devenue ouverte (aucun pion dessus). */
+const rookToOpenFile = (afterFen: string, played: PieceLike): boolean => {
+  try {
+    if (played.piece !== 'r') return false
+    const game = new Chess(afterFen)
+    const file = played.to.charCodeAt(0) - 97
+    return !game.board().flat().some((cell) => cell && cell.type === 'p' && cell.square.charCodeAt(0) - 97 === file)
+  } catch {
+    return false
+  }
+}
+
+/** Pièce mineure installée en terres ennemies, que les pions adverses ne pourront jamais chasser. */
+const minorOnStrongSquare = (afterFen: string, played: PieceLike): boolean => {
+  try {
+    if (played.piece !== 'n' && played.piece !== 'b') return false
+    const game = new Chess(afterFen)
+    const rank = Number(played.to[1])
+    const file = played.to.charCodeAt(0) - 97
+    if (played.color === 'w' ? rank < 4 : rank > 5) return false
+    for (const pawn of game.board().flat()) {
+      if (!pawn || pawn.color === played.color || pawn.type !== 'p') continue
+      if (Math.abs(pawn.square.charCodeAt(0) - 97 - file) === 1) return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Deux tours sur la même rangée, séparées uniquement par des cases vides. */
+const rooksConnected = (afterFen: string, color: 'w' | 'b'): boolean => {
+  try {
+    const game = new Chess(afterFen)
+    const rooks = game.board().flat().filter((cell): cell is NonNullable<typeof cell> => !!cell && cell.color === color && cell.type === 'r')
+    for (let i = 0; i < rooks.length; i++) {
+      for (let j = i + 1; j < rooks.length; j++) {
+        if (rooks[i].square[1] !== rooks[j].square[1]) continue
+        const rank = rooks[i].square[1]
+        const f1 = rooks[i].square.charCodeAt(0) - 97
+        const f2 = rooks[j].square.charCodeAt(0) - 97
+        const lo = Math.min(f1, f2)
+        const hi = Math.max(f1, f2)
+        let clear = true
+        for (let f = lo + 1; f < hi; f++) {
+          if (game.get(('abcdefgh'[f] + rank) as Square)) clear = false
+        }
+        if (clear) return true
+      }
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
+/** Compte les fous d'un camp. */
+const bishopCount = (fen: string, color: 'w' | 'b'): number => {
+  try {
+    const game = new Chess(fen)
+    return game.board().flat().filter((cell) => cell && cell.color === color && cell.type === 'b').length
+  } catch {
+    return 0
+  }
+}
+
+/** Pion passé ami directement bloqué par une pièce adverse. */
+const blockedPassedPawn = (afterFen: string, color: 'w' | 'b'): { pawn: Square; blocker: string; blockerSquare: Square } | null => {
+  try {
+    const game = new Chess(afterFen)
+    for (const cell of game.board().flat()) {
+      if (!cell || cell.color !== color || cell.type !== 'p') continue
+      if (!isPassedPawn(afterFen, cell.square, color)) continue
+      const file = cell.square[0]
+      const rank = Number(cell.square[1])
+      const aheadRank = color === 'w' ? rank + 1 : rank - 1
+      if (aheadRank < 1 || aheadRank > 8) continue
+      const blocker = game.get((file + String(aheadRank)) as Square)
+      if (blocker && blocker.color !== color) return { pawn: cell.square, blocker: blocker.type, blockerSquare: (file + String(aheadRank)) as Square }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/** Fou gêné par ses propres pions (fou « mauvais ») : au moins 4 pions amis sur sa couleur. */
+const badBishopSquare = (afterFen: string, color: 'w' | 'b'): Square | null => {
+  try {
+    const game = new Chess(afterFen)
+    for (const cell of game.board().flat()) {
+      if (!cell || cell.color !== color || cell.type !== 'b') continue
+      const file = cell.square.charCodeAt(0) - 97
+      const rank = Number(cell.square[1])
+      const parity = (file + rank) % 2
+      const sameColorPawns = game.board().flat().filter((pawn) => {
+        if (!pawn || pawn.color !== color || pawn.type !== 'p') return false
+        return (pawn.square.charCodeAt(0) - 97 + Number(pawn.square[1])) % 2 === parity
+      }).length
+      if (sameColorPawns >= 4) return cell.square
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
 export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explanation {
   const my = (cp: number) => (input.color === 'white' ? cp : -cp)
   const before = winPercent(my(input.beforeCp))
@@ -1084,6 +1200,31 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           'passedPawn',
         )
       }
+      if (played.piece === 'r' && rookToOpenFile(afterFen, played)) {
+        addFact(
+          lang === 'fr'
+            ? `Ta tour prend la colonne ${played.to[0]}, devenue ouverte : les colonnes ouvertes sont le territoire des tours, c'est là qu'elles sont les plus fortes.`
+            : `Your rook takes the open ${played.to[0]}-file: open files are rook territory, that is where they are strongest.`,
+          'openFile',
+        )
+      }
+      const isOutpostKnight = played.piece === 'n' && knightOnOutpost(afterFen, played.to as Square, played.color)
+      if (!isOutpostKnight && minorOnStrongSquare(afterFen, played)) {
+        addFact(
+          lang === 'fr'
+            ? `Ta pièce s'installe en ${played.to} : aucun pion adverse ne pourra jamais la chasser — une base durable pour attaquer.`
+            : `Your piece settles on ${played.to}: no enemy pawn can ever chase it away — a durable base to attack from.`,
+          'strongSquare',
+        )
+      }
+      if ((input.ply ?? 99) < 20 && rooksConnected(afterFen, played.color)) {
+        addFact(
+          lang === 'fr'
+            ? `Tes tours sont connectées : c'est le signal que ton développement est terminé, toutes tes pièces participent au jeu.`
+            : `Your rooks are connected: a sign your development is complete, every piece takes part in the game.`,
+          'connectedRooks',
+        )
+      }
       if (played.promotion) {
         addFact(lang === 'fr' ? 'La promotion se concrétise : bon calcul.' : 'The promotion is coming: well calculated.', 'promotion')
       }
@@ -1104,6 +1245,14 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
               ? `Tu viens de gagner l'échange (une tour contre une pièce mineure) : c'est un avantage réel, mais il faut le concrétiser — évite les échanges de pions qui mènent au nul.`
               : `You just won the exchange (a rook for a minor piece): a real advantage, but convert it — avoid pawn trades that lead to a draw.`,
             'exchange',
+          )
+        }
+        if (played.captured === 'b' && bishopCount(afterFen, myColor) >= 2 && bishopCount(input.fen, otherColor(myColor)) >= 2 && bishopCount(afterFen, otherColor(myColor)) <= 1) {
+          addFact(
+            lang === 'fr'
+              ? `Tu captures le second fou adverse : il ne lui en reste qu'un, et ta paire de fous vaut de l'or en position ouverte.`
+              : `You capture the enemy's second bishop: they are left with one, and your bishop pair is worth gold in open positions.`,
+            'bishopPair',
           )
         }
         if (played.captured === 'q') {
@@ -1465,12 +1614,19 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
   }
 
   const diff = materialBalancePawns(afterFen, myColor)
-  if (diff >= 2 && diff <= 4 && advanced) {
+  if (diff >= 2 && diff <= 3 && advanced) {
     pushContext(
       true,
       lang === 'fr'
         ? 'Tu as gagné l\'échange : la stratégie est simple — échange les pièces (pas les pions) et gagne avec ta tour contre sa pièce mineure.'
         : 'You are up the exchange: the plan is simple — trade pieces (not pawns) and win with your rook against their minor piece.',
+    )
+  } else if (diff <= -2 && diff >= -3 && advanced) {
+    pushContext(
+      true,
+      lang === 'fr'
+        ? 'Tu as cédé l\'échange : ta pièce mineure doit compenser par l\'activité — évite les échanges, complique la position et vise ses pions.'
+        : 'You are down the exchange: your minor piece must compensate with activity — avoid trades, complicate the position and hit their pawns.',
     )
   } else if (diff !== 0) {
     const n = Math.abs(diff)
@@ -1505,6 +1661,15 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           : 'Your king is still in the centre with queens on the board: castle or build it a shelter, it is the opponent’s target number one.',
       )
     }
+    const blockedPawn = blockedPassedPawn(afterFen, myColor)
+    if (blockedPawn) {
+      pushContext(
+        true,
+        lang === 'fr'
+          ? `Ton pion passé en ${blockedPawn.pawn} est bloqué par ${aPiece(lang, blockedPawn.blocker)} adverse en ${blockedPawn.blockerSquare} : dégage le bloqueur (échange-le ou attaque-le), le pion ne progressera jamais seul.`
+          : `Your passed pawn on ${blockedPawn.pawn} is blockaded by the enemy ${PIECE_NAMES.en[blockedPawn.blocker as PieceType]} on ${blockedPawn.blockerSquare}: remove the blocker (trade it or attack it), the pawn will never advance on its own.`,
+      )
+    }
     const inactiveRook = passiveRook(afterFen, myColor)
     if (inactiveRook && advanced) {
       pushContext(
@@ -1530,6 +1695,15 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
         lang === 'fr'
           ? `La tour adverse est postée en ${raider}, sur ta 2e rangée : elle attaque tes pions restés à la maison — chasse-la ou protège-les.`
           : `The enemy rook sits on ${raider}, on your second rank: it attacks the pawns still at home — chase it away or defend them.`,
+      )
+    }
+    const poorBishop = badBishopSquare(afterFen, myColor)
+    if (poorBishop && advanced) {
+      pushContext(
+        true,
+        lang === 'fr'
+          ? `Ton fou en ${poorBishop} est gêné par tes propres pions (fou « mauvais ») : libère sa diagonale ou échange-le contre une pièce active.`
+          : `Your bishop on ${poorBishop} is hemmed in by your own pawns (a "bad bishop"): free its diagonal or trade it for an active piece.`,
       )
     }
     const hole = findHole(afterFen, myColor)
@@ -1645,6 +1819,22 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
         )
       }
     }
+    if (advanced && pawnIslandCount(afterFen, otherColor(myColor)) >= 3) {
+      pushContext(
+        true,
+        lang === 'fr'
+          ? `L'adversaire a ${pawnIslandCount(afterFen, otherColor(myColor))} îlots de pions : attaque son îlot le plus avancé, c'est la cible la plus fragile.`
+          : `Your opponent has ${pawnIslandCount(afterFen, otherColor(myColor))} pawn islands: attack their most advanced island, it is the most fragile target.`,
+      )
+    }
+    if (advanced && hasBishopPair(afterFen, otherColor(myColor))) {
+      pushContext(
+        true,
+        lang === 'fr'
+          ? `L'adversaire a la paire de fous : évite d'ouvrir la position en grand, et organise l'échange d'un de ses fous pour neutraliser cet avantage.`
+          : `Your opponent has the bishop pair: avoid opening the position wide, and organize the trade of one of their bishops to neutralize that advantage.`,
+      )
+    }
     if (contextCandidates.length < 4 && hasBishopPair(afterFen, myColor)) {
       pushContext(
         true,
@@ -1696,6 +1886,14 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     }
   }
   if ((input.ply ?? 99) >= 24 && isEndgame(afterFen)) {
+    if (diff >= 3) {
+      pushContext(
+        true,
+        lang === 'fr'
+          ? 'Tu mènes en finale : le plan est simple — échange les pièces (pas les pions) et fais courir ton pion passé.'
+          : 'You are ahead in the endgame: the plan is simple — trade pieces (not pawns) and run your passed pawn.',
+      )
+    }
     const farKing = kingFarFromCenter(afterFen, myColor)
     if (farKing) {
       pushContext(
@@ -1785,4 +1983,10 @@ export const _internals = {
   pawnMajorityWing,
   pawnIslandCount,
   kingFarFromCenter,
+  rookToOpenFile,
+  minorOnStrongSquare,
+  rooksConnected,
+  bishopCount,
+  blockedPassedPawn,
+  badBishopSquare,
 }
