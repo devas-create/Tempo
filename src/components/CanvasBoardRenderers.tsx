@@ -1,6 +1,6 @@
-import { cloneElement, forwardRef, type ReactElement, useEffect, useRef, useState } from 'react'
+import { cloneElement, forwardRef, type ReactElement, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { defaultPieces } from './chessPieces'
-import { drawVectorPiece, loadVectorPiece, preloadVectorPieces, type VectorPiece } from './pieceVectorRenderer'
+import { drawVectorPiece, loadVectorPiece, peekVectorPiece, preloadVectorPieces, type VectorPiece } from './pieceVectorRenderer'
 
 preloadVectorPieces()
 
@@ -39,7 +39,7 @@ function SvgPiece({ piece, squareWidth }: PieceArgs & { piece: PieceCode }) {
  */
 function VectorPiece({ piece, squareWidth, isDragging, square }: PieceArgs & { piece: PieceCode }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [artwork, setArtwork] = useState<VectorPiece | null | undefined>(undefined)
+  const [artwork, setArtwork] = useState<VectorPiece | null | undefined>(() => peekVectorPiece(piece))
   useEffect(() => {
     let alive = true
     void loadVectorPiece(piece).then((loaded) => { if (alive) setArtwork(loaded) })
@@ -48,7 +48,8 @@ function VectorPiece({ piece, squareWidth, isDragging, square }: PieceArgs & { p
 
   const ratio = Math.min(3, Math.max(1, window.devicePixelRatio || 1))
   const pixels = Math.max(1, Math.round(squareWidth * ratio))
-  useEffect(() => {
+  // useLayoutEffect : la pièce est dessinée avant que l'écran soit rafraîchi (pas de case vide à l'arrivée).
+  useLayoutEffect(() => {
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
     if (canvas && ctx && artwork) drawVectorPiece(ctx, artwork, pixels, piece[0] === 'b' ? 'b' : 'w')
@@ -185,7 +186,7 @@ export function createCanvasSquare(colors: BoardColors): CustomSquare {
     }, [squareColor, style.width, style.height, style.background, colors])
 
     return (
-      <div ref={ref} style={{ ...style, position: 'relative', overflow: 'hidden', background: 'transparent' }}>
+      <div ref={ref} style={{ ...style, position: 'relative', background: 'transparent' }}>
         <canvas
           ref={canvasRef}
           aria-hidden="true"

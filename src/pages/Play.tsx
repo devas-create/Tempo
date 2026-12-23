@@ -30,11 +30,11 @@ const FOCUS_KEYS: Record<FocusTheme, MsgKey> = {
   'discovered-attack': 'bot.focus.discovered',
 }
 
-const LEVELS: Record<Difficulty, { depth: number; skill: number }> = {
-  beginner: { depth: 5, skill: 0 },
-  casual: { depth: 8, skill: 5 },
-  club: { depth: 10, skill: 10 },
-  strong: { depth: 13, skill: 17 },
+const LEVELS: Record<Difficulty, { depth: number; skill: number; elo: string }> = {
+  beginner: { depth: 5, skill: 0, elo: '≈ 800' },
+  casual: { depth: 8, skill: 5, elo: '≈ 1200' },
+  club: { depth: 10, skill: 10, elo: '≈ 1600' },
+  strong: { depth: 13, skill: 17, elo: '≈ 2000' },
 }
 const LEVEL_KEYS: Record<Difficulty, MsgKey> = {
   beginner: 'bot.level.beginner',
@@ -198,6 +198,30 @@ export function Play() {
   const [message, setMessage] = useState('')
   const [history, setHistory] = useState<BotGameRecord[]>(loadBotGames)
 
+  const botRecord = useMemo(() => {
+    const record = { wins: 0, draws: 0, losses: 0, games: 0 }
+    for (const item of history) {
+      if (item.result === 'win') record.wins += 1
+      else if (item.result === 'draw') record.draws += 1
+      else record.losses += 1
+      record.games += 1
+    }
+    return record
+  }, [history])
+
+  const recommendedLevel = useMemo<Difficulty>(() => {
+    const order: Difficulty[] = ['beginner', 'casual', 'club', 'strong']
+    let recommended: Difficulty = 'beginner'
+    for (let i = 0; i < order.length; i += 1) {
+      const levelGames = history.filter((item) => item.difficulty === order[i])
+      const wins = levelGames.filter((item) => item.result === 'win').length
+      if (levelGames.length >= 2 && wins / levelGames.length >= 0.5) {
+        recommended = order[Math.min(i + 1, order.length - 1)]
+      }
+    }
+    return recommended
+  }, [history])
+
   const trainingThemes = useMemo<FocusTheme[]>(() => {
     try {
       return buildTrainingRecommendations(detectSkillDiagnostics(loadGames()))
@@ -211,6 +235,7 @@ export function Play() {
   const [focus, setFocus] = useState<Focus>('none')
   const [activeTheme, setActiveTheme] = useState<FocusTheme | null>(null)
   const [motifCount, setMotifCount] = useState(0)
+
 
   useEffect(() => () => {
     sessionRef.current += 1
@@ -357,11 +382,11 @@ export function Play() {
               <span className="muted">{t('bot.level')}</span>
               <select value={difficulty} onChange={(event) => setDifficulty(event.target.value as Difficulty)}
                 style={{ padding: 11, borderRadius: 9, background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--line)' }}>
-                <option value="beginner">{t('bot.level.beginner')}</option>
-                <option value="casual">{t('bot.level.casual')}</option>
-                <option value="club">{t('bot.level.club')}</option>
-                <option value="strong">{t('bot.level.strong')}</option>
+                {(Object.keys(LEVEL_KEYS) as Difficulty[]).map((level) => (
+                  <option key={level} value={level}>{t(LEVEL_KEYS[level])} · {LEVELS[level].elo} Elo</option>
+                ))}
               </select>
+              <span className="muted" style={{ fontSize: 12 }}>{t('bot.elo')}: {LEVELS[difficulty].elo} Elo</span>
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 7, flex: '1 1 220px' }}>
               <span className="muted">{t('bot.personality')}</span>
@@ -381,6 +406,12 @@ export function Play() {
               </select>
               {focus !== 'none' && <span className="muted" style={{ fontSize: 12 }}>{t('bot.focus.active')}</span>}
             </label>
+          </div>
+          <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className="pill">{t('bot.recommended')} : {t(LEVEL_KEYS[recommendedLevel])}</span>
+            {botRecord.games > 0
+              ? <span className="muted">{t('bot.record')} : {botRecord.wins} V · {botRecord.draws} N · {botRecord.losses} D</span>
+              : <span className="muted">{t('bot.record.none')}</span>}
           </div>
           <button className="btn" onClick={() => startGame()}>{t('bot.start')}</button>
         </section>
