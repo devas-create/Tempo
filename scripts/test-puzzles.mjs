@@ -38,6 +38,8 @@ try {
   equal(parsed.rating, 1432, 'la difficulté doit être conservée')
   equal(parsed.themes.join(','), 'mate,mateIn1', 'les thèmes doivent être conservés')
   equal(parsed.solution.join(','), 'h5f7', 'la solution doit être conservée')
+  equal(parsed.lastMove?.from, 'g8', 'le coup précédent (Nf6) doit donner la case de départ')
+  equal(parsed.lastMove?.to, 'f6', 'le coup précédent (Nf6) doit donner la case d’arrivée')
 
   // 2. Réponses invalides : jamais de problème faux affiché.
   equal(data.parsePuzzle(response(truncated, 5, ['h5h8'])), null, 'une solution illégale doit être rejetée')
