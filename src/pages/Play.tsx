@@ -192,7 +192,7 @@ export function Play() {
       )}
 
       {phase !== 'setup' && (
-        <section className="grid3" style={{ gridTemplateColumns: 'minmax(0, 1.35fr) minmax(260px, .8fr)', alignItems: 'start' }}>
+        <section className="grid3 bot-match-layout" style={{ alignItems: 'start' }}>
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <b>{t('bot.you')} · {playerColor === 'white' ? t('bot.white') : t('bot.black')}</b>
