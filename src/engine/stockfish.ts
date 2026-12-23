@@ -96,7 +96,8 @@ export class StockfishEngine {
     await this.waitFor((l) => l === 'readyok', timeoutMs)
   }
 
-  async evalPosition(fen: string, depth = 10): Promise<EngineScore> {
+  async evalPosition(fen: string, depth = 10, skillLevel = 20): Promise<EngineScore> {
+    this.worker.postMessage('setoption name Skill Level value ' + Math.max(0, Math.min(20, Math.round(skillLevel))))
     this.lastInfoLine = ''
     this.lastInfoDepth = -1
     this.worker.postMessage('position fen ' + fen)

@@ -85,3 +85,20 @@ export function formatEval(ev: { whiteCp: number; mate: number | null }): string
   const v = ev.whiteCp / 100
   return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1)
 }
+
+
+/** Choisit un coup pour un bot en réutilisant le moteur partagé et sa file de commandes. */
+export function chooseBotMove(fen: string, depth: number, skillLevel: number): Promise<string> {
+  const requestId = ++latestLiveEvalRequest
+  const run = async (): Promise<string> => {
+    if (requestId !== latestLiveEvalRequest) throw new Error('bot move superseded')
+    const e = await getEngine()
+    if (requestId !== latestLiveEvalRequest) throw new Error('bot move superseded')
+    const result = await e.evalPosition(fen, depth, skillLevel)
+    if (!result.best) throw new Error('engine returned no legal move')
+    return result.best
+  }
+  const p = chain.then(run, run)
+  chain = p.catch(() => undefined)
+  return p
+}

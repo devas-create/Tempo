@@ -8,6 +8,7 @@ import { Home } from './pages/Home'
 import { Import } from './pages/Import'
 import { Bilan } from './pages/Bilan'
 import { Parties } from './pages/Parties'
+import { Play } from './pages/Play'
 import { Exercices } from './pages/Exercices'
 import { Puzzles } from './pages/Puzzles'
 import { Concepts } from './pages/Concepts'
@@ -34,6 +35,7 @@ const router = createHashRouter([
       { path: '/bilan', element: <Bilan /> },
       { path: '/statistiques', element: <StatisticsGuide /> },
       { path: '/parties', element: <Parties /> },
+      { path: '/jouer', element: <Play /> },
       { path: '/parties/:id', element: <Analyse /> },
       { path: '/exercices', element: <Exercices /> },
       { path: '/puzzles', element: <Puzzles /> },
