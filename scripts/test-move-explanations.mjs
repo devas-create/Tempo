@@ -223,7 +223,38 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
   check('structure: quantification présente', out.text, (s) => s.includes('chances de gain'))
 }
 
-// 21. winPercent reste cohérent.
+// 22. Multi-messages : une erreur renvoie plusieurs messages (faits + contexte + mesure).
+{
+  const fen = '4r1k1/8/8/8/6N1/2B5/6PP/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Ne5', bestSan: 'Ne3', bestUci: undefined, beforeCp: 0, afterCp: -200, color: 'white' })
+  check('multi: au moins 3 messages', out.facts.length, (n) => n >= 3)
+  check('multi: contient le clouage', out.text, (s) => s.includes('clouée par'))
+  check('multi: contexte matériel présent', out.text, (s) => s.includes('matériel'))
+}
+
+// 23. Multi-messages : un bon coup a aussi plusieurs messages.
+{
+  const fen = '4k3/8/8/4n3/8/8/8/3QK3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Qe2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white' })
+  check('multi bon coup: au moins 2 messages', out.facts.length, (n) => n >= 2)
+  check('multi bon coup: clouage + contexte', out.text, (s) => s.includes('cloue') && s.includes('matériel'))
+}
+
+// 24. Contexte ouverture : roi au centre signalé.
+{
+  const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 0 3'
+  const out = explainMoveDetailed('fr', { fen, san: 'Nf3', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 4 })
+  check('ouverture: roi au centre + développement', out.text, (s) => s.includes('roi est encore au centre') && s.includes('développes ton cavalier'))
+}
+
+// 25. Contexte finale : dames hors plateau.
+{
+  const fen = 'k7/8/8/8/8/8/8/K6R w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kb2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white' })
+  check('finale: message dédié', out.text, (s) => s.includes('La finale approche'))
+}
+
+// 26. winPercent reste cohérent.
 check('winPercent(0)=50', winPercent(0), (v) => v === 50)
 check('winPercent(300)∈[70,80]', winPercent(300), (v) => v > 70 && v < 80)
 

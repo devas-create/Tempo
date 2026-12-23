@@ -280,9 +280,20 @@ export function Analyse() {
                   )}
                 </div>
               )}
-              <p style={{ margin: 0 }}>
-                {explanation?.text ?? coachLine(s.lang, s.tone, { category: cur.category, played: cur.san, best: cur.bestSan, lossPct: lossPct(cur) })}
-              </p>
+              {explanation ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {explanation.facts.map((fact, index) => (
+                    <p key={index} style={{ margin: 0 }}>
+                      {index > 0 && fact.motif === undefined && <span className="muted" style={{ marginRight: 6 }}>—</span>}
+                      {fact.text}
+                    </p>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ margin: 0 }}>
+                  {coachLine(s.lang, s.tone, { category: cur.category, played: cur.san, best: cur.bestSan, lossPct: lossPct(cur) })}
+                </p>
+              )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 12, borderRadius: 10, background: 'var(--bg)' }}>
                   <b style={{ fontSize: 13 }}>{t('a.gameLine')}</b>
