@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Chess } from 'chess.js'
 import { useSettings } from '../SettingsProvider'
 import { loadGames } from '../data/games'
@@ -31,7 +31,10 @@ function priorityThemes(): string[] {
 export function Puzzles() {
   const { t, s } = useSettings()
   const priorities = useMemo(priorityThemes, [])
-  const [choice, setChoice] = useState('auto')
+  const [searchParams] = useSearchParams()
+  const requestedTheme = searchParams.get('theme')
+  const initialChoice = PUZZLE_THEMES.some((item) => item.angle === requestedTheme) ? requestedTheme! : 'auto'
+  const [choice, setChoice] = useState(initialChoice)
   const [phase, setPhase] = useState<Phase>('loading')
   const [errorKey, setErrorKey] = useState<MsgKey>('p.errorNetwork')
   const [plan, setPlan] = useState<PuzzlePlan | null>(null)
@@ -105,13 +108,13 @@ export function Puzzles() {
   }, [priorities])
 
   useEffect(() => {
-    void load('auto')
+    void load(choice)
     return () => {
       requestId.current += 1
       abort.current?.abort()
       window.clearTimeout(timer.current)
     }
-  }, [load])
+  }, [load, choice])
 
   const record = async (outcome: 'independent' | 'assisted' | 'solution') => {
     if (!puzzle || !plan || recorded.current || saving.current) return
@@ -212,7 +215,7 @@ export function Puzzles() {
           <span className="muted">{t('p.theme')}</span>
           <select
             value={choice}
-            onChange={(event) => { setChoice(event.target.value); void load(event.target.value) }}
+            onChange={(event) => setChoice(event.target.value)}
             style={{ minWidth: 0, maxWidth: '100%', padding: '8px 10px', borderRadius: 10, border: '1px solid var(--line)', background: 'var(--raised)', color: 'var(--ink)', font: "500 14px 'Inter', sans-serif" }}
           >
             <option value="auto">{t('p.auto')}</option>
