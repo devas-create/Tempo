@@ -9,6 +9,8 @@ export interface LichessPuzzle {
   fen: string
   /** Coups UCI : le joueur, l'adversaire, le joueur… */
   solution: string[]
+  /** Coup adverse qui amène à la position de départ (flèche « coup précédent », comme sur Lichess). */
+  lastMove?: { from: string; to: string }
 }
 
 export type PuzzleErrorCode = 'network' | 'rate-limit' | 'http' | 'invalid'
@@ -65,12 +67,15 @@ export function parsePuzzle(json: unknown): LichessPuzzle | null {
       for (const san of moves.slice(0, cut)) chess.move(san)
       const fen = chess.fen()
       if (playsLegally(fen, solution as string[])) {
+        const history = chess.history({ verbose: true })
+        const setup = history[history.length - 1]
         return {
           id,
           rating,
           themes: Array.isArray(themes) ? themes.filter((theme): theme is string => typeof theme === 'string') : [],
           fen,
           solution: solution as string[],
+          lastMove: setup ? { from: setup.from, to: setup.to } : undefined,
         }
       }
     } catch {

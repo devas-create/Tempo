@@ -45,6 +45,10 @@ export function Puzzles() {
   const [wrong, setWrong] = useState(false)
   const [reply, setReply] = useState(false)
   const [solutionLine, setSolutionLine] = useState('')
+  // Coup précédent affiché en flèche (comme sur Lichess), puis exploration libre en fin de problème.
+  const [prevMove, setPrevMove] = useState<{ from: string; to: string } | null>(null)
+  const [finalFen, setFinalFen] = useState('')
+  const [exploreHistory, setExploreHistory] = useState<string[]>([])
 
   // Les compteurs lus dans les gestionnaires passent par des refs : ils ne doivent pas être périmés.
   const mistakes = useRef(0)
@@ -78,6 +82,9 @@ export function Puzzles() {
     saving.current = false
     pendingOutcome.current = null
     setSaveState('idle')
+    setPrevMove(null)
+    setFinalFen('')
+    setExploreHistory([])
 
     const attempts = loadTrainingAttempts()
     const progress = summarizeTrainingProgress(attempts)
@@ -98,6 +105,7 @@ export function Puzzles() {
       setPuzzle(found)
       setFen(found.fen)
       setStep(0)
+      setPrevMove(found.lastMove ?? null)
       setPhase('playing')
     } catch (error) {
       if (id !== requestId.current || (error instanceof DOMException && error.name === 'AbortError')) return
@@ -161,10 +169,12 @@ export function Puzzles() {
     }
     setWrong(false)
     setFen(game.fen())
+    setPrevMove({ from, to })
     const next = step + 1
     if (next >= puzzle.solution.length || game.isCheckmate()) {
       void record(mistakes.current === 0 && !hintUsed.current ? 'independent' : 'assisted')
       setStep(next)
+      setFinalFen(game.fen())
       setPhase('solved')
       return true
     }
@@ -174,12 +184,40 @@ export function Puzzles() {
         uciMove(game, puzzle.solution[next])
         setFen(game.fen())
         setStep(next + 1)
+        setPrevMove({ from: puzzle.solution[next].slice(0, 2), to: puzzle.solution[next].slice(2, 4) })
       } finally {
         setReply(false)
         setHint(false)
       }
     }, REPLY_DELAY_MS)
     return true
+  }
+
+  // Après la fin du problème : l'échiquier reste libre pour comprendre la position.
+  const onExplore = (from: string, to: string, promotion?: string) => {
+    if (phase !== 'solved' && phase !== 'solution') return false
+    try {
+      const game = new Chess(fen)
+      const move = game.move({ from, to, promotion })
+      if (!move) return false
+      setExploreHistory((history) => [...history, fen])
+      setPrevMove({ from: move.from, to: move.to })
+      setFen(game.fen())
+      return true
+    } catch {
+      return false
+    }
+  }
+  const undoExplore = () => {
+    if (exploreHistory.length === 0) return
+    setFen(exploreHistory[exploreHistory.length - 1])
+    setExploreHistory((history) => history.slice(0, -1))
+    setPrevMove(null)
+  }
+  const resetExplore = () => {
+    if (!finalFen) return
+    setFen(finalFen)
+    setExploreHistory([])
   }
 
   const showSolution = () => {
@@ -194,13 +232,22 @@ export function Puzzles() {
       }
     }
     setSolutionLine(line.join(' '))
+    if (line.length > 0) {
+      const history = game.history({ verbose: true })
+      const last = history[history.length - 1]
+      setPrevMove(last ? { from: last.from, to: last.to } : null)
+      setFen(game.fen())
+    }
+    setFinalFen(game.fen())
     void record('solution')
     setPhase('solution')
   }
 
   const flip = puzzle ? puzzle.fen.split(' ')[1] === 'b' : false
   const nextUci = puzzle?.solution[step]
-  const arrows: Arrow[] = phase === 'solution' && nextUci ? [{ from: nextUci.slice(0, 2), to: nextUci.slice(2, 4), color: 'good' }] : []
+  const arrows: Arrow[] = []
+  if (prevMove) arrows.push({ from: prevMove.from, to: prevMove.to, color: 'warn' })
+  if (phase === 'solution' && nextUci) arrows.push({ from: nextUci.slice(0, 2), to: nextUci.slice(2, 4), color: 'good' })
   const finished = phase === 'solved' || phase === 'solution'
 
   return (
@@ -243,7 +290,7 @@ export function Puzzles() {
               flip={flip}
               highlight={hint && phase === 'playing' && nextUci ? [nextUci.slice(0, 2)] : []}
               arrows={arrows}
-              onMove={phase === 'playing' ? onMove : undefined}
+              onMove={phase === 'playing' ? onMove : finished ? onExplore : undefined}
             />
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, padding: '0 4px 2px', fontSize: 14 }}>
               <span style={{ fontWeight: 600 }}>{t(fen.split(' ')[1] === 'b' ? 'x.blackToMove' : 'x.whiteToMove')}</span>
@@ -283,6 +330,11 @@ export function Puzzles() {
                   </div>
                 )}
                 {saveState === 'saved' && <p className="muted" role="status" style={{ margin: 0 }}>{t('p.saveDone')}</p>}
+                <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('p.exploreHint')}</p>
+                <div className="tabrow">
+                  <button className="btn ghost" disabled={exploreHistory.length === 0} onClick={undoExplore}>{t('x.exploreUndo')}</button>
+                  <button className="btn ghost" disabled={exploreHistory.length === 0} onClick={resetExplore}>{t('x.exploreReset')}</button>
+                </div>
                 <button className="btn block" disabled={saveState !== 'saved'} onClick={() => void load(choice)}>{t('p.next')}</button>
               </div>
             )}
