@@ -255,15 +255,23 @@ export function Analyse() {
               <p style={{ margin: 0 }}>
                 {coachLine(s.lang, s.tone, { category: cur.category, played: cur.san, best: cur.bestSan, lossPct: lossPct(cur) })}
               </p>
-              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 14 }}>
-                <span><span style={{ color: 'var(--bad)' }}>●</span> {t('a.played')} <b className="mono">{cur.san}</b></span>
-                {cur.bestSan && <span><span style={{ color: 'var(--good)' }}>●</span> {t('a.best')} <b className="mono">{cur.bestSan}</b></span>}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 12, borderRadius: 10, background: 'var(--bg)' }}>
+                  <b style={{ fontSize: 13 }}>{t('a.gameLine')}</b>
+                  <span><span style={{ color: 'var(--bad)' }}>●</span> <b className="mono">{cur.san}</b></span>
+                </div>
+                {cur.bestSan && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 12, borderRadius: 10, background: 'var(--bg)' }}>
+                    <b style={{ fontSize: 13 }}>{t('a.best')}</b>
+                    <span><span style={{ color: 'var(--good)' }}>●</span> <b className="mono">{cur.bestSan}</b></span>
+                  </div>
+                )}
               </div>
               {pvSan.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: 'var(--bg)', borderRadius: 12, padding: 14 }}>
-                  <b style={{ fontSize: 14 }}>{t('a.continuation')}</b>
+                  <b style={{ fontSize: 14 }}>{t('a.engineLine')}</b>
                   <p className="mono" style={{ margin: 0, lineHeight: 1.7, overflowWrap: 'anywhere' }}>{pvSan.join(' · ')}</p>
-                  <span className="muted" style={{ fontSize: 12 }}>{t('a.continuationHint')}</span>
+                  <span className="muted" style={{ fontSize: 12 }}>{t('a.engineLineHint')}</span>
                 </div>
               )}
               {(() => {
