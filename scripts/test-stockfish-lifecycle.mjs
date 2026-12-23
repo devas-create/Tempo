@@ -57,6 +57,12 @@ try {
   const multiResult = await multiPromise
   assert.equal(multiResult.lines?.length, 2)
   assert.equal(multiResult.lines?.[1].best, 'd2d4')
+  const resetPromise = multiEngine.evalPosition('reset-fen', 8, 20)
+  assert.ok(multiWorker.messages.includes('setoption name MultiPV value 1'))
+  multiWorker.onmessage?.({ data: 'info depth 8 score cp 50 pv g1f3' })
+  multiWorker.onmessage?.({ data: 'bestmove g1f3' })
+  const resetResult = await resetPromise
+  assert.equal(resetResult.best, 'g1f3')
   multiEngine.terminate()
   console.log('Stockfish MultiPV checks: 3 assertions passed')
 
