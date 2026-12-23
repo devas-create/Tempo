@@ -21,7 +21,7 @@ interface Exercise {
   played: string
   playedUci: string
   opponent: string
-  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check' | 'hanging-piece' | 'conversion' | 'recovery'
+  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check' | 'hanging-piece' | 'conversion' | 'recovery' | 'endgame'
   loss: number
 }
 
@@ -172,6 +172,45 @@ function build(): Exercise[] {
     }
   }
 
+  // Finales : proposer aussi les occasions manquées en finale, même si elles
+  // n'ont pas franchi le seuil global d'une erreur blunder/mistake.
+  for (const g of games) {
+    for (const move of g.moves ?? []) {
+      if (!move.fen || !move.bestUci || trainingDomainForExercise('blunder', move.fen) !== 'endgame') continue
+      const playerBefore = g.color === 'white' ? move.beforeCp : -move.beforeCp
+      const playerAfter = g.color === 'white' ? move.afterCp : -move.afterCp
+      const realLoss = Math.max(0, winPercent(playerBefore) - winPercent(playerAfter))
+      if (realLoss < 5) continue
+      let playedUci = move.playedUci
+      try {
+        const position = new Chess(move.fen)
+        const solution = position.move({
+          from: move.bestUci.slice(0, 2),
+          to: move.bestUci.slice(2, 4),
+          promotion: move.bestUci[4],
+        })
+        if (!solution) continue
+        if (!playedUci) {
+          const played = new Chess(move.fen).move(move.san)
+          if (played) playedUci = played.from + played.to + (played.promotion ?? '')
+        }
+        if (!playedUci || playedUci === move.bestUci) continue
+        out.push({
+          fen: move.fen,
+          best: solution.san,
+          bestUci: move.bestUci,
+          played: move.san,
+          playedUci,
+          opponent: g.opponent,
+          category: 'endgame',
+          loss: realLoss,
+        })
+      } catch {
+        // Une position ancienne ou une notation invalide est ignorée.
+      }
+    }
+  }
+
   // Conversion : un avantage net est en train de s'éroder. La PV Stockfish
   // doit commencer par le coup annoncé et être entièrement légale.
   for (const g of games) {
@@ -256,6 +295,7 @@ const LEARNING_KEYS: Record<Exercise['category'], MsgKey> = {
   'hanging-piece': 'x.learn.hanging',
   conversion: 'x.learn.conversion',
   recovery: 'x.learn.recovery',
+  endgame: 'x.learn.endgame',
   blunder: 'x.learn.review',
   mistake: 'x.learn.review',
   inaccuracy: 'x.learn.review',
@@ -267,6 +307,7 @@ const THEME_KEYS: Record<string, MsgKey> = {
   'hanging-piece': 'x.theme.hanging',
   conversion: 'x.theme.conversion',
   recovery: 'x.theme.recovery',
+  endgame: 'x.theme.endgame',
   blunder: 'a.blunder',
   mistake: 'a.mistake',
   inaccuracy: 'a.inaccuracy',
@@ -466,7 +507,7 @@ export function Exercices() {
             <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.origin')}</h3>
             <p style={{ margin: 0, fontSize: 15 }}>
               {t('x.originText').replace('{opp}', ex.opponent).replace('{n}', String(ex.fen.split(' ')[5] ?? '1'))}{' '}
-              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : ex.category === 'conversion' ? t('x.theme.conversion') : ex.category === 'recovery' ? t('x.theme.recovery') : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
+              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : ex.category === 'conversion' ? t('x.theme.conversion') : ex.category === 'recovery' ? t('x.theme.recovery') : ex.category === 'endgame' ? t('x.theme.endgame') : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
             </p>
           </div>
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '20px 24px' }}>
