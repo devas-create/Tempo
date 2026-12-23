@@ -67,11 +67,12 @@ try {
   console.log('Stockfish MultiPV checks: 3 assertions passed')
 
   // Un worker interrompu ne doit pas laisser un handshake suspendu pendant plusieurs secondes.
+  const workersBeforeSecond = FakeWorker.instances.length
   const second = new StockfishEngine()
   const handshake = second.init()
   second.terminate()
   await assert.rejects(handshake, /engine terminated/)
-  assert.equal(FakeWorker.instances.length, 2, 'termination must not spawn the asm fallback')
+  assert.equal(FakeWorker.instances.length, workersBeforeSecond + 1, 'termination must not spawn the asm fallback')
 
   // Un échec du worker WASM puis du worker ASM doit nettoyer le dernier worker.
   const { getEngine } = await server.ssrLoadModule('/src/engine/shared.ts')
