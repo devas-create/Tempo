@@ -7,6 +7,7 @@ export interface BotGameRecord {
   playerColor: 'white' | 'black'
   difficulty: string
   personality?: string
+  focus?: string
   result: BotGameResult
   pgn: string
   moves: string[]

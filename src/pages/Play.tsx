@@ -5,12 +5,30 @@ import { useSettings } from '../SettingsProvider'
 import { Board } from '../components/Board'
 import { chooseBotMove } from '../engine/shared'
 import { loadBotGames, saveBotGame, type BotGameRecord, type BotGameResult } from '../data/botGames'
+import { loadGames } from '../data/games'
+import { buildTrainingRecommendations } from '../analysis/trainingRecommendations'
+import { detectSkillDiagnostics, type DiagnosticThemeId } from '../analysis/skillDiagnostics'
+import { detectForkAfterMove } from '../analysis/tacticalThemes'
+import { detectPinsAfterMove } from '../analysis/tacticalPins'
+import { detectDiscoveredAttackAfterMove, detectSkewerAfterMove } from '../analysis/tacticalPatterns'
 import type { MsgKey } from '../i18n'
 
 type Difficulty = 'beginner' | 'casual' | 'club' | 'strong'
 type Personality = 'balanced' | 'aggressive' | 'solid' | 'tactical' | 'positional' | 'unpredictable'
 type Color = 'white' | 'black'
 type Phase = 'setup' | 'playing' | 'finished'
+type FocusTheme = Extract<DiagnosticThemeId, 'fork' | 'pin' | 'hanging-piece' | 'mate' | 'skewer' | 'discovered-attack'>
+type Focus = 'none' | 'auto' | FocusTheme
+
+const FOCUS_THEMES: FocusTheme[] = ['fork', 'pin', 'hanging-piece', 'mate', 'skewer', 'discovered-attack']
+const FOCUS_KEYS: Record<FocusTheme, MsgKey> = {
+  fork: 'bot.focus.fork',
+  pin: 'bot.focus.pin',
+  'hanging-piece': 'bot.focus.hanging',
+  mate: 'bot.focus.mate',
+  skewer: 'bot.focus.skewer',
+  'discovered-attack': 'bot.focus.discovered',
+}
 
 const LEVELS: Record<Difficulty, { depth: number; skill: number }> = {
   beginner: { depth: 5, skill: 0 },
@@ -108,6 +126,62 @@ function choosePersonalityMove(
   return ranked[0]?.candidate.best ?? candidates[0]?.best
 }
 
+function createsMotif(fen: string, uci: string, theme: FocusTheme): boolean {
+  try {
+    switch (theme) {
+      case 'fork':
+        return detectForkAfterMove(fen, uci) !== null
+      case 'pin':
+        return detectPinsAfterMove(fen, uci).length > 0
+      case 'skewer':
+        return detectSkewerAfterMove(fen, uci) !== null
+      case 'discovered-attack':
+        return detectDiscoveredAttackAfterMove(fen, uci) !== null
+      case 'mate': {
+        const next = new Chess(fen)
+        const move = next.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined })
+        return !!move && next.isCheck()
+      }
+      case 'hanging-piece': {
+        const next = new Chess(fen)
+        const move = next.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined })
+        if (!move) return false
+        const botColor = next.turn() === 'w' ? 'b' : 'w'
+        const playerSide = botColor === 'w' ? 'b' : 'w'
+        for (const row of next.board()) {
+          for (const cell of row) {
+            if (!cell || cell.color !== playerSide) continue
+            if (next.attackers(cell.square, botColor).length > 0 && next.attackers(cell.square, playerSide).length === 0) return true
+          }
+        }
+        return false
+      }
+    }
+  } catch {
+    return false
+  }
+}
+
+export function chooseTrainingMove(
+  game: Chess,
+  candidates: Array<{ cp: number; mate: number | null; best: string; pv: string[] }>,
+  theme: FocusTheme,
+): string | undefined {
+  if (candidates.length <= 1) return undefined
+  const scoreOf = (candidate: typeof candidates[number]) =>
+    candidate.mate === null ? candidate.cp : candidate.mate > 0 ? 10000 : -10000
+  const bestScore = scoreOf(candidates[0])
+  const viable = candidates.filter((candidate) => scoreOf(candidate) >= bestScore - 180)
+  let best: { uci: string; bonus: number } | null = null
+  for (const candidate of viable) {
+    if (!createsMotif(game.fen(), candidate.best, theme)) continue
+    const enginePenalty = candidate.mate === null ? Math.max(0, bestScore - candidate.cp) * 0.35 : 0
+    const bonus = 500 - enginePenalty
+    if (!best || bonus > best.bonus) best = { uci: candidate.best, bonus }
+  }
+  return best?.uci
+}
+
 export function Play() {
   const { s, t } = useSettings()
   const gameRef = useRef<Chess | null>(null)
@@ -123,6 +197,20 @@ export function Play() {
   const [thinking, setThinking] = useState(false)
   const [message, setMessage] = useState('')
   const [history, setHistory] = useState<BotGameRecord[]>(loadBotGames)
+
+  const trainingThemes = useMemo<FocusTheme[]>(() => {
+    try {
+      return buildTrainingRecommendations(detectSkillDiagnostics(loadGames()))
+        .map((item) => item.themeId)
+        .filter((theme): theme is FocusTheme => (FOCUS_THEMES as string[]).includes(theme))
+    } catch {
+      return []
+    }
+  }, [])
+
+  const [focus, setFocus] = useState<Focus>('none')
+  const [activeTheme, setActiveTheme] = useState<FocusTheme | null>(null)
+  const [motifCount, setMotifCount] = useState(0)
 
   useEffect(() => () => {
     sessionRef.current += 1
@@ -147,6 +235,7 @@ export function Play() {
       playerColor,
       difficulty,
       personality,
+      focus: activeTheme ?? undefined,
       result,
       pgn: game.pgn(),
       moves: game.history(),
@@ -169,10 +258,13 @@ export function Play() {
       const analysis = await chooseBotMove(game.fen(), level.depth, level.skill, 4)
       if (session !== sessionRef.current || gameRef.current !== game) return
       const candidates = (analysis.lines ?? []).filter((line) => line.best)
-      const uci = choosePersonalityMove(game, candidates, personality) ?? analysis.best
+      const personalityUci = choosePersonalityMove(game, candidates, personality) ?? analysis.best
+      const preMoveFen = game.fen()
+      const uci = (activeTheme ? chooseTrainingMove(game, candidates, activeTheme) : undefined) ?? personalityUci
       if (!uci) throw new Error('The engine returned no move')
       const move = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined })
       if (!move) throw new Error('The engine returned an illegal move')
+      if (activeTheme && createsMotif(preMoveFen, uci, activeTheme)) setMotifCount((count) => count + 1)
       setFen(game.fen())
       setMoves(game.history())
       if (game.isGameOver()) await finishGame(game)
@@ -193,6 +285,8 @@ export function Play() {
     setPlayerColor(color)
     setDifficulty(level)
     setPersonality(style)
+    setActiveTheme(focus === 'auto' ? (trainingThemes[0] ?? null) : focus === 'none' ? null : focus)
+    setMotifCount(0)
     setFen(game.fen())
     setMoves([])
     setMessage('')
@@ -277,6 +371,16 @@ export function Play() {
               </select>
               <span className="muted" style={{ fontSize: 12 }}>{t(PERSONALITY_DESC_KEYS[personality])}</span>
             </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 7, flex: '1 1 220px' }}>
+              <span className="muted">{t('bot.focus')}</span>
+              <select value={focus} onChange={(event) => setFocus(event.target.value as Focus)}
+                style={{ padding: 11, borderRadius: 9, background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--line)' }}>
+                <option value="none">{t('bot.focus.none')}</option>
+                <option value="auto">{t('bot.focus.auto')}{trainingThemes.length === 0 ? ` — ${t('bot.focus.auto.none')}` : ''}</option>
+                {FOCUS_THEMES.map((theme) => <option key={theme} value={theme}>{t(FOCUS_KEYS[theme])}</option>)}
+              </select>
+              {focus !== 'none' && <span className="muted" style={{ fontSize: 12 }}>{t('bot.focus.active')}</span>}
+            </label>
           </div>
           <button className="btn" onClick={() => startGame()}>{t('bot.start')}</button>
         </section>
@@ -287,7 +391,10 @@ export function Play() {
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <b>{t('bot.you')} · {playerColor === 'white' ? t('bot.white') : t('bot.black')}</b>
-              <span className="pill">{t(LEVEL_KEYS[difficulty])} · {t(PERSONALITY_NAME_KEYS[personality])}</span>
+              <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {activeTheme && <span className="pill">{t(FOCUS_KEYS[activeTheme])} · {t('bot.train.count')} : {motifCount}</span>}
+                <span className="pill">{t(LEVEL_KEYS[difficulty])} · {t(PERSONALITY_NAME_KEYS[personality])}</span>
+              </span>
             </div>
             <Board fen={fen} flip={playerColor === 'black'} onMove={phase === 'playing' && !thinking ? playHumanMove : undefined} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
