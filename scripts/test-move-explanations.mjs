@@ -11,7 +11,7 @@ const server = await createServer({
   appType: 'custom',
 })
 
-const { explainMove } = await server.ssrLoadModule('/src/analysis/moveExplanations.ts')
+const { explainMove, explainMoveDetailed } = await server.ssrLoadModule('/src/analysis/moveExplanations.ts')
 const { winPercent } = await server.ssrLoadModule('/src/analysis/winPercent.ts')
 
 const pct = (cp) => String(Math.round(winPercent(cp)))
@@ -171,7 +171,90 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
   check('en: rook on e4 signalé', out, (s) => s.includes('rook on e4'))
 }
 
-// 11. winPercent reste cohérent.
+// 14. Bon coup : clouage créé (Dame e2 cloue le cavalier e5 au roi e8).
+{
+  const fen = '4k3/8/8/4n3/8/8/8/3QK3 w - - 0 1'
+  const out = explainMove('fr', { fen, san: 'Qe2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white' })
+  check('clouage créé: message dédié', out, (s) => s.includes('cloue') && s.includes('cavalier en e5'))
+}
+
+// 15. Erreur : le coup bloque un échec mais se fait clouer.
+{
+  const fen = '4r1k1/8/8/8/6N1/2B5/6PP/4K3 w - - 0 1'
+  const out = white(fen, 'Ne5', 'Ne3', 0, -200)
+  check('pièce clouée: message dédié', out, (s) => s.includes('clouée par') && s.includes('tour en e8'))
+}
+
+// 16. Bon coup : pion passé poussé.
+{
+  const fen = '7k/8/8/4P3/8/8/8/K7 w - - 0 1'
+  const out = explainMove('fr', { fen, san: 'e6', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white' })
+  check('pion passé: message dédié', out, (s) => s.includes('pion passé'))
+}
+
+// 17. Erreur : roi bloqué sur sa dernière rangée.
+{
+  const fen = 'r6k/8/8/8/1Q6/8/3PPP2/3RKB2 w - - 0 1'
+  const out = white(fen, 'Qb7', undefined, 0, -200)
+  check('dernière rangée: avertissement', out, (s) => s.includes('manque d’air') && s.includes('dernière rangée'))
+}
+
+// 18. Bon coup : développement à l'ouverture.
+{
+  const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 0 3'
+  const out = explainMove('fr', { fen, san: 'Nf3', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 4 })
+  check('développement: message dédié', out, (s) => s.includes('développes ton cavalier'))
+}
+
+// 19. Bon coup : fourchette jouée.
+{
+  const fen = 'r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1'
+  const out = white(fen, 'Nc7+', undefined, 0, 0)
+  check('fourchette jouée: message dédié', out, (s) => s.includes('Fourchette !') && s.includes('roi (e8)') && s.includes('tour (a8)'))
+}
+
+// 20. Structure : motif + plusieurs phrases + quantification.
+{
+  const fen = '6k1/5ppp/8/8/8/8/8/K2R4 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Re1', bestSan: 'Rd8#', bestUci: undefined, beforeCp: 600, afterCp: 0, color: 'white' })
+  check('structure: motif mate', out.motif, (m) => m === 'mate')
+  check('structure: label Mat', out.motifLabel, (l) => l === 'Mat')
+  check('structure: 3 phrases (fait + conseil + quantification)', out.text, (t) => t.includes('mat en un coup') && t.includes('coups forcés') && t.includes('chances de gain'))
+  check('structure: quantification présente', out.text, (s) => s.includes('chances de gain'))
+}
+
+// 22. Multi-messages : une erreur renvoie plusieurs messages (faits + contexte + mesure).
+{
+  const fen = '4r1k1/8/8/8/6N1/2B5/6PP/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Ne5', bestSan: 'Ne3', bestUci: undefined, beforeCp: 0, afterCp: -200, color: 'white' })
+  check('multi: au moins 3 messages', out.facts.length, (n) => n >= 3)
+  check('multi: contient le clouage', out.text, (s) => s.includes('clouée par'))
+  check('multi: contexte matériel présent', out.text, (s) => s.includes('matériel'))
+}
+
+// 23. Multi-messages : un bon coup a aussi plusieurs messages.
+{
+  const fen = '4k3/8/8/4n3/8/8/8/3QK3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Qe2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white' })
+  check('multi bon coup: au moins 2 messages', out.facts.length, (n) => n >= 2)
+  check('multi bon coup: clouage + contexte', out.text, (s) => s.includes('cloue') && s.includes('matériel'))
+}
+
+// 24. Contexte ouverture : roi au centre signalé.
+{
+  const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 0 3'
+  const out = explainMoveDetailed('fr', { fen, san: 'Nf3', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 4 })
+  check('ouverture: roi au centre + développement', out.text, (s) => s.includes('roi est encore au centre') && s.includes('développes ton cavalier'))
+}
+
+// 25. Contexte finale : dames hors plateau.
+{
+  const fen = 'k7/8/8/8/8/8/8/K6R w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kb2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white' })
+  check('finale: message dédié', out.text, (s) => s.includes('La finale approche'))
+}
+
+// 26. winPercent reste cohérent.
 check('winPercent(0)=50', winPercent(0), (v) => v === 50)
 check('winPercent(300)∈[70,80]', winPercent(300), (v) => v > 70 && v < 80)
 
