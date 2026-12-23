@@ -1088,6 +1088,125 @@ const badBishopSquare = (afterFen: string, color: 'w' | 'b'): Square | null => {
   }
 }
 
+/** Case du roi d'un camp. */
+const kingSquareOf = (game: Chess, color: 'w' | 'b'): Square | null => {
+  for (const cell of game.board().flat()) {
+    if (cell && cell.type === 'k' && cell.color === color) return cell.square
+  }
+  return null
+}
+
+/** Vrai si TOUTES les cases autour du roi sont occupées par ses propres pièces ou contrôlées par l'adversaire. */
+const kingNoAir = (fen: string, color: 'w' | 'b'): boolean => {
+  try {
+    const game = new Chess(fen)
+    const kingSq = kingSquareOf(game, color)
+    if (!kingSq) return false
+    const enemy = otherColor(color)
+    const file = kingSq.charCodeAt(0) - 97
+    const rank = Number(kingSq[1])
+    for (let df = -1; df <= 1; df++) {
+      for (let dr = -1; dr <= 1; dr++) {
+        if (df === 0 && dr === 0) continue
+        const nf = file + df
+        const nr = rank + dr
+        if (nf < 0 || nf > 7 || nr < 1 || nr > 8) continue
+        const sq = (String.fromCharCode(97 + nf) + String(nr)) as Square
+        const occupant = game.get(sq)
+        if (occupant && occupant.color === color) continue
+        if (game.attackers(sq, enemy).length > 0) continue
+        return false
+      }
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Course de pions : les deux camps ont un pion passé dont la route est libre, l'écart est serré. */
+const promotionRace = (
+  afterFen: string,
+  color: 'w' | 'b',
+): { mine: { square: string; steps: number }; theirs: { square: string; steps: number } } | null => {
+  try {
+    const game = new Chess(afterFen)
+    const best = { w: null as { square: string; steps: number } | null, b: null as { square: string; steps: number } | null }
+    for (const cell of game.board().flat()) {
+      if (!cell || cell.type !== 'p') continue
+      const rank = Number(cell.square[1])
+      const dist = cell.color === 'w' ? 8 - rank : rank - 1
+      if (dist > 6) continue
+      const dir = cell.color === 'w' ? 1 : -1
+      let clear = true
+      for (let step = 1; step <= dist; step++) {
+        const blocker = game.get((cell.square[0] + String(rank + dir * step)) as Square)
+        if (blocker && blocker.type === 'p') {
+          clear = false
+          break
+        }
+      }
+      if (!clear) continue
+      const entry = { square: cell.square, steps: dist }
+      const current = best[cell.color]
+      if (!current || entry.steps < current.steps) best[cell.color] = entry
+    }
+    const mine = best[color]
+    const theirs = best[otherColor(color)]
+    if (!mine || !theirs) return null
+    if (Math.abs(mine.steps - theirs.steps) > 1) return null
+    return { mine, theirs }
+  } catch {
+    return null
+  }
+}
+
+/** Ma pièce attaque une pièce adverse plus précieuse et sans vraie défense. */
+const cheapUndefendedAttack = (
+  afterGame: Chess,
+  color: 'w' | 'b',
+): { attackerSquare: Square; targetSquare: Square; targetType: string } | null => {
+  try {
+    const enemy = otherColor(color)
+    for (const cell of afterGame.board().flat()) {
+      if (!cell || cell.color !== enemy || cell.type === 'p' || cell.type === 'k') continue
+      const targetValue = PIECE_VALUE[cell.type] ?? 0
+      const cheaper = afterGame
+        .attackers(cell.square, color)
+        .filter((sq) => (PIECE_VALUE[afterGame.get(sq)?.type ?? 'p'] ?? 0) < targetValue)
+      if (cheaper.length === 0) continue
+      const defenders = afterGame.attackers(cell.square, enemy)
+      const onlyKing = defenders.length > 0 && defenders.every((sq) => afterGame.get(sq)?.type === 'k')
+      if (defenders.length > 0 && !onlyKing) continue
+      if (onlyKing && cheaper.every((sq) => afterGame.attackers(sq, color).length === 0)) continue
+      const cheapest = cheaper.sort(
+        (a, b) => (PIECE_VALUE[afterGame.get(a)?.type ?? 'p'] ?? 0) - (PIECE_VALUE[afterGame.get(b)?.type ?? 'p'] ?? 0),
+      )[0]
+      return { attackerSquare: cheapest, targetSquare: cell.square, targetType: cell.type }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/** Fichier avec uniquement des pions adverses où une de mes tours est déjà postée. */
+const semiOpenRookFile = (afterFen: string, color: 'w' | 'b'): string | null => {
+  try {
+    const game = new Chess(afterFen)
+    for (const cell of game.board().flat()) {
+      if (!cell || cell.color !== color || cell.type !== 'r') continue
+      const file = cell.square[0]
+      const pawns = game.board().flat().filter((p) => p && p.type === 'p' && p.square[0] === file)
+      if (pawns.length === 0) continue
+      if (pawns.every((p) => p!.color !== color)) return file
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
 export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explanation {
   const my = (cp: number) => (input.color === 'white' ? cp : -cp)
   const before = winPercent(my(input.beforeCp))
@@ -1164,6 +1283,36 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
             : `Well played: this move pins ${pinnedPiece ? `${aPiece(lang, pinnedPiece.type)} on ${playedPin.pinned}` : 'an enemy piece'} — it can no longer move without consequences.`,
           'pin',
         )
+      }
+      if (afterGame && afterGame.inCheck() && !played.san.includes('#')) {
+        const enemyKing = kingSquareOf(afterGame, otherColor(myColor))
+        if (enemyKing && afterGame.attackers(enemyKing, myColor).length >= 2) {
+          addFact(
+            lang === 'fr'
+              ? 'Double échec ! Le roi adverse est attaqué par deux pièces à la fois : il doit bouger, aucun parade n’existe. C’est le coup le plus fort du jeu.'
+              : 'Double check! The enemy king is attacked by two pieces at once: it must move, no block or capture exists. The strongest move in chess.',
+            'doubleCheck',
+          )
+        }
+      }
+      if (afterGame && !played.san.includes('#') && kingNoAir(afterGame.fen(), otherColor(myColor))) {
+        addFact(
+          lang === 'fr'
+            ? 'Le roi adverse est étouffé : toutes ses cases de fuite sont bloquées ou contrôlées. C’est le moment de chercher un coup forcé — un cavalier ou un échec peut suffire au mat.'
+            : 'The enemy king is smothered: every escape square is blocked or covered. Time to look for a forcing move — a knight or a check may be enough for mate.',
+          'kingAttack',
+        )
+      }
+      if (afterGame && !played.san.includes('#')) {
+        const cheap = cheapUndefendedAttack(afterGame, myColor)
+        if (cheap) {
+          addFact(
+            lang === 'fr'
+              ? `Bien vu : ${myPiece(lang, afterGame.get(cheap.attackerSquare)?.type ?? 'p')} en ${cheap.attackerSquare} attaque ${aPiece(lang, cheap.targetType)} en ${cheap.targetSquare}, sans défense — si l’adversaire ne réagit pas, tu la gagnes.`
+              : `Well spotted: your ${PIECE_NAMES.en[afterGame.get(cheap.attackerSquare)?.type as PieceType]} on ${cheap.attackerSquare} attacks the undefended ${PIECE_NAMES.en[cheap.targetType as PieceType]} on ${cheap.targetSquare} — if they do not react, you win it.`,
+            'hanging',
+          )
+        }
       }
       if (rookToSeventh(played) && afterGame) {
         const enemyPawns = afterGame.board().flat().filter((cell) => cell && cell.color !== played!.color && cell.type === 'p' && cell.square[1] === played!.to[1]).length
@@ -1318,6 +1467,14 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
             )
           }
         }
+        if (!saved && played.piece === 'q' && (input.ply ?? 99) < 10 && Number(played.to[1]) >= 4) {
+          addFact(
+            lang === 'fr'
+              ? 'Ta dame sort très tôt : l’adversaire peut la poursuivre et gagner des temps. Développe d’abord cavaliers et fous, roque — la dame après.'
+              : 'Your queen comes out too early: your opponent can chase it and win tempi. Develop knights and bishops first, castle — the queen after.',
+            'development',
+          )
+        }
       }
     }
     if (facts.length === 0) {
@@ -1418,12 +1575,32 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       )
     }
 
+    // 5b. Échange égal en retard matériel : chaque échange simple rapproche l'adversaire de la victoire.
+    if (played?.captured && PIECE_VALUE[played.captured] === PIECE_VALUE[played.piece] && materialBalancePawns(input.fen, myColor) < 0) {
+      addFact(
+        lang === 'fr'
+          ? 'Chaque échange simple arrange l’adversaire : tu es déjà en retard au matériel, il fallait garder les pièces et chercher des complications.'
+          : 'Every even trade helps your opponent: you are already behind in material, keep the pieces and look for complications.',
+        'exchange',
+      )
+    }
+
     // 7. Promotion ratée.
     if (best?.promotion && !played?.promotion) {
       addFact(
         lang === 'fr'
           ? `${bestLabel} promouvait ton pion : une pièce de plus, c’est souvent la victoire.`
           : `${bestLabel} promoted your pawn: one more piece often means the win.`,
+        'promotion',
+      )
+    }
+
+    // 7b. Sous-promotion alors que la dame était possible.
+    if (played?.promotion && best?.promotion && played.promotion !== 'q' && best.promotion === 'q') {
+      addFact(
+        lang === 'fr'
+          ? `Sous-promotion : ${bestLabel} donnait une dame, presque toujours le bon choix (sauf mat ou pat forcé).`
+          : `Underpromotion: ${bestLabel} gave a queen, almost always the right choice (except forced mate or stalemate).`,
         'promotion',
       )
     }
@@ -1539,6 +1716,16 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           'kingAttack',
         )
       }
+    }
+
+    // 10e-bis. Le roi n'a plus aucune case de fuite.
+    if (afterGame && kingNoAir(afterGame.fen(), myColor)) {
+      addFact(
+        lang === 'fr'
+          ? 'Ton roi n’a plus aucune case de fuite : toutes les cases autour de lui sont occupées ou contrôlées par l’adversaire. Un simple échec peut être fatal — donne-lui de l’air ou défends ces cases.'
+          : 'Your king has no escape square left: every square around it is occupied or controlled by the enemy. A single check can be fatal — give it air or defend those squares.',
+        'kingAttack',
+      )
     }
 
     // 10f. Pièce mineure adverse installée dans une case que nos pions ne peuvent plus contester.
@@ -1679,6 +1866,15 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           : `Your rook on ${inactiveRook} is asleep on its starting square: give it an open file or a rank to invade.`,
       )
     }
+    const semiFile = semiOpenRookFile(afterFen, myColor)
+    if (semiFile && advanced) {
+      pushContext(
+        true,
+        lang === 'fr'
+          ? `Ta tour contrôle la colonne ${semiFile}, semi-ouverte : il n'y a que des pions adverses dessus — double-la avec l'autre tour ou envahis les rangées adverses.`
+          : `Your rook controls the semi-open ${semiFile}-file: only enemy pawns are on it — double it with the other rook or invade their ranks.`,
+      )
+    }
     const blockedBishop = bishopHomeBlocked(afterFen, myColor)
     if (blockedBishop && advanced) {
       pushContext(
@@ -1771,6 +1967,15 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           lang === 'fr'
             ? `Tu as un pion passé (${myPawns[0]}) : c'est ton atout — pousse-le ou appuie-le avec une pièce.`
             : `You have a passed pawn (${myPawns[0]}): it is your asset — push it or support it with a piece.`,
+        )
+      }
+      const race = promotionRace(afterFen, myColor)
+      if (race) {
+        pushContext(
+          lvl === undefined || lvl >= 900,
+          lang === 'fr'
+            ? `Course de pions : ton pion en ${race.mine.square} dame en ${race.mine.steps} coup${race.mine.steps > 1 ? 's' : ''}, le sien en ${race.theirs.square} en ${race.theirs.steps} — compte les coups, chaque tempo compte.`
+            : `Pawn race: your pawn on ${race.mine.square} queens in ${race.mine.steps} move${race.mine.steps > 1 ? 's' : ''}, theirs on ${race.theirs.square} in ${race.theirs.steps} — count the moves, every tempo counts.`,
         )
       }
     }
@@ -1989,4 +2194,9 @@ export const _internals = {
   bishopCount,
   blockedPassedPawn,
   badBishopSquare,
+  kingSquareOf,
+  kingNoAir,
+  promotionRace,
+  cheapUndefendedAttack,
+  semiOpenRookFile,
 }

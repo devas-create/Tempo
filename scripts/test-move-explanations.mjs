@@ -526,6 +526,62 @@ check('winPercent(300)∈[70,80]', winPercent(300), (v) => v > 70 && v < 80)
   check('fou mauvais: message dédié', out.text, (s) => s.includes('mauvais') && s.includes('c1'))
 }
 
+// 66. Erreur : mon roi n'a plus aucune case de fuite.
+{
+  const fen = '7k/8/8/1b6/4q3/8/5P1P/R5K1 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Ra2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: -200, color: 'white', ply: 30 })
+  check('roi sans air: message dédié', out.text, (s) => s.includes('aucune case de fuite'))
+}
+
+// 67. Bon coup : le roi adverse est étouffé.
+{
+  const fen = '3r2kr/5ppp/4N3/8/8/8/P7/6K1 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'a3', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('roi adverse étouffé: message dédié', out.text, (s) => s.includes('étouffé'))
+}
+
+// 68. Contexte : course de pions (niveau libre).
+{
+  const fen = '6k1/8/8/p3P3/8/8/8/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kd2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('course de pions: message dédié', out.text, (s) => s.includes('Course de pions') && s.includes('e5') && s.includes('a5'))
+}
+
+// 69. Bon coup : ma pièce attaque une pièce précieuse sans défense.
+{
+  const fen = '4k3/8/8/3r4/8/8/8/1N2K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Nc3', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('attaque pièce sans défense: message dédié', out.text, (s) => s.includes('sans défense') && s.includes('d5'))
+}
+
+// 70. Erreur : échange égal en retard matériel.
+{
+  const fen = '3r3k/8/2n5/8/3N4/8/8/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Nxc6', bestUci: undefined, bestSan: undefined, beforeCp: -300, afterCp: -500, color: 'white', ply: 30 })
+  check('échange en retard: message dédié', out.text, (s) => s.includes('arrange l’adversaire'))
+}
+
+// 71. Bon coup : dame sortie trop tôt.
+{
+  const fen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
+  const out = explainMoveDetailed('fr', { fen, san: 'Qg4', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 3 })
+  check('dame sortie trop tôt: message dédié', out.text, (s) => s.includes('sort très tôt'))
+}
+
+// 72. Contexte : tour sur colonne semi-ouverte (niveau avancé).
+{
+  const fen = '4k3/8/8/3p4/8/8/8/3RK3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kf1', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1300 })
+  check('colonne semi-ouverte: message dédié', out.text, (s) => s.includes('semi-ouverte') && s.includes('colonne d'))
+}
+
+// 73. Erreur : sous-promotion alors que la dame était possible.
+{
+  const fen = '4k3/6P1/8/8/8/8/8/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'g8=N', bestSan: 'g8=Q', bestUci: 'g7g8q', beforeCp: 900, afterCp: 300, color: 'white', ply: 40 })
+  check('sous-promotion: message dédié', out.text, (s) => s.includes('Sous-promotion') && s.includes('dame'))
+}
+
 await server.close()
 console.log(`${passed} assertions passed, ${failed} failed`)
 if (failed > 0) process.exit(1)
