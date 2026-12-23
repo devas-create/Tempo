@@ -1,0 +1,273 @@
+import { winPercent } from './winPercent'
+import type { AnalyzedGame, MoveRecord } from '../data/games'
+import type { ErrorCategory } from '../chess/parse'
+import { detectTacticalThemes, type TacticalThemeReport } from './tacticalThemes'
+import { detectSkillDiagnostics, type SkillDiagnostic } from './skillDiagnostics'
+import { buildTrainingRecommendations, type TrainingRecommendation } from './trainingRecommendations'
+
+export type DomainKey =
+  | 'opening'
+  | 'middlegame'
+  | 'endgame'
+  | 'tactics'
+  | 'antiblunder'
+  | 'conversion'
+  | 'recovery'
+  | 'consistency'
+
+export interface DomainScore {
+  key: DomainKey
+  score: number
+  sampleSize: number
+}
+
+export interface SkillRating {
+  key: DomainKey
+  rating: number | null
+  delta: number | null
+  sampleSize: number
+}
+
+// Estimation interne Tempo : on ancre les domaines sur le classement rapide réel,
+// puis on ajuste selon les écarts de qualité observés. Ce n'est pas un Elo officiel.
+export function estimateSkillRatings(domains: DomainScore[], anchorRating: number): SkillRating[] {
+  const observed = domains.filter((domain) => domain.sampleSize > 0)
+  const baseline = mean(observed.map((domain) => domain.score)) ?? 50
+  return domains.map((domain) => {
+    const delta = Math.round((domain.score - baseline) * 8)
+    return {
+      key: domain.key,
+      rating: domain.sampleSize > 0 ? Math.max(400, Math.min(3000, anchorRating + delta)) : null,
+      delta: domain.sampleSize > 0 ? delta : null,
+      sampleSize: domain.sampleSize,
+    }
+  })
+}
+
+const MATE_CP = 10000
+
+export { winPercent }
+
+export function moveAccuracy(wpBefore: number, wpAfter: number): number {
+  return accuracyFromDrop(Math.max(0, wpBefore - wpAfter))
+}
+
+function accuracyFromDrop(dropWp: number): number {
+  return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * dropWp) - 3.1669))
+}
+
+function myPerspCp(move: MoveRecord, color: 'white' | 'black'): number {
+  return color === 'white' ? move.beforeCp : -move.beforeCp
+}
+
+function myLossWp(move: MoveRecord, color: 'white' | 'black'): number {
+  const before = winPercent(color === 'white' ? move.beforeCp : -move.beforeCp)
+  const after = winPercent(color === 'white' ? move.afterCp : -move.afterCp)
+  return Math.max(0, before - after)
+}
+
+function mean(values: number[]): number | null {
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
+}
+
+function clamp(value: number, lo = 0, hi = 100): number {
+  return Math.max(lo, Math.min(hi, value))
+}
+
+export function gameAccuracy(game: AnalyzedGame): number | null {
+  const losses = (game.moves ?? []).map((m) => myLossWp(m, game.color))
+  const acc = mean(losses.map((drop) => accuracyFromDrop(drop)))
+  return acc === null ? null : Math.round(acc)
+}
+
+export interface PlayerMetrics {
+  accuracy: number | null
+  opponentAccuracy: number | null
+  blundersPerGame: number
+  domains: DomainScore[]
+  tacticalThemes: TacticalThemeReport
+  skillDiagnostics: SkillDiagnostic[]
+  trainingRecommendations: TrainingRecommendation[]
+}
+
+interface PlayerMove {
+  move: MoveRecord
+  color: 'white' | 'black'
+}
+
+export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
+  const withMoves = games.filter((g) => (g.moves ?? []).length > 0)
+
+  const accuracies = withMoves.map((g) => gameAccuracy(g)).filter((a): a is number => a !== null)
+  const accuracy = accuracies.length ? Math.round(mean(accuracies)!) : null
+
+  // Les parties importées sans coups analysés ne doivent pas diluer les statistiques.
+  const blunders = withMoves.reduce((n, g) => n + g.errors.filter((e) => e.category === 'blunder').length, 0)
+  const blundersPerGame = withMoves.length ? Math.round((blunders / withMoves.length) * 10) / 10 : 0
+
+  const skillDiagnostics = detectSkillDiagnostics(withMoves)
+
+  return {
+    accuracy,
+    opponentAccuracy: null,
+    blundersPerGame,
+    domains: computeDomains(withMoves, withMoves, accuracy),
+    tacticalThemes: detectTacticalThemes(withMoves),
+    skillDiagnostics,
+    trainingRecommendations: buildTrainingRecommendations(skillDiagnostics),
+  }
+}
+
+function domainOfMoves(
+  moves: PlayerMove[],
+  fallback: number | null,
+): number {
+  if (!moves.length) return fallback ?? 50
+  const accs = moves.map(({ move, color }) => accuracyFromDrop(myLossWp(move, color)))
+  return Math.round(mean(accs)!)
+}
+
+function computeDomains(
+  withMoves: AnalyzedGame[],
+  allGames: AnalyzedGame[],
+  overall: number | null,
+): DomainScore[] {
+  // Conserver la couleur de chaque partie : le point de vue du joueur change
+  // lorsqu'il alterne entre les Blancs et les Noirs.
+  const allMoves: PlayerMove[] = withMoves.flatMap((game) =>
+    (game.moves ?? []).map((move) => ({ move, color: game.color })),
+  )
+  const inPhase = (test: (move: MoveRecord) => boolean) =>
+    allMoves.filter(({ move }) => test(move))
+
+  // La phase dépend d'abord du matériel réellement présent, pas d'un seuil de coups.
+  // Les anciennes analyses sans FEN gardent un repli temporel explicite.
+  const phaseOf = (move: MoveRecord): 'opening' | 'middlegame' | 'endgame' => {
+    if (!move.fen) {
+      if (move.ply < 10) return 'opening'
+      if (move.ply >= 25) return 'endgame'
+      return 'middlegame'
+    }
+    const placement = move.fen.split(' ')[0]
+    const phaseWeight = [...placement].reduce((total, piece) => {
+      switch (piece.toLowerCase()) {
+        case 'q': return total + 4
+        case 'r': return total + 2
+        case 'b':
+        case 'n': return total + 1
+        default: return total
+      }
+    }, 0)
+    if (phaseWeight <= 6) return 'endgame'
+    if (phaseWeight >= 18 && move.ply < 20) return 'opening'
+    return 'middlegame'
+  }
+  const openingMoves = inPhase((move) => phaseOf(move) === 'opening')
+  const middlegameMoves = inPhase((move) => phaseOf(move) === 'middlegame')
+  const endgameMoves = inPhase((move) => phaseOf(move) === 'endgame')
+  const opening = domainOfMoves(openingMoves, overall)
+  const middlegame = domainOfMoves(middlegameMoves, overall)
+  const endgame = domainOfMoves(endgameMoves, overall)
+
+  const ownMoves = allMoves.length || 1
+  const blunders = allGames.reduce((n, g) => n + g.errors.filter((e) => e.category === 'blunder').length, 0)
+  const antiblunder = clamp(100 - (blunders / ownMoves) * 40 * 25)
+
+  const winningMoves = allMoves.filter(({ move, color }) => winPercent(myPerspCp(move, color)) >= 80)
+  const keptWinning = winningMoves.filter(({ move, color }) => myLossWp(move, color) < 5)
+  const conversion = winningMoves.length
+    ? Math.round((keptWinning.length / winningMoves.length) * 100)
+    : overall ?? 50
+
+  const afterBlunderMoves: number[] = []
+  for (const game of withMoves) {
+    const moves = game.moves ?? []
+    moves.forEach((move, i) => {
+      if (i === 0) return
+      const prevLoss = myLossWp(moves[i - 1], game.color)
+      if (prevLoss >= 10) afterBlunderMoves.push(accuracyFromDrop(myLossWp(move, game.color)))
+    })
+  }
+  const recovery = Math.round(mean(afterBlunderMoves) ?? overall ?? 50)
+
+  const drops = allMoves.map(({ move, color }) => myLossWp(move, color))
+  const avg = mean(drops) ?? 0
+  const variance = drops.length ? mean(drops.map((d) => (d - avg) ** 2))! : 0
+  const consistency = clamp(100 - Math.sqrt(variance) * 6)
+
+  // La précision générale ne détecte pas les motifs tactiques : aucune donnée
+  // tactique n'est publiée tant qu'un détecteur dédié n'existe pas.
+  const tactics = 50
+
+  const scores: Record<DomainKey, number> = {
+    opening: Math.round(opening),
+    middlegame: Math.round(middlegame),
+    endgame: Math.round(endgame),
+    tactics: Math.round(tactics),
+    antiblunder: Math.round(antiblunder),
+    conversion: Math.round(conversion),
+    recovery,
+    consistency: Math.round(consistency),
+  }
+
+  const sampleSizes: Record<DomainKey, number> = {
+    opening: openingMoves.length,
+    middlegame: middlegameMoves.length,
+    endgame: endgameMoves.length,
+    tactics: 0,
+    antiblunder: allMoves.length,
+    conversion: winningMoves.length,
+    recovery: afterBlunderMoves.length,
+    consistency: allMoves.length,
+  }
+
+  return (Object.keys(scores) as DomainKey[]).map((key) => ({ key, score: scores[key], sampleSize: sampleSizes[key] }))
+}
+
+// Un domaine n'entre dans le classement d'entraînement qu'après 20 observations.
+// Cela évite qu'un thème rare, mesuré sur quelques positions, devienne artificiellement prioritaire.
+export const MIN_DOMAIN_SAMPLE_SIZE = 20
+
+export function worstDomains(domains: DomainScore[], count: number): DomainScore[] {
+  return domains.filter((domain) => domain.sampleSize >= MIN_DOMAIN_SAMPLE_SIZE).slice().sort((a, b) => a.score - b.score).slice(0, count)
+}
+
+export function categoryCounts(games: AnalyzedGame[]): Record<ErrorCategory, number> {
+  const acc: Record<ErrorCategory, number> = { blunder: 0, mistake: 0, inaccuracy: 0 }
+  for (const g of games) for (const e of g.errors) acc[e.category]++
+  return acc
+}
+
+export type RatingMode = 'rapid' | 'blitz' | 'bullet'
+
+export function ratingSeries(games: AnalyzedGame[], mode?: RatingMode): { date: number; rating: number }[] {
+  return games
+    .filter((g) => typeof g.myRating === 'number')
+    .filter((g) => !mode || g.timeClass === mode)
+    .slice()
+    .sort((a, b) => +new Date(a.date) - +new Date(b.date))
+    .map((g) => ({ date: +new Date(g.date), rating: g.myRating as number }))
+}
+
+export function sparklinePath(values: number[], width: number, height: number, pad = 2): string {
+  if (values.length < 2) return ''
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const span = max - min || 1
+  return values
+    .map((v, i) => {
+      const x = pad + (i / (values.length - 1)) * (width - 2 * pad)
+      const y = height - pad - ((v - min) / span) * (height - 2 * pad)
+      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`
+    })
+    .join(' ')
+}
+
+export function sanitizeCpSeries(moves: MoveRecord[] | undefined, color: 'white' | 'black'): number[] {
+  if (!moves) return []
+  return moves.map((m) => clampCp(color === 'white' ? m.beforeCp : -m.beforeCp))
+}
+
+function clampCp(cp: number): number {
+  return Math.max(-MATE_CP, Math.min(MATE_CP, cp))
+}

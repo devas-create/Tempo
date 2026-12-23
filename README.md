@@ -1,0 +1,75 @@
+# Tempo
+
+App d'entraînement aux échecs : entre ton pseudo Chess.com, Stockfish analyse tes parties dans ton navigateur et t'explique où tu perds des points. 100 % local — aucune donnée n'est envoyée ailleurs (hors appels à l'API publique de Chess.com pour récupérer tes parties).
+
+## Stack
+
+- React 18 + TypeScript + Vite
+- react-router-dom (routing en mode hash, pas de serveur requis)
+- Moteur : Stockfish.js (WebAssembly, avec repli asm.js), tournant dans un Web Worker
+- chess.js (règles, PGN) + react-chessboard (échiquier)
+- Stockage local, sans serveur : réglages dans `localStorage` (`tempo.settings` : langue fr/en, thème auto/clair/sombre, ton du coach, classement visé, pseudo, thème d'échiquier) ; parties analysées et progression d'entraînement dans IndexedDB, avec migration automatique depuis `localStorage` et repli sur `localStorage` si IndexedDB est indisponible
+- Déploiement : GitHub Pages (workflow `deploy.yml`), PWA avec service worker (réseau d'abord, cache en secours)
+
+## Démarrer
+
+```bash
+npm install
+npm run dev
+```
+
+Puis ouvrir http://localhost:5173
+
+## Build de production
+
+```bash
+npm run build     # vérifie les types (tsc) puis construit avec Vite
+npm run preview
+```
+
+Ce même build est lancé automatiquement sur chaque pull request (`.github/workflows/ci.yml`).
+
+## Structure
+
+```
+src/
+  main.tsx              point d'entrée + routing
+  SettingsProvider.tsx  contexte réglages
+  settings.ts           schéma des réglages, thèmes d'échiquier, localStorage (réglages uniquement)
+  i18n.ts               traductions fr/en
+  coach.ts              phrases du coach (gabarits ; à remplacer par un LLM plus tard)
+  components/           Layout, Logo, Board (échiquier + flèches), Charts (radar, courbe d'Elo)
+  pages/                Home, Import, Bilan, Parties, Analyse, Exercices, Concepts, Concept, Réglages
+  chess/                import Chess.com / Lichess, lecture des PGN, classement des erreurs
+  engine/               enveloppe autour du worker Stockfish
+  analysis/             analyse des parties, métriques, diagnostics de compétences,
+                        détection de motifs tactiques (fourchette, échec double, pièce en prise, clouage, mat en N coups,
+                        promotion, attaque à la découverte, enfilade),
+                        recommandations d'entraînement
+  data/                 storage.ts (IndexedDB + cache mémoire), parties analysées, progression d'entraînement, fiches concepts
+public/engine/          moteur Stockfish
+```
+
+## Écrans
+
+| Route | Écran | Ce que fait l'écran |
+|---|---|---|
+| `/` | Accueil | Saisie du pseudo Chess.com, démo |
+| `/import` | Import | Récupère les dernières parties rapides Chess.com et les analyse avec Stockfish (profondeur 12) |
+| `/bilan` | Bilan | Profil du joueur : courbe d'Elo, radar de compétences, priorités, plan d'entraînement, tactique motif par motif (jouées / manquées) |
+| `/parties` | Parties | Liste des parties analysées |
+| `/parties/:id` | Analyse | Rejouer une partie, courbe d'évaluation, moments clés (balayage tactile sur mobile) |
+| `/exercices` | Exercices | Entraînement sur tes propres erreurs et occasions tactiques manquées, avec suivi de progression |
+| `/concepts` | Concepts | Fiches concepts (tactique, position, finales) |
+| `/reglages` | Réglages | Langue, thème, ton du coach, classement visé, échiquier |
+
+## Limites connues
+
+- L'analyse est à profondeur fixe (12) : suffisante pour repérer les grosses erreurs, légère pour qualifier une tactique.
+- Huit motifs tactiques sont suivis : fourchette, échec double, clouage, promotion, attaque à la découverte et enfilade (géométrie validée par chess.js), plus les **mats en N coups** et les **sacrifices**, lus dans la ligne de Stockfish (champs `bestMate`/`afterMate` et variante stockée, 10 demi-coups). Ce sont des indices, pas des preuves de gain forcé. Une occasion n'est comptée « manquée » que si elle a coûté au moins 10 points de chances de gain. Les parties analysées avant cette version n'ont pas ces données : elles gardent le mat en 1 géométrique et aucun sacrifice, il faut les ré-analyser. Un sacrifice n'est compté « trouvé » que si le coup joué est celui de Stockfish. Restent à faire : déviation, attraction, coup silencieux, zugzwang, pièce enfermée.
+- L'ouverture n'est pas traitée à part : Stockfish juge tous les coups de la même façon.
+- Les données restent sur l'appareil et le navigateur utilisés : pas de synchronisation entre appareils (elle demandera des comptes et un serveur, plus tard).
+
+## Licence
+
+Code applicatif : libre. Moteur Stockfish : [GPL](https://github.com/nmrugg/stockfish.js) — les fichiers dans `public/engine/` en relèvent.

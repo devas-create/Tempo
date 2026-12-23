@@ -1,0 +1,135 @@
+export interface EngineScore {
+  cp: number
+  mate: number | null
+  best?: string
+  /** Variante principale UCI fournie par Stockfish, depuis la position évaluée. */
+  pv?: string[]
+}
+
+interface Waiter {
+  test: (line: string) => boolean
+  resolve: (line: string) => void
+  reject: (error: Error) => void
+  timer: number
+}
+
+const MATE_CP = 10000
+
+export class StockfishEngine {
+  private worker: Worker
+  private waiters: Waiter[] = []
+  private lastInfoLine = ''
+  private lastInfoDepth = -1
+  private terminated = false
+
+  kind: 'wasm' | 'asm' = 'wasm'
+
+  constructor() {
+    this.worker = this.spawn('wasm')
+  }
+
+  // Moteur WebAssembly (rapide). Le repli asm.js sert si le navigateur ne peut pas le charger.
+  private spawn(kind: 'wasm' | 'asm'): Worker {
+    this.kind = kind
+    const base = new URL(import.meta.env.BASE_URL, window.location.href).href
+    const w =
+      kind === 'wasm'
+        ? new Worker(`${base}engine/stockfish.js#${base}engine/stockfish.wasm`)
+        : new Worker(`${base}engine/stockfish.asm.js`)
+    w.onmessage = (e: MessageEvent) => {
+      const data: unknown = e.data
+      const line =
+        typeof data === 'string' ? data : typeof (data as { data?: unknown })?.data === 'string' ? (data as { data: string }).data : ''
+      if (!line) return
+      const depthMatch = line.match(/^info depth (\d+)\b/)
+      if (depthMatch && /\bscore (?:cp|mate) -?\d+\b/.test(line)) {
+        const infoDepth = Number(depthMatch[1])
+        if (infoDepth >= this.lastInfoDepth) {
+          this.lastInfoDepth = infoDepth
+          this.lastInfoLine = line
+        }
+      }
+      const i = this.waiters.findIndex((x) => x.test(line))
+      if (i !== -1) {
+        const x = this.waiters.splice(i, 1)[0]
+        clearTimeout(x.timer)
+        x.resolve(line)
+      }
+    }
+    w.onerror = () => {
+      const pending = this.waiters.splice(0)
+      pending.forEach((waiter) => {
+        clearTimeout(waiter.timer)
+        waiter.reject(new Error('engine worker error'))
+      })
+    }
+    return w
+  }
+
+  private waitFor(test: (line: string) => boolean, timeoutMs: number): Promise<string> {
+    return new Promise<string>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        const i = this.waiters.findIndex((w) => w.timer === timer)
+        if (i !== -1) this.waiters.splice(i, 1)
+        reject(new Error('engine timeout'))
+      }, timeoutMs)
+      this.waiters.push({ test, resolve, reject, timer })
+    })
+  }
+
+  async init(): Promise<void> {
+    try {
+      await this.handshake(this.kind === 'wasm' ? 8000 : 20000)
+    } catch (err) {
+      if (this.terminated || this.kind === 'asm') throw err
+      this.worker.terminate()
+      this.waiters = []
+      this.worker = this.spawn('asm')
+      await this.handshake(20000)
+    }
+  }
+
+  private async handshake(timeoutMs: number): Promise<void> {
+    this.worker.postMessage('uci')
+    await this.waitFor((l) => l === 'uciok', timeoutMs)
+    this.worker.postMessage('isready')
+    await this.waitFor((l) => l === 'readyok', timeoutMs)
+  }
+
+  async evalPosition(fen: string, depth = 10): Promise<EngineScore> {
+    this.lastInfoLine = ''
+    this.lastInfoDepth = -1
+    this.worker.postMessage('position fen ' + fen)
+    this.worker.postMessage('go depth ' + depth)
+    const bm = await this.waitFor((l) => l.startsWith('bestmove'), 60000)
+    const best = bm.split(' ')[1]
+    const bestUci = best && best !== '(none)' ? best : undefined
+    const pvMatch = this.lastInfoLine.match(/\bpv\s+(.+)$/)
+    const pv = pvMatch?.[1].trim().split(/\s+/).filter(Boolean)
+    const m = this.lastInfoLine.match(/score (cp|mate) (-?\d+)/)
+    // Never turn a missing engine score into a plausible-looking 0 cp evaluation.
+    if (!m) throw new Error('engine returned no score')
+    const v = parseInt(m[2], 10)
+    return m[1] === 'cp'
+      ? { cp: v, mate: null, best: bestUci, pv }
+      : { cp: 0, mate: v, best: bestUci, pv }
+  }
+
+  terminate(): void {
+    this.terminated = true
+    this.worker.terminate()
+    const pending = this.waiters.splice(0)
+    pending.forEach((waiter) => {
+      clearTimeout(waiter.timer)
+      waiter.reject(new Error('engine terminated'))
+    })
+  }
+}
+
+export function toWhiteCp(score: EngineScore, sideToMove: 'w' | 'b'): number {
+  if (score.mate !== null) {
+    const winning = score.mate > 0
+    return sideToMove === 'w' === winning ? MATE_CP : -MATE_CP
+  }
+  return sideToMove === 'w' ? score.cp : -score.cp
+}
