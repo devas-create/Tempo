@@ -8,6 +8,7 @@ import { saveGamesAndWait, type AnalyzedGame } from '../data/games'
 import type { MsgKey } from '../i18n'
 
 type Phase = 'idle' | 'fetching' | 'analyzing' | 'error'
+type AnalysisFailure = { opponent: string; reason: string }
 
 export function Import() {
   const { s, set, t } = useSettings()
@@ -16,7 +17,9 @@ export function Import() {
   const [count, setCount] = useState(5)
   const [done, setDone] = useState<AnalyzedGame[]>([])
   const [phase, setPhase] = useState<Phase>('idle')
-  const [progress, setProgress] = useState({ game: 1, total: 0, ply: '' })
+  const [progress, setProgress] = useState({ game: 1, total: 0, ply: 0, plyCount: 0 })
+  const [failures, setFailures] = useState<AnalysisFailure[]>([])
+  const [fatalError, setFatalError] = useState('')
   const engineRef = useRef<StockfishEngine | null>(null)
   const cancelledRef = useRef(false)
 
@@ -37,6 +40,8 @@ export function Import() {
     if (!name || busy) return
     set({ pseudo: name })
     setDone([])
+    setFailures([])
+    setFatalError('')
     setPhase('fetching')
     try {
       // Le bilan de référence de Tempo est basé sur les parties rapides.
@@ -45,39 +50,67 @@ export function Import() {
       if (cancelledRef.current) return
       if (games.length === 0) throw new Error('no rapid games found')
       setPhase('analyzing')
-      setProgress({ game: 1, total: games.length, ply: '' })
+      setProgress({ game: 1, total: games.length, ply: 0, plyCount: 0 })
       const engine = new StockfishEngine()
       engineRef.current = engine
       await engine.init()
       if (cancelledRef.current) return
       const analyzed: AnalyzedGame[] = []
+      const failed: AnalysisFailure[] = []
       for (let i = 0; i < games.length; i++) {
         const game = games[i]
+        const opponent = game.white.username.toLowerCase() === name.toLowerCase()
+          ? game.black.username
+          : game.white.username
         const myColor = game.white.username.toLowerCase() === name.toLowerCase() ? 'white' : 'black'
-        const res = await analyzeGame(engine, game, myColor, (ply, plyCount) => {
+        setProgress({ game: i + 1, total: games.length, ply: 0, plyCount: 0 })
+        try {
+          const res = await analyzeGame(engine, game, myColor, (ply, plyCount) => {
+            if (cancelledRef.current) return
+            setProgress({ game: i + 1, total: games.length, ply, plyCount })
+          })
           if (cancelledRef.current) return
-          setProgress({ game: i + 1, total: games.length, ply: `${Math.min(ply + 1, plyCount)}/${plyCount}` })
-        })
-        if (cancelledRef.current) return
-        analyzed.push(res)
-        setDone([...analyzed])
-        setProgress({ game: i + 1, total: games.length, ply: '' })
+          analyzed.push(res)
+          setDone([...analyzed])
+          // Chaque partie réussie est durable immédiatement : une erreur ultérieure ne fait rien perdre.
+          await saveGamesAndWait([res])
+          if (cancelledRef.current) return
+        } catch (error) {
+          if (cancelledRef.current) return
+          const reason = error instanceof Error ? error.message : String(error)
+          failed.push({ opponent, reason })
+          setFailures([...failed])
+          // Un PGN invalide ou un moteur bloqué ne doit pas empêcher les parties suivantes.
+          engine.terminate()
+          engineRef.current = null
+          if (i < games.length - 1) {
+            engine = new StockfishEngine()
+            engineRef.current = engine
+            await engine.init()
+            if (cancelledRef.current) return
+          }
+        }
+        setProgress({ game: i + 1, total: games.length, ply: 1, plyCount: 1 })
       }
       if (cancelledRef.current) return
       engine.terminate()
       engineRef.current = null
-      await saveGamesAndWait(analyzed)
+      if (analyzed.length > 0) await saveGamesAndWait(analyzed)
       if (cancelledRef.current) return
-      navigate('/bilan')
-    } catch {
+      setFailures(failed)
+      if (failed.length === 0) navigate('/bilan')
+      else setPhase('error')
+    } catch (error) {
       engineRef.current?.terminate()
       engineRef.current = null
       if (cancelledRef.current) return
+      setFatalError(error instanceof Error ? error.message : String(error))
       setPhase('error')
     }
   }
 
-  const pct = progress.total > 0 ? Math.round((progress.game / progress.total) * 100) : 0
+  const gameProgress = progress.plyCount > 0 ? Math.min(progress.ply / progress.plyCount, 1) : 0
+  const pct = progress.total > 0 ? Math.round(((progress.game - 1 + gameProgress) / progress.total) * 100) : 0
 
   return (
     <main className="page" style={{ maxWidth: 800 }}>
@@ -91,7 +124,7 @@ export function Import() {
             <Step
               state={phase === 'analyzing' ? 'active' : 'todo'}
               title={t('import.s2')}
-              sub={phase === 'analyzing' ? t('import.game').replace('{n}', String(progress.game)).replace('{total}', String(progress.total)) + (progress.ply ? ' · ' + t('import.ply').replace('{ply}', progress.ply) : '') : ''}
+              sub={phase === 'analyzing' ? t('import.game').replace('{n}', String(progress.game)).replace('{total}', String(progress.total)) + (progress.plyCount > 0 ? ' · ' + t('import.ply').replace('{ply}', `${Math.min(progress.ply + 1, progress.plyCount + 1)}/${progress.plyCount + 1}`) : '') : ''}
               bar={phase === 'analyzing' ? pct : undefined}
             />
             <Step state="todo" title={t('import.s3')} sub={t('import.s3sub')} />
@@ -121,7 +154,25 @@ export function Import() {
         </form>
       )}
 
-      {phase === 'error' && <p style={{ color: 'var(--bad)', margin: 0 }}>{t('import.error')}</p>}
+      {phase === 'error' && (
+        <section className="card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <p style={{ color: 'var(--bad)', margin: 0 }}>{failures.length > 0 ? t('import.partial').replace('{n}', String(failures.length)) : t('import.error')}</p>
+          {fatalError && <p className="muted" style={{ margin: 0, overflowWrap: 'anywhere' }}>{fatalError}</p>}
+          {failures.map((failure, index) => (
+            <div key={index} style={{ borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+              <b>{failure.opponent}</b>
+              <p className="muted" style={{ margin: '4px 0 0', fontSize: 13, overflowWrap: 'anywhere' }}>{failure.reason}</p>
+            </div>
+          ))}
+          {done.length > 0 && <button className="btn" type="button" onClick={() => navigate('/bilan')}>{t('import.viewReport')}</button>}
+        </section>
+      )}
+      {!busy && done.length > 0 && failures.length === 0 && (
+        <section className="card" style={{ padding: '16px 24px' }}>
+          <p style={{ margin: 0 }}>{t('import.saved').replace('{n}', String(done.length))}</p>
+          <button className="btn" type="button" onClick={() => navigate('/bilan')}>{t('import.viewReport')}</button>
+        </section>
+      )}
       {!busy && <p className="muted" style={{ fontSize: 14 }}>{t('import.count').replace('{n}', String(count))}</p>}
     </main>
   )
