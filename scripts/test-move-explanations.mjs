@@ -229,7 +229,7 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
   const out = explainMoveDetailed('fr', { fen, san: 'Ne5', bestSan: 'Ne3', bestUci: undefined, beforeCp: 0, afterCp: -200, color: 'white' })
   check('multi: au moins 3 messages', out.facts.length, (n) => n >= 3)
   check('multi: contient le clouage', out.text, (s) => s.includes('clouée par'))
-  check('multi: contexte matériel présent', out.text, (s) => s.includes('matériel'))
+  check('multi: contexte matériel présent', out.text, (s) => s.includes('échange') || s.includes('matériel'))
 }
 
 // 23. Multi-messages : un bon coup a aussi plusieurs messages.
@@ -328,6 +328,55 @@ check('winPercent(300)∈[70,80]', winPercent(300), (v) => v > 70 && v < 80)
   const low = explainMoveDetailed('fr', { fen, san: 'Kb2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
   check('niveau 1500: pas de message matériel', high.text, (s) => !s.includes('matériel'))
   check('niveau non défini: message matériel présent', low.text, (s) => s.includes('matériel'))
+}
+
+// 37. Bon coup : tour en 7e rangée.
+{
+  const fen = '6k1/r4ppp/8/8/8/8/8/1R5K w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Rb7', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('7e rangée: message dédié', out.text, (s) => s.includes('7e rangée'))
+}
+
+// 38. Bon coup : cavalier en avant-poste.
+{
+  const fen = '6k1/8/8/8/2NP4/8/8/K7 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Ne5', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('avant-poste: message dédié', out.text, (s) => s.includes('avant-poste') && s.includes('e5'))
+}
+
+// 39. Bon coup : gain d'échange.
+{
+  const fen = '4k3/8/8/3r4/8/2N5/8/4K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Nxd5', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('échange gagné: message dédié', out.text, (s) => s.includes('échange'))
+}
+
+// 40. Bon coup : dame adverse capturée.
+{
+  const fen = '4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Rxd5', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
+  check('dame capturée: message dédié', out.text, (s) => s.includes('dame adverse'))
+}
+
+// 41. Contexte : roi encore au centre en plein milieu de jeu.
+{
+  const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R w - - 4 8'
+  const out = explainMoveDetailed('fr', { fen, san: 'Nd5', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 15 })
+  check('roi au centre: message dédié', out.text, (s) => s.includes('roque'))
+}
+
+// 42. Contexte : tour inactive sur sa case de départ (niveau avancé).
+{
+  const fen = '4k3/8/8/8/8/8/P7/R3K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kd2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1300 })
+  check('tour inactive: message dédié', out.text, (s) => s.includes('tour en a1'))
+}
+
+// 43. Contexte : fou enfermé derrière ses pions (niveau avancé).
+{
+  const fen = '4k3/8/8/8/8/8/1PPP4/2B1K3 w - - 0 1'
+  const out = explainMoveDetailed('fr', { fen, san: 'Kf1', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1200 })
+  check('fou enfermé: message dédié', out.text, (s) => s.includes('fou en c1'))
 }
 
 await server.close()

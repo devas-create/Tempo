@@ -44,6 +44,9 @@ export type MotifId =
   | 'kingShield'
   | 'structure'
   | 'mobility'
+  | 'seventhRank'
+  | 'outpost'
+  | 'exchange'
 
 export interface ExplanationFact {
   text: string
@@ -123,6 +126,9 @@ export const MOTIF_LABELS: Record<MotifId, Record<Lang, string>> = {
   kingShield: { fr: 'Abri du roi', en: 'King shelter' },
   structure: { fr: 'Structure de pions', en: 'Pawn structure' },
   mobility: { fr: 'Mobilité', en: 'Mobility' },
+  seventhRank: { fr: '7e rangée', en: 'Seventh rank' },
+  outpost: { fr: 'Avant-poste', en: 'Outpost' },
+  exchange: { fr: 'Échange gagnant', en: 'Won exchange' },
 }
 
 /** Concept pédagogique lié au motif (pour le lien « en savoir plus »). */
@@ -149,6 +155,9 @@ export const motifConcept = (motif: MotifId): string | undefined =>
     kingShield: 'king',
     structure: undefined,
     mobility: undefined,
+    seventhRank: undefined,
+    outpost: undefined,
+    exchange: undefined,
   })[motif]
 
 const TIPS: Partial<Record<MotifId, Record<Lang, string>>> = {
@@ -710,6 +719,73 @@ const enemyQueenUndefended = (fen: string, myColor: 'w' | 'b'): string | null =>
   }
 }
 
+/** La tour s'installe sur la 7e rangée adverse (2e pour les noirs) face aux pions. */
+const rookToSeventh = (played: PieceLike | undefined): boolean =>
+  !!played && played.piece === 'r' && ((played.color === 'w' && played.to[1] === '7') || (played.color === 'b' && played.to[1] === '2'))
+
+/** Cavalier en avant-poste : en terres ennemies, protégé par un pion, inattaquable par les pions adverses. */
+const knightOnOutpost = (afterFen: string, square: Square, color: 'w' | 'b'): boolean => {
+  try {
+    const game = new Chess(afterFen)
+    const cell = game.get(square)
+    if (!cell || cell.type !== 'n' || cell.color !== color) return false
+    const rank = Number(square[1])
+    const file = square.charCodeAt(0) - 97
+    if (color === 'w' ? rank < 4 : rank > 5) return false
+    const defended = game.attackers(square, color).some((sq) => game.get(sq)?.type === 'p')
+    if (!defended) return false
+    for (const pawn of game.board().flat()) {
+      if (!pawn || pawn.color === color || pawn.type !== 'p') continue
+      const pawnFile = pawn.square.charCodeAt(0) - 97
+      const pawnRank = Number(pawn.square[1])
+      if (Math.abs(pawnFile - file) === 1 && (color === 'w' ? pawnRank > rank : pawnRank < rank)) return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Prise qui gagne l'échange : une pièce mineure capture une tour. */
+const winsExchange = (played: PieceLike | undefined): boolean =>
+  !!played && played.captured === 'r' && (played.piece === 'n' || played.piece === 'b')
+
+/** Tour encore sur sa case d'origine, enfermée derrière ses propres pions. */
+const passiveRook = (fen: string, color: 'w' | 'b'): Square | null => {
+  try {
+    const game = new Chess(fen)
+    const homes = color === 'w' ? ['a1', 'h1'] : ['a8', 'h8']
+    const rook = game.board().flat().find((cell) => cell && cell.color === color && cell.type === 'r' && homes.includes(cell.square))
+    if (!rook) return null
+    const file = rook.square.charCodeAt(0) - 97
+    const othersOnFile = game.board().flat().some((cell) => cell && cell.square !== rook.square && cell.square.charCodeAt(0) - 97 === file)
+    return othersOnFile ? rook.square : null
+  } catch {
+    return null
+  }
+}
+
+/** Fou encore à la maison, enfermé par ses pions sur ses deux diagonales. */
+const bishopHomeBlocked = (fen: string, color: 'w' | 'b'): Square | null => {
+  try {
+    const game = new Chess(fen)
+    const homes = color === 'w' ? ['c1', 'f1'] : ['c8', 'f8']
+    const bishop = game.board().flat().find((cell) => cell && cell.color === color && cell.type === 'b' && homes.includes(cell.square))
+    if (!bishop) return null
+    const dir = color === 'w' ? 1 : -1
+    const homeRank = color === 'w' ? 1 : 8
+    const file = bishop.square.charCodeAt(0) - 97
+    const blocked = ([file - 1, file + 1] as number[]).filter((f) => {
+      if (f < 0 || f > 7) return false
+      const cell = game.get(('abcdefgh'[f] + String(homeRank + dir)) as Square)
+      return !!cell && cell.color === color && cell.type === 'p'
+    }).length
+    return blocked >= 2 ? bishop.square : null
+  } catch {
+    return null
+  }
+}
+
 export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explanation {
   const my = (cp: number) => (input.color === 'white' ? cp : -cp)
   const before = winPercent(my(input.beforeCp))
@@ -787,11 +863,46 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           'pin',
         )
       }
+      if (rookToSeventh(played) && afterGame) {
+        const enemyPawns = afterGame.board().flat().filter((cell) => cell && cell.color !== played!.color && cell.type === 'p' && cell.square[1] === played!.to[1]).length
+        if (enemyPawns >= 1) {
+          addFact(
+            lang === 'fr'
+              ? `Ta tour s'installe sur la 7e rangée : elle grignote les pions adverses et enferme leur roi sur sa dernière rangée.`
+              : `Your rook settles on the seventh rank: it picks off enemy pawns and traps their king on its back rank.`,
+            'seventhRank',
+          )
+        }
+      }
+      if (played.piece === 'n' && knightOnOutpost(afterFen, played.to as Square, played.color)) {
+        addFact(
+          lang === 'fr'
+            ? `Cavalier en avant-poste sur ${played.to} : protégé par un pion, aucun pion adverse ne pourra le chasser. C'est une base d'attaque.`
+            : `Knight outpost on ${played.to}: protected by a pawn, no enemy pawn can ever chase it away. A perfect attacking base.`,
+          'outpost',
+        )
+      }
       if (played.promotion) {
         addFact(lang === 'fr' ? 'La promotion se concrétise : bon calcul.' : 'The promotion is coming: well calculated.', 'promotion')
       }
       if (played.captured) {
         addFact(lang === 'fr' ? `Bonne prise : ${aPiece(lang, played.captured)} adverse tombe sans contrepartie.` : `Good capture: you win ${aPiece(lang, played.captured)} for free.`, 'goodMove')
+        if (winsExchange(played)) {
+          addFact(
+            lang === 'fr'
+              ? `Tu viens de gagner l'échange (une tour contre une pièce mineure) : c'est un avantage réel, mais il faut le concrétiser — évite les échanges de pions qui mènent au nul.`
+              : `You just won the exchange (a rook for a minor piece): a real advantage, but convert it — avoid pawn trades that lead to a draw.`,
+            'exchange',
+          )
+        }
+        if (played.captured === 'q') {
+          addFact(
+            lang === 'fr'
+              ? `La dame adverse sort du plateau : c'est la pièce la plus forte. Le jeu se calme, chaque petit détail compte maintenant deux fois.`
+              : `The enemy queen leaves the board: the strongest piece is gone. The game calms down, every detail now matters twice as much.`,
+            'goodMove',
+          )
+        }
         const openedFile = openFileAfterCapture(input.fen, played)
         if (openedFile && (input.level === undefined || input.level < 1600)) {
           addFact(
@@ -1100,11 +1211,18 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
 
   const contextCandidates: string[] = []
   const pushContext = (guard: boolean, text: string) => {
-    if (guard && contextCandidates.length < 4) contextCandidates.push(text)
+    if (guard && contextCandidates.length < 6) contextCandidates.push(text)
   }
 
   const diff = materialBalancePawns(afterFen, myColor)
-  if (diff !== 0) {
+  if (diff >= 2 && diff <= 4 && advanced) {
+    pushContext(
+      true,
+      lang === 'fr'
+        ? 'Tu as gagné l\'échange : la stratégie est simple — échange les pièces (pas les pions) et gagne avec ta tour contre sa pièce mineure.'
+        : 'You are up the exchange: the plan is simple — trade pieces (not pawns) and win with your rook against their minor piece.',
+    )
+  } else if (diff !== 0) {
     const n = Math.abs(diff)
     const pluriel = n > 1 ? 's' : ''
     pushContext(
@@ -1120,6 +1238,32 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
   }
 
   if (midgame) {
+    if (kingIsCentered(afterFen, myColor)) {
+      pushContext(
+        true,
+        lang === 'fr'
+          ? 'Ton roi dort encore au centre alors que les dames sont sur l\'échiquier : roque ou prépare-lui un abri, c\'est la cible numéro une de l\'adversaire.'
+          : 'Your king is still in the centre with queens on the board: castle or build it a shelter, it is the opponent’s target number one.',
+      )
+    }
+    const inactiveRook = passiveRook(afterFen, myColor)
+    if (inactiveRook && advanced) {
+      pushContext(
+        true,
+        lang === 'fr'
+          ? `Ta tour en ${inactiveRook} dort sur sa case de départ : donne-lui une colonne ouverte ou une rangée à investir.`
+          : `Your rook on ${inactiveRook} is asleep on its starting square: give it an open file or a rank to invade.`,
+      )
+    }
+    const blockedBishop = bishopHomeBlocked(afterFen, myColor)
+    if (blockedBishop && advanced) {
+      pushContext(
+        true,
+        lang === 'fr'
+          ? `Ton fou en ${blockedBishop} est enfermé derrière ses pions : libère sa diagonale avant qu'il ne reste spectateur.`
+          : `Your bishop on ${blockedBishop} is trapped behind its pawns: free its diagonal before it stays a spectator.`,
+      )
+    }
     const hole = findHole(afterFen, myColor)
     if (hole) {
       pushContext(
@@ -1185,6 +1329,18 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           lang === 'fr'
             ? `Tu as un pion passé (${myPawns[0]}) : c'est ton atout — pousse-le ou appuie-le avec une pièce.`
             : `You have a passed pawn (${myPawns[0]}): it is your asset — push it or support it with a piece.`,
+        )
+      }
+    }
+    if (basics) {
+      const passedMine = myColor === 'w' ? passedPawns(afterFen).white : passedPawns(afterFen).black
+      const files = passedMine.map((square) => square.charCodeAt(0) - 97)
+      if (passedMine.length >= 2 && files.some((f) => files.includes(f + 1))) {
+        pushContext(
+          true,
+          lang === 'fr'
+            ? `Tes pions passés (${passedMine.join(', ')}) sont connectés : poussez-les ensemble, ils se défendent mutuellement.`
+            : `Your passed pawns (${passedMine.join(', ')}) are connected: push them together, they defend each other.`,
         )
       }
     }
@@ -1260,7 +1416,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
   const primaryMotif = facts.find((fact) => fact.motif && fact.motif !== 'goodMove')?.motif ?? facts.find((fact) => fact.motif)?.motif
 
   const finalFacts: ExplanationFact[] = [
-    ...facts.slice(0, 4),
+    ...facts.slice(0, 5),
     ...context.map((text) => ({ text })),
   ]
   // Le conseil de méthode ne peut jamais être coupé par le contexte.
@@ -1312,4 +1468,9 @@ export const _internals = {
   pawnStructureFlaws,
   knightOnRim,
   enemyQueenUndefended,
+  rookToSeventh,
+  knightOnOutpost,
+  winsExchange,
+  passiveRook,
+  bishopHomeBlocked,
 }
