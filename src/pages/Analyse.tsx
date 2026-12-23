@@ -135,6 +135,7 @@ export function Analyse() {
         san: cur.san,
         bestSan: cur.bestSan,
         bestUci: cur.bestUci,
+        bestMate: storedReview?.bestMate ?? undefined,
         beforeCp,
         afterCp,
         color: game.color,
