@@ -13,7 +13,7 @@ import { Radar, RatingChart, Sparkline } from '../components/Charts'
 import { getSkillTheme } from '../analysis/skillTaxonomy'
 import { buildPlayerProfile } from '../analysis/playerProfile'
 import { computeTacticalRatings } from '../analysis/tacticalRating'
-import { PUZZLE_THEMES } from '../analysis/puzzleSelection'
+import { LICHESS_ANGLE, PUZZLE_THEMES } from '../analysis/puzzleSelection'
 import { loadTrainingAttempts } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
 
@@ -366,6 +366,11 @@ export function Bilan() {
                 <span className={`pill tactic-pill ${row.evidence}`}>
                   {t(row.evidence === 'recurring' ? 'bilan.tactics.recurring' : row.evidence === 'isolated' ? 'bilan.tactics.isolated' : 'bilan.tactics.ok')}
                 </span>
+                {LICHESS_ANGLE[row.themeId] && (
+                  <Link className="navlink" to={`/puzzles?theme=${LICHESS_ANGLE[row.themeId]}`}>
+                    {t('bilan.tactics.train')}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>
