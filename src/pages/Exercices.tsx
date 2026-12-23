@@ -1,0 +1,590 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Chess } from 'chess.js'
+import { useSettings } from '../SettingsProvider'
+import { loadGames, type MoveRecord } from '../data/games'
+import { Board, type Arrow } from '../components/Board'
+import { liveEvalBatch } from '../engine/shared'
+import { winPercent } from '../analysis/metrics'
+import { detectDoubleCheckAfterMove, detectForkAfterMove, detectNewlyHangingPiecesAfterMove } from '../analysis/tacticalThemes'
+import { detectSkillDiagnostics } from '../analysis/skillDiagnostics'
+import { buildTrainingRecommendations } from '../analysis/trainingRecommendations'
+import { buildPlayerProfile } from '../analysis/playerProfile'
+import { rankTrainingThemes, trainingDomainForExercise } from '../analysis/trainingPlan'
+import { recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
+import type { MsgKey } from '../i18n'
+
+interface Exercise {
+  fen: string
+  best: string
+  bestUci: string
+  played: string
+  playedUci: string
+  opponent: string
+  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check' | 'hanging-piece' | 'conversion' | 'recovery' | 'endgame'
+  loss: number
+}
+
+function hasValidTrainingLine(move: MoveRecord): boolean {
+  if (!move.fen || !move.bestUci || !move.bestPv || move.bestPv.length < 2 || move.bestPv[0] !== move.bestUci) return false
+  try {
+    const position = new Chess(move.fen)
+    for (const uci of move.bestPv) {
+      if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return false
+      if (!position.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })) return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+function build(): Exercise[] {
+  const out: Exercise[] = []
+  const games = loadGames()
+  for (const g of games) {
+    for (const e of g.errors) {
+      if (!e.fen || !e.bestSan || !e.bestUci || !e.playedUci || e.category === 'inaccuracy') continue
+      out.push({
+        fen: e.fen, best: e.bestSan, bestUci: e.bestUci, played: e.san, playedUci: e.playedUci,
+        opponent: g.opponent,
+        category: e.category,
+        loss: e.lossCp,
+      })
+    }
+  }
+  // Ajouter des exercices issus des occasions de fourchette manquées.
+  // On réutilise la position et le meilleur coup calculé par Stockfish.
+  for (const g of games) {
+    for (const move of g.moves ?? []) {
+      if (!move.fen || !move.bestUci) continue
+      const playerBefore = g.color === 'white' ? move.beforeCp : -move.beforeCp
+      const playerAfter = g.color === 'white' ? move.afterCp : -move.afterCp
+      const realLoss = Math.max(0, playerBefore - playerAfter)
+      const bestFork = detectForkAfterMove(move.fen, move.bestUci)
+      if (!bestFork) continue
+      let playedUci = move.playedUci
+      if (!playedUci) {
+        try {
+          const played = new Chess(move.fen).move(move.san)
+          if (played) playedUci = played.from + played.to + (played.promotion ?? '')
+        } catch {
+          // Les anciennes parties peuvent contenir une notation incomplète.
+        }
+      }
+      if (!playedUci || detectForkAfterMove(move.fen, playedUci)) continue
+      try {
+        const solution = new Chess(move.fen).move({
+          from: move.bestUci.slice(0, 2),
+          to: move.bestUci.slice(2, 4),
+          promotion: move.bestUci[4],
+        })
+        if (!solution) continue
+        out.push({
+          fen: move.fen,
+          best: solution.san,
+          bestUci: move.bestUci,
+          played: move.san,
+          playedUci,
+          opponent: g.opponent,
+          category: 'fork',
+          loss: realLoss,
+        })
+      } catch {
+        // Une position ou un coup ancien invalide ne doit pas bloquer les autres exercices.
+      }
+    }
+  }
+  // Les échecs doubles constituent un motif tactique distinct et vérifiable :
+  // le coup est légal et chess.js confirme que le roi adverse est en échec.
+  for (const g of games) {
+    for (const move of g.moves ?? []) {
+      if (!move.fen || !move.bestUci) continue
+      const playerBefore = g.color === 'white' ? move.beforeCp : -move.beforeCp
+      const playerAfter = g.color === 'white' ? move.afterCp : -move.afterCp
+      const realLoss = Math.max(0, playerBefore - playerAfter)
+      const bestDoubleCheck = detectDoubleCheckAfterMove(move.fen, move.bestUci)
+      if (!bestDoubleCheck) continue
+      let playedUci = move.playedUci
+      if (!playedUci) {
+        try {
+          const played = new Chess(move.fen).move(move.san)
+          if (played) playedUci = played.from + played.to + (played.promotion ?? '')
+        } catch {
+          // Ignorer les anciennes notations qui ne peuvent pas être rejouées.
+        }
+      }
+      if (!playedUci || detectDoubleCheckAfterMove(move.fen, playedUci)) continue
+      try {
+        const solution = new Chess(move.fen).move({
+          from: move.bestUci.slice(0, 2),
+          to: move.bestUci.slice(2, 4),
+          promotion: move.bestUci[4],
+        })
+        if (!solution) continue
+        out.push({
+          fen: move.fen,
+          best: solution.san,
+          bestUci: move.bestUci,
+          played: move.san,
+          playedUci,
+          opponent: g.opponent,
+          category: 'double-check',
+          loss: realLoss,
+        })
+      } catch {
+        // Une position invalide ne doit pas interrompre la création des autres exercices.
+      }
+    }
+  }
+
+  // Repérer les coups joués qui laissent une pièce nouvellement attaquée
+  // sans défense, alors que le meilleur coup Stockfish évite cette exposition.
+  for (const g of games) {
+    for (const move of g.moves ?? []) {
+      if (!move.fen || !move.bestUci || !move.playedUci) continue
+      const playedExposure = detectNewlyHangingPiecesAfterMove(move.fen, move.playedUci)
+      if (!playedExposure) continue
+      if (detectNewlyHangingPiecesAfterMove(move.fen, move.bestUci)) continue
+      const playerBefore = g.color === 'white' ? move.beforeCp : -move.beforeCp
+      const playerAfter = g.color === 'white' ? move.afterCp : -move.afterCp
+      const realLoss = Math.max(0, playerBefore - playerAfter)
+      try {
+        const solution = new Chess(move.fen).move({
+          from: move.bestUci.slice(0, 2),
+          to: move.bestUci.slice(2, 4),
+          promotion: move.bestUci[4],
+        })
+        if (!solution) continue
+        out.push({
+          fen: move.fen,
+          best: solution.san,
+          bestUci: move.bestUci,
+          played: move.san,
+          playedUci: move.playedUci,
+          opponent: g.opponent,
+          category: 'hanging-piece',
+          loss: realLoss,
+        })
+      } catch {
+        // Ignorer les positions historiques qui ne peuvent pas être rejouées.
+      }
+    }
+  }
+
+  // Finales : proposer aussi les occasions manquées en finale, même si elles
+  // n'ont pas franchi le seuil global d'une erreur blunder/mistake.
+  for (const g of games) {
+    for (const move of g.moves ?? []) {
+      if (!move.fen || !move.bestUci || trainingDomainForExercise('blunder', move.fen) !== 'endgame') continue
+      const playerBefore = g.color === 'white' ? move.beforeCp : -move.beforeCp
+      const playerAfter = g.color === 'white' ? move.afterCp : -move.afterCp
+      const realLoss = Math.max(0, winPercent(playerBefore) - winPercent(playerAfter))
+      if (realLoss < 5) continue
+      let playedUci = move.playedUci
+      try {
+        const position = new Chess(move.fen)
+        const solution = position.move({
+          from: move.bestUci.slice(0, 2),
+          to: move.bestUci.slice(2, 4),
+          promotion: move.bestUci[4],
+        })
+        if (!solution) continue
+        if (!playedUci) {
+          const played = new Chess(move.fen).move(move.san)
+          if (played) playedUci = played.from + played.to + (played.promotion ?? '')
+        }
+        if (!playedUci || playedUci === move.bestUci) continue
+        out.push({
+          fen: move.fen,
+          best: solution.san,
+          bestUci: move.bestUci,
+          played: move.san,
+          playedUci,
+          opponent: g.opponent,
+          category: 'endgame',
+          loss: realLoss,
+        })
+      } catch {
+        // Une position ancienne ou une notation invalide est ignorée.
+      }
+    }
+  }
+
+  // Conversion : un avantage net est en train de s'éroder. La PV Stockfish
+  // doit commencer par le coup annoncé et être entièrement légale.
+  for (const g of games) {
+    for (const move of g.moves ?? []) {
+      if (!move.fen || !hasValidTrainingLine(move)) continue
+      const before = g.color === 'white' ? move.beforeCp : -move.beforeCp
+      const after = g.color === 'white' ? move.afterCp : -move.afterCp
+      if (winPercent(before) < 80 || winPercent(before) - winPercent(after) < 5) continue
+      try {
+        const solution = new Chess(move.fen).move({ from: move.bestUci!.slice(0, 2), to: move.bestUci!.slice(2, 4), promotion: move.bestUci![4] })
+        const played = new Chess(move.fen).move(move.san)
+        if (!solution || !played) continue
+        const playedUci = played.from + played.to + (played.promotion ?? '')
+        if (playedUci === move.bestUci) continue
+        out.push({ fen: move.fen, best: solution.san, bestUci: move.bestUci!, played: move.san, playedUci, opponent: g.opponent, category: 'conversion', loss: Math.max(0, before - after) })
+      } catch {
+        // Ignorer les positions historiques incohérentes.
+      }
+    }
+  }
+
+  // Récupération : après une grosse perte, travailler le prochain tour du
+  // joueur, une fois que l'adversaire a répondu.
+  for (const g of games) {
+    const moves = g.moves ?? []
+    for (let index = 1; index < moves.length; index += 1) {
+      const previous = moves[index - 1]
+      const move = moves[index]
+      if (!move.fen || !hasValidTrainingLine(move)) continue
+      const previousBefore = g.color === 'white' ? previous.beforeCp : -previous.beforeCp
+      const previousAfter = g.color === 'white' ? previous.afterCp : -previous.afterCp
+      const previousLoss = winPercent(previousBefore) - winPercent(previousAfter)
+      const currentEval = g.color === 'white' ? move.beforeCp : -move.beforeCp
+      if (previousLoss < 10 || currentEval < -600) continue
+      try {
+        const solution = new Chess(move.fen).move({ from: move.bestUci!.slice(0, 2), to: move.bestUci!.slice(2, 4), promotion: move.bestUci![4] })
+        const played = new Chess(move.fen).move(move.san)
+        if (!solution || !played) continue
+        const playedUci = played.from + played.to + (played.promotion ?? '')
+        if (playedUci === move.bestUci) continue
+        out.push({ fen: move.fen, best: solution.san, bestUci: move.bestUci!, played: move.san, playedUci, opponent: g.opponent, category: 'recovery', loss: 0 })
+      } catch {
+        // Ignorer les positions historiques incohérentes.
+      }
+    }
+  }
+
+  // Construire une séance à partir des faiblesses réellement observées.
+  // Les thèmes récurrents passent avant les signaux isolés ; à priorité égale,
+  // les positions qui ont coûté le plus cher sont proposées en premier.
+  const recommendations = buildTrainingRecommendations(detectSkillDiagnostics(games))
+  // Le profil peut prioriser les exercices liés à une faiblesse persistante, sans écarter les autres.
+  const profilePriority = new Map(buildPlayerProfile(games).trainingFocus.map((item, index) => [item.key, index] as const))
+  // Les priorités pédagogiques combinent les signaux des parties et les réussites autonomes.
+  // Une faiblesse récurrente reste prioritaire ; les résultats d'exercices n'agissent qu'après trois essais.
+  const trainingProgress = summarizeTrainingProgress()
+  const themeOrder = rankTrainingThemes(
+    out.map((item) => item.category),
+    recommendations,
+    trainingProgress,
+  )
+  const themePriority = new Map(themeOrder.map((item, index) => [item.theme, index] as const))
+  return out
+    .filter((item, index, all) => all.findIndex((other) => other.fen === item.fen && other.bestUci === item.bestUci) === index)
+    .sort((a, b) => {
+      const aProfilePriority = profilePriority.get(trainingDomainForExercise(a.category, a.fen)) ?? Number.MAX_SAFE_INTEGER
+      const bProfilePriority = profilePriority.get(trainingDomainForExercise(b.category, b.fen)) ?? Number.MAX_SAFE_INTEGER
+      if (aProfilePriority !== bProfilePriority) return aProfilePriority - bProfilePriority
+      const aPriority = themePriority.get(a.category) ?? Number.MAX_SAFE_INTEGER
+      const bPriority = themePriority.get(b.category) ?? Number.MAX_SAFE_INTEGER
+      if (aPriority !== bPriority) return aPriority - bPriority
+      return b.loss - a.loss
+    })
+}
+
+type Status = 'idle' | 'checking' | 'good' | 'alt' | 'bad' | 'solution'
+
+const LEARNING_KEYS: Record<Exercise['category'], MsgKey> = {
+  fork: 'x.learn.fork',
+  'double-check': 'x.learn.doubleCheck',
+  'hanging-piece': 'x.learn.hanging',
+  conversion: 'x.learn.conversion',
+  recovery: 'x.learn.recovery',
+  endgame: 'x.learn.endgame',
+  blunder: 'x.learn.review',
+  mistake: 'x.learn.review',
+  inaccuracy: 'x.learn.review',
+}
+
+const THEME_KEYS: Record<string, MsgKey> = {
+  fork: 'x.theme.fork',
+  'double-check': 'x.theme.doubleCheck',
+  'hanging-piece': 'x.theme.hanging',
+  conversion: 'x.theme.conversion',
+  recovery: 'x.theme.recovery',
+  endgame: 'x.theme.endgame',
+  blunder: 'a.blunder',
+  mistake: 'a.mistake',
+  inaccuracy: 'a.inaccuracy',
+}
+
+export function Exercices() {
+  const { t } = useSettings()
+  const allItems = useMemo(build, [])
+  const [selectedTheme, setSelectedTheme] = useState<'all' | Exercise['category']>('all')
+  const [sessionLength, setSessionLength] = useState<'5' | '10' | '20' | 'all'>('10')
+  const [started, setStarted] = useState(false)
+  const items = useMemo(() => {
+    const matching = selectedTheme === 'all' ? allItems : allItems.filter((item) => item.category === selectedTheme)
+    return sessionLength === 'all' ? matching : matching.slice(0, Number(sessionLength))
+  }, [allItems, selectedTheme, sessionLength])
+  const [i, setI] = useState(0)
+  const [boardFen, setBoardFen] = useState(items[0]?.fen ?? '')
+  const [status, setStatus] = useState<Status>('idle')
+  const [firstTry, setFirstTry] = useState(true)
+  const [hint, setHint] = useState(false)
+  const [score, setScore] = useState(0)
+  const [lastSan, setLastSan] = useState('')
+  const [lostPct, setLostPct] = useState(0)
+  const [exploring, setExploring] = useState(false)
+  const [explorationHistory, setExplorationHistory] = useState<string[]>([])
+  const [explorationStartFen, setExplorationStartFen] = useState('')
+  const progress = useMemo(() => summarizeTrainingProgress(), [i])
+
+  if (allItems.length === 0) {
+    return (
+      <main className="page">
+        <h1 style={{ fontSize: 36 }}>{t('nav.train')}</h1>
+        <div className="empty">
+          <p className="muted" style={{ margin: 0 }}>{t('x.empty')}</p>
+          <Link className="btn" to="/import">{t('import.start')}</Link>
+        </div>
+        <Link className="btn ghost" to="/puzzles" style={{ alignSelf: 'flex-start' }}>{t('p.link')}</Link>
+      </main>
+    )
+  }
+  const completeExercise = () => {
+    const outcome = status === 'solution'
+      ? 'solution'
+      : firstTry && !hint
+        ? 'independent'
+        : 'assisted'
+    recordTrainingAttempt({
+      exerciseId: ex.fen + '|' + ex.bestUci,
+      theme: ex.category,
+      domain: trainingDomainForExercise(ex.category, ex.fen),
+      outcome,
+      hintUsed: hint,
+    })
+  }
+  const reset = (n: number) => { setI(n); setBoardFen(items[n]?.fen ?? ''); setStatus('idle'); setHint(false); setFirstTry(true); setExploring(false); setExplorationHistory([]); setExplorationStartFen('') }
+  if (!started) {
+    const themeOptions = [...new Set(allItems.map((item) => item.category))]
+    return (
+      <main className="page">
+        <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 720 }}>
+          <div>
+            <h1 style={{ fontSize: 30 }}>{t('x.sessionTitle')}</h1>
+            <p className="muted" style={{ margin: '8px 0 0' }}>{t('x.sessionIntro')}</p>
+          </div>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontWeight: 600 }}>
+            {t('x.sessionTheme')}
+            <select value={selectedTheme} onChange={(event) => setSelectedTheme(event.target.value as 'all' | Exercise['category'])} style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: 10, padding: '12px 14px', font: 'inherit' }}>
+              <option value="all">{t('x.sessionAllThemes')}</option>
+              {themeOptions.map((theme) => <option key={theme} value={theme}>{t(THEME_KEYS[theme])}</option>)}
+            </select>
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontWeight: 600 }}>
+            {t('x.sessionLength')}
+            <select value={sessionLength} onChange={(event) => setSessionLength(event.target.value as '5' | '10' | '20' | 'all')} style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: 10, padding: '12px 14px', font: 'inherit' }}>
+              <option value="5">{t('x.sessionFive')}</option>
+              <option value="10">{t('x.sessionTen')}</option>
+              <option value="20">{t('x.sessionTwenty')}</option>
+              <option value="all">{t('x.sessionAll')}</option>
+            </select>
+          </label>
+          <p className="muted" style={{ margin: 0 }}>{t('x.sessionAvailable').replace('{n}', String(items.length))}</p>
+          <button className="btn" disabled={items.length === 0} onClick={() => { setI(0); setBoardFen(items[0]?.fen ?? ''); setStatus('idle'); setHint(false); setFirstTry(true); setScore(0); setStarted(true) }}>{t('x.sessionStart')}</button>
+        </section>
+        <Link className="btn ghost" to="/bilan" style={{ alignSelf: 'flex-start' }}>{t('x.quit')}</Link>
+      </main>
+    )
+  }
+  if (i >= items.length) {
+    return (
+      <main className="page">
+        <h1 style={{ fontSize: 36 }}>{t('x.done')}</h1>
+        <p className="muted">{t('x.score').replace('{n}', String(score)).replace('{total}', String(items.length))}</p>
+        <div className="row" style={{ gap: 12 }}>
+          <button className="btn" onClick={() => { setScore(0); reset(0) }}>{t('x.again')}</button>
+          <Link className="btn ghost" to="/puzzles">{t('p.link')}</Link>
+          <Link className="btn ghost" to="/bilan">{t('x.quit')}</Link>
+        </div>
+      </main>
+    )
+  }
+
+  const ex = items[i]
+  const flip = ex.fen.split(' ')[1] === 'b'
+  const solved = status === 'good' || status === 'alt' || status === 'solution'
+
+  const onMove = (from: string, to: string, promotion?: string) => {
+    if (status !== 'idle') {
+      if (!exploring || !['good', 'alt', 'solution'].includes(status)) return false
+      try {
+        const position = new Chess(boardFen)
+        const move = position.move({ from, to, promotion })
+        if (!move) return false
+        setExplorationHistory((history) => [...history, boardFen])
+        setBoardFen(position.fen())
+        return true
+      } catch {
+        return false
+      }
+    }
+    let after: Chess
+    let san: string
+    try {
+      after = new Chess(ex.fen)
+      san = after.move({ from, to, promotion }).san
+    } catch {
+      return false
+    }
+    const uci = from + to + (promotion ?? '')
+    setBoardFen(after.fen())
+    setLastSan(san)
+    if (uci === ex.bestUci) {
+      setStatus('good')
+      if (firstTry) setScore((x) => x + 1)
+      return true
+    }
+    // Un autre coup peut être très bon : on le compare au meilleur coup avec le moteur.
+    setStatus('checking')
+    liveEvalBatch([ex.fen, after.fen()])
+      .then(([bestEv, myEv]) => {
+        const turn = ex.fen.split(' ')[1]
+        const mine = (cp: number) => (turn === 'w' ? cp : -cp)
+        const bestWin = winPercent(mine(bestEv.whiteCp))
+        const myWin = winPercent(mine(myEv.whiteCp))
+        const drop = Math.max(0, Math.round(bestWin - myWin))
+        setLostPct(drop)
+        if (drop <= 7) {
+          setStatus('alt')
+          if (firstTry) setScore((x) => x + 1)
+        } else {
+          setStatus('bad')
+          setFirstTry(false)
+        }
+      })
+      .catch(() => { setStatus('bad'); setFirstTry(false); setLostPct(0) })
+    return true
+  }
+
+  const arrows: Arrow[] =
+    status === 'solution' || (status === 'bad' && false)
+      ? [{ from: ex.bestUci.slice(0, 2), to: ex.bestUci.slice(2, 4), color: 'good' }]
+      : []
+  const retry = () => { setBoardFen(ex.fen); setStatus('idle'); setExploring(false); setExplorationHistory([]); setExplorationStartFen('') }
+  const showSolution = () => { setBoardFen(ex.fen); setStatus('solution'); setExploring(false); setExplorationHistory([]); setExplorationStartFen('') }
+  const startExploring = () => { setExplorationStartFen(boardFen); setExplorationHistory([]); setExploring(true) }
+  const undoExploration = () => {
+    if (explorationHistory.length === 0) return
+    setBoardFen(explorationHistory[explorationHistory.length - 1])
+    setExplorationHistory((history) => history.slice(0, -1))
+  }
+  const resetExploration = () => { setBoardFen(explorationStartFen || ex.fen); setExplorationHistory([]) }
+  const msgColor = status === 'bad' ? 'var(--bad)' : 'var(--good)'
+
+  return (
+    <main className="page">
+      <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="chart-head">
+          <h1 style={{ fontSize: 30 }}>{t('x.n').replace('{n}', String(i + 1)).replace('{total}', String(items.length))}</h1>
+          <Link className="crumb" to="/puzzles">{t('p.link')}</Link>
+          <Link className="crumb" to="/bilan">{t('x.quit')}</Link>
+        </div>
+        <div role="progressbar" aria-label={t('nav.train')} aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={i} style={{ height: 8, borderRadius: 99, background: 'var(--raised)', overflow: 'hidden' }}>
+          <div style={{ width: `${(i / items.length) * 100}%`, height: '100%', background: 'var(--accent)', borderRadius: 99 }} />
+        </div>
+      </section>
+      <section className="row" style={{ gap: 28, alignItems: 'flex-start' }}>
+        <div className="card board-card">
+          <Board fen={boardFen} flip={flip} highlight={hint && status === 'idle' ? [ex.bestUci.slice(0, 2)] : []} arrows={arrows} onMove={status === 'idle' || (exploring && solved) ? onMove : undefined} />
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, padding: '0 4px 2px', fontSize: 14 }}>
+            <span style={{ fontWeight: 600 }}>{t(flip ? 'x.blackToMove' : 'x.whiteToMove')}</span>
+            <span className="muted">{t('x.from').replace('{opp}', ex.opponent)}</span>
+          </div>
+        </div>
+        <div className="side-col">
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <h2 style={{ fontSize: 20 }}>{t('x.q2')}</h2>
+            <p className="muted" style={{ margin: 0 }}>{t('x.play')}</p>
+            {status === 'idle' && (
+              <button className="btn ghost" onClick={() => setHint(true)} style={{ alignSelf: 'flex-start' }}>{t('x.hint')}</button>
+            )}
+            {hint && status === 'idle' && <p className="muted" style={{ margin: 0 }}>{t('x.hintText')}</p>}
+            {status === 'checking' && <p className="muted" style={{ margin: 0 }}>{t('x.checking')}</p>}
+          </div>
+          {(solved || status === 'bad') && (
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, borderColor: msgColor }}>
+              <h2 style={{ fontSize: 20, color: msgColor }}>
+                {status === 'good' ? t('x.good') : status === 'alt' ? t('x.alt') : status === 'solution' ? t('x.solution') : t('x.bad')}
+              </h2>
+              <p style={{ margin: 0 }}>
+                {status === 'good' && t('x.goodText')}
+                {status === 'alt' && t('x.altText').replace('{move}', lastSan).replace('{best}', ex.best)}
+                {status === 'bad' && t('x.badText2').replace('{move}', lastSan).replace('{loss}', String(lostPct))}
+                {status === 'solution' && t('x.badText').replace('{best}', ex.best)}
+              </p>
+              {status === 'bad' ? (
+                <div className="tabrow">
+                  <button className="btn" onClick={retry}>{t('x.retry')}</button>
+                  <button className="btn ghost" onClick={showSolution}>{t('x.showSolution')}</button>
+                </div>
+              ) : (
+                <>
+                  <button className="btn block" onClick={() => { completeExercise(); reset(i + 1) }}>{i + 1 >= items.length ? t('x.finish') : t('x.next')}</button>
+                  {!exploring ? (
+                    <button className="btn ghost block" onClick={startExploring}>{t('x.explore')}</button>
+                  ) : (
+                    <div className="tabrow">
+                      <button className="btn ghost" onClick={undoExploration} disabled={explorationHistory.length === 0}>{t('x.exploreUndo')}</button>
+                      <button className="btn ghost" onClick={resetExploration}>{t('x.exploreReset')}</button>
+                      <button className="btn ghost" onClick={() => setExploring(false)}>{t('x.exploreClose')}</button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '20px 24px' }}>
+            <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.origin')}</h3>
+            <p style={{ margin: 0, fontSize: 15 }}>
+              {t('x.originText').replace('{opp}', ex.opponent).replace('{n}', String(ex.fen.split(' ')[5] ?? '1'))}{' '}
+              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : ex.category === 'conversion' ? t('x.theme.conversion') : ex.category === 'recovery' ? t('x.theme.recovery') : ex.category === 'endgame' ? t('x.theme.endgame') : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
+            </p>
+          </div>
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '20px 24px' }}>
+            <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.learn.title')}</h3>
+            <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{t(LEARNING_KEYS[ex.category])}</p>
+          </div>
+          {progress.length > 0 && (
+            <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '20px 24px' }}>
+              <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.progress')}</h3>
+              {progress
+                .slice()
+                .sort((a, b) => b.attempts - a.attempts)
+                .map((p) => {
+                  const themeKey = THEME_KEYS[p.theme]
+                  return (
+                    <div key={p.theme} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', fontSize: 14 }}>
+                        <b>{themeKey ? t(themeKey) : p.theme}</b>
+                        <span className="muted">
+                          {t('x.progressAttempts').replace('{n}', String(p.attempts))} · {t(`x.trend.${p.trend}` as MsgKey)}
+                        </span>
+                      </div>
+                      {p.recentIndependentRate !== null && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <div style={{ flex: 1, height: 6, borderRadius: 99, background: 'var(--raised)', overflow: 'hidden' }}>
+                            <div style={{ width: `${Math.round(p.recentIndependentRate * 100)}%`, height: '100%', background: 'var(--accent)', borderRadius: 99 }} />
+                          </div>
+                          <span className="mono" style={{ fontSize: 12, color: 'var(--muted)' }}>
+                            {t('x.progressRate').replace('{n}', String(Math.round(p.recentIndependentRate * 100)))}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+            </div>
+          )}
+        </div>
+      </section>
+    </main>
+  )
+}
