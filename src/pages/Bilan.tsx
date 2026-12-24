@@ -62,7 +62,7 @@ export function Bilan() {
   const tactical = useMemo(() => computeTacticalRatings(loadTrainingAttempts()), [])
   // Estimation du niveau réel : parties rapides + problèmes cotés + parties contre les bots.
   const realLevel = useMemo(
-    () => estimateRealLevel({ games, attempts: loadTrainingAttempts(), botGames: loadBotGames(), chesscomRapid: profile?.rapid ?? null }),
+    () => estimateRealLevel({ games, botGames: loadBotGames(), chesscomRapid: profile?.rapid ?? null }),
     [games, profile],
   )
   // Profil de style : déduit des parties (échecs, prises, volatilité, longueur, remontées).
