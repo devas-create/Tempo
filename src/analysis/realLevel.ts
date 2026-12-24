@@ -53,8 +53,9 @@ function sampleWeight(samples: number, full: number, decent: number, minimal: nu
 
 /**
  * Note de performance d'un ensemble de parties contre des adversaires notés :
- * moyenne des Elo adverses corrigée par le score (formule classique de performance).
- * Les parties sans Elo adverse connu sont ignorées plutôt que comptées à 0.
+ * moyenne des Elo adverses corrigée par une approximation linéaire du score
+ * (±400 points entre 0 % et 100 %, avant bornage). Ce n'est pas la formule Elo
+ * logistique exacte de performance. Les parties sans Elo adverse connu sont ignorées.
  */
 function performanceFromGames(games: AnalyzedGame[]): { value: number | null; samples: number } {
   const rated = games.filter((game) => Number.isFinite(game.oppRating) && (game.oppRating ?? 0) > 0)
