@@ -173,6 +173,7 @@ Tempo progresse dans la bonne direction si :
 - Le suivi « tu as travaillé ce motif, en rates-tu moins depuis ? » compare, motif par motif, les occasions manquées avant et après le début de l'entraînement (seuils : 5 tentatives, 5 occasions de chaque côté, écart de 10 points).
 - Le bilan ouvre sur une priorité unique avec un exemple concret tiré des parties et un bouton « Travailler ça ».
 - Les moments clés (gaffes et erreurs du joueur, au plus 6 par partie) sont ré-analysés à profondeur 18 après la passe complète à profondeur 12 : meilleur coup, variante et mat forcé mieux qualifiés sans ralentir tout l'import. En cas d'échec du moteur, la partie garde la profondeur 12.
+- Le Bilan affiche une estimation du niveau réel, distincte de l'Elo affiché : moyenne pondérée de trois signaux (performance dans les parties rapides notées, note tactique des problèmes cotés Lichess, score contre les bots de niveau connu), chaque signal pesé par son volume de données. La marge d'incertitude rétrécit quand les données s'accumulent ; en dessous de trois observations par signal, il ne compte pas.
 - Reste à faire, dans l'ordre :
   1. Fiabiliser la détection tactique : compter déviation et attraction parmi les motifs repérés dans les parties (les détecteurs n'existent pas encore ; ils ne seront présentés que s'ils sont vérifiables).
   2. Bots d'entraînement plus lisibles sur le niveau, et adaptables aux défauts du joueur.
