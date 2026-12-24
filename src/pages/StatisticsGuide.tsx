@@ -5,6 +5,8 @@ import type { MsgKey } from '../i18n'
 const sections: { title: MsgKey; body: MsgKey }[] = [
   { title: 'statsGuide.reading.title', body: 'statsGuide.reading.body' },
   { title: 'statsGuide.sample.title', body: 'statsGuide.sample.body' },
+  { title: 'statsGuide.level.title', body: 'statsGuide.level.body' },
+  { title: 'statsGuide.levelSignals.title', body: 'statsGuide.levelSignals.body' },
   { title: 'statsGuide.rating.title', body: 'statsGuide.rating.body' },
   { title: 'bilan.stat.accuracy', body: 'statsGuide.accuracy.body' },
   { title: 'bilan.stat.blunders', body: 'statsGuide.blunders.body' },
