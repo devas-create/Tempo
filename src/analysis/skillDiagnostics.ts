@@ -14,6 +14,7 @@ import {
 } from './tacticalPatterns'
 import { detectSacrificeInLine, hasLineData, mateOpportunity } from './linePatterns'
 import { winPercent } from './winPercent'
+import { MAX_STORED_PV_PLIES } from './analyze'
 
 export type DiagnosticThemeId =
   | 'fork'
@@ -194,7 +195,7 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
         else if (costly) result.mate.missed += 1
       }
       // Sacrifice : trouvé seulement si le coup joué EST le coup de Stockfish (on ne connaît pas la ligne du coup joué).
-      if (detectSacrificeInLine(move.fen, move.bestPv, move.bestUci)) {
+      if (detectSacrificeInLine(move.fen, move.bestPv, move.bestUci, (move.bestPv?.length ?? 0) >= MAX_STORED_PV_PLIES)) {
         if (playedUci === move.bestUci) result.sacrifice.found += 1
         else if (costly) result.sacrifice.missed += 1
       }
