@@ -65,7 +65,11 @@ export function playUci(fen: string, uci?: string): MoveContext | null {
 export function isSafe(position: Chess, square: Square, color: Color): boolean {
   const attackers = position.attackers(square, other(color))
   if (attackers.length === 0) return true
-  if (position.attackers(square, color).length === 0) return false
+  const defenders = position.attackers(square, color)
+  if (defenders.length === 0) return false
+  // Plusieurs attaquants peuvent échanger successivement contre un seul défenseur.
+  // Sans analyse complète des échanges, on refuse ce cas plutôt que de déclarer la pièce sûre.
+  if (attackers.length > defenders.length) return false
   const piece = position.get(square)
   if (!piece) return true
   const cheapest = Math.min(...attackers.map((sq) => value(position.get(sq)?.type ?? 'k')))
