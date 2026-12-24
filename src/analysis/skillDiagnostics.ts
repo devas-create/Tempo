@@ -194,7 +194,7 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
         else if (costly) result.mate.missed += 1
       }
       // Sacrifice : trouvé seulement si le coup joué EST le coup de Stockfish (on ne connaît pas la ligne du coup joué).
-      if (detectSacrificeInLine(move.fen, move.bestPv)) {
+      if (detectSacrificeInLine(move.fen, move.bestPv, move.bestUci)) {
         if (playedUci === move.bestUci) result.sacrifice.found += 1
         else if (costly) result.sacrifice.missed += 1
       }
