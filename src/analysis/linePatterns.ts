@@ -61,6 +61,7 @@ export function detectSacrificeInLine(
   fen: string,
   pv: string[] | undefined,
   expectedFirstMove?: string,
+  pvTruncated = false,
 ): SacrificeCandidate | null {
   if (!pv || pv.length < 3 || (expectedFirstMove && pv[0] !== expectedFirstMove)) return null
   try {
@@ -81,7 +82,10 @@ export function detectSacrificeInLine(
       if (!playOn(chess, pv[i])) return null
     }
     const stillDown = start - balance() >= 2
-    if (!stillDown && !chess.isCheckmate()) return null
+    const checkmated = chess.isCheckmate()
+    // Une PV stockée tronquée ne prouve pas que le matériel ne sera jamais repris.
+    if (pvTruncated && !checkmated) return null
+    if (!stillDown && !checkmated) return null
     return { invested, square: mine.to }
   } catch {
     return null
