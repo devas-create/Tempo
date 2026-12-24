@@ -219,6 +219,13 @@ export function Bilan() {
                   </span>
                 )}
               </p>
+              {styleProfile.byColor.white && styleProfile.byColor.black && styleProfile.byColor.white !== styleProfile.byColor.black && (
+                <p className="muted" style={{ margin: '2px 0 0', fontSize: 14 }}>
+                  {t('style.card.byColor')
+                    .replace('{white}', t(`style.${styleProfile.byColor.white}` as MsgKey))
+                    .replace('{black}', t(`style.${styleProfile.byColor.black}` as MsgKey))}
+                </p>
+              )}
               <p className="muted" style={{ margin: '10px 0 8px', fontSize: 14 }}>
                 {t('style.card.about')}
               </p>

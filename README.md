@@ -57,7 +57,7 @@ public/engine/          moteur Stockfish
 |---|---|---|
 | `/` | Accueil | Saisie du pseudo Chess.com, démo |
 | `/import` | Import | Récupère les dernières parties rapides Chess.com et les analyse avec Stockfish (profondeur 12, puis 18 sur les moments clés). À l'ouverture du site, les nouvelles parties sont détectées et analysées automatiquement (au plus 3, une vérification toutes les 6 heures), avec un bandeau discret |
-| `/bilan` | Bilan | Profil du joueur : courbe d'Elo, estimation du niveau réel (parties + problèmes + bots), style de jeu déduit des parties (agressif, tacticien, positionnel, défensif, solide), radar de compétences, priorités, plan d'entraînement, tactique motif par motif (jouées / manquées) |
+| `/bilan` | Bilan | Profil du joueur : courbe d'Elo, estimation du niveau réel (parties + problèmes + bots), style de jeu déduit de tes décisions (pression sur le roi, volatilité, manœuvres, défense sous pression — séparément avec les Blancs et les Noirs), radar de compétences, priorités, plan d'entraînement, tactique motif par motif (jouées / manquées) |
 | `/parties` | Parties | Liste des parties analysées |
 | `/parties/:id` | Analyse | Rejouer une partie, courbe d'évaluation, moments clés (balayage tactile sur mobile), explications du coach, et transformation d'une erreur en exercice |
 | `/exercices` | Exercices | Entraînement sur tes propres erreurs et occasions tactiques manquées, avec suivi de progression et mesure du transfert vers tes parties |
