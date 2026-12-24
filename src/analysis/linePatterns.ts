@@ -57,13 +57,17 @@ export interface SacrificeCandidate {
  * dans les coups suivants (sauf s'il termine par un mat). Un simple échange (on prend, on est repris,
  * on reprend) n'est donc pas un sacrifice.
  */
-export function detectSacrificeInLine(fen: string, pv: string[] | undefined): SacrificeCandidate | null {
-  if (!pv || pv.length < 3) return null
+export function detectSacrificeInLine(
+  fen: string,
+  pv: string[] | undefined,
+  expectedFirstMove?: string,
+  pvTruncated = false,
+): SacrificeCandidate | null {
+  if (!pv || pv.length < 3 || (expectedFirstMove && pv[0] !== expectedFirstMove)) return null
   try {
     const chess = new Chess(fen)
     const me = chess.turn()
-    const enemy = me === 'w' ? 'b' : 'w'
-    const balance = () => material(chess, me) - material(chess, enemy)
+    const balance = () => material(chess, me) - material(chess, me === 'w' ? 'b' : 'w')
     const start = balance()
 
     const mine = playOn(chess, pv[0])
@@ -72,12 +76,16 @@ export function detectSacrificeInLine(fen: string, pv: string[] | undefined): Sa
     const invested = start - balance()
     if (invested < 2) return null
 
-    // Que se passe-t-il ensuite ? Si on reprend tout de suite le matériel, c'était un échange.
-    for (let i = 2; i < Math.min(pv.length, 4); i++) {
+    // Valide toute la PV : une recapture plus tardive ou une ligne incohérente
+    // ne doit pas être ignorée au seul motif qu'elle arrive après les premiers demi-coups.
+    for (let i = 2; i < pv.length; i++) {
       if (!playOn(chess, pv[i])) return null
     }
     const stillDown = start - balance() >= 2
-    if (!stillDown && !chess.isCheckmate()) return null
+    const checkmated = chess.isCheckmate()
+    // Une PV stockée tronquée ne prouve pas que le matériel ne sera jamais repris.
+    if (pvTruncated && !checkmated) return null
+    if (!stillDown && !checkmated) return null
     return { invested, square: mine.to }
   } catch {
     return null
