@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { Logo } from './Logo'
+import { AutoRefresh } from './AutoRefresh'
 
 const NAV_ICONS: Record<string, React.ReactNode> = {
   '/jouer': (
@@ -98,6 +99,7 @@ export function Layout() {
         </div>
       </header>
       <Outlet />
+      <AutoRefresh />
       <nav className="bottom-nav" aria-label="Navigation principale">
         {NAV_ITEMS.map((item) => (
           <NavLink key={item.to} to={item.to} className={navClass}>

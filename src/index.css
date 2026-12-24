@@ -132,3 +132,5 @@
 
 .bot-match-layout{grid-template-columns:minmax(0,1.35fr) minmax(260px,.8fr)}
 @media (max-width:760px){.bot-match-layout{grid-template-columns:minmax(0,1fr)}}
+
+.auto-refresh-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 16px;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:15px;max-width:min(92vw,520px)}
