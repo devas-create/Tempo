@@ -14,6 +14,8 @@ import { getSkillTheme } from '../analysis/skillTaxonomy'
 import { trainingDomainForExercise } from '../analysis/trainingPlan'
 import { buildPlayerProfile } from '../analysis/playerProfile'
 import { computeTacticalRatings } from '../analysis/tacticalRating'
+import { estimateRealLevel } from '../analysis/realLevel'
+import { loadBotGames } from '../data/botGames'
 import { LICHESS_ANGLE, PUZZLE_THEMES } from '../analysis/puzzleSelection'
 import { loadTrainingAttempts } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
@@ -57,6 +59,11 @@ export function Bilan() {
   // Motifs réellement observés, les faiblesses d'abord (récurrentes, puis isolées), puis par nombre d'occasions manquées.
   const evidenceRank = { recurring: 0, isolated: 1, insufficient: 2 } as const
   const tactical = useMemo(() => computeTacticalRatings(loadTrainingAttempts()), [])
+  // Estimation du niveau réel : parties rapides + problèmes cotés + parties contre les bots.
+  const realLevel = useMemo(
+    () => estimateRealLevel({ games, attempts: loadTrainingAttempts(), botGames: loadBotGames(), chesscomRapid: profile?.rapid ?? null }),
+    [games, profile],
+  )
   const tacticName = (theme: string) => getSkillTheme(theme)?.label[s.lang] ?? PUZZLE_THEMES.find((item) => item.angle === theme)?.[s.lang] ?? theme
   const tacticRows = metrics.skillDiagnostics
     .filter((item) => item.themeId !== 'hanging-piece' && item.opportunities > 0)
@@ -152,6 +159,43 @@ export function Bilan() {
           </Link>
         </div>
       </section>
+
+      {realLevel.estimate !== null && (
+        <section className="card" style={{ padding: '20px 22px' }}>
+          <span className="overline">{t('level.card.overline')}</span>
+          <h2 style={{ margin: '4px 0 2px', font: "700 24px/1.2 'Space Grotesk', sans-serif" }}>
+            {t('level.card.title')}
+          </h2>
+          <p style={{ margin: 0, fontSize: 30, fontWeight: 700 }}>
+            ≈ {realLevel.estimate}
+            <span className="muted" style={{ fontSize: 16, fontWeight: 400 }}> ± {realLevel.margin}</span>
+          </p>
+          {realLevel.gap !== null && (
+            <p className="muted" style={{ margin: '4px 0 0', fontSize: 15 }}>
+              {realLevel.gap > 40
+                ? t('level.card.gapAbove').replace('{n}', String(realLevel.gap))
+                : realLevel.gap < -40
+                  ? t('level.card.gapBelow').replace('{n}', String(Math.abs(realLevel.gap)))
+                  : t('level.card.gapEven')}
+            </p>
+          )}
+          <p className="muted" style={{ margin: '10px 0 8px', fontSize: 14 }}>
+            {t('level.card.about')}
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {realLevel.sources.filter((source) => source.value !== null).map((source) => (
+              <span key={source.key} className="chip">
+                {t(`level.source.${source.key}` as MsgKey)} · {source.samples} · ≈ {source.value}
+              </span>
+            ))}
+          </div>
+          {realLevel.confidence !== 'solid' && (
+            <p className="muted" style={{ margin: '10px 0 0', fontSize: 13 }}>
+              {t('level.card.provisional')}
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="stat-row">
         {statCards.map((c) => (
