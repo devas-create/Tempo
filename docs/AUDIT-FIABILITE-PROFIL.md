@@ -100,3 +100,10 @@ C'est un signal descriptif, pas une preuve de causalité : d'autres facteurs peu
 3. Étudier en priorité la comparabilité des scores avant d'affiner le classement inter-domaines ou le dosage du plan.
 4. Développer des mesures dédiées pour les domaines encore non mesurés, plutôt que leur attribuer des valeurs de substitution.
 5. Évaluer les changements sur des tests synthétiques et des données variées ; aucune validation manuelle de l'utilisateur ne doit être requise.
+
+## Vérification complémentaire du niveau estimé (24 décembre 2026)
+
+Le calcul de performance à partir des parties notées utilise une correction linéaire :
+`Elo moyen adverse + 400 × (2 × taux de score − 1)`. Cette formule est une approximation bornée, pas la formule logistique Elo exacte de performance. Elle est cohérente avec les tests actuels (8 points sur 15 contre des adversaires à 1500 donnent 1527), mais son libellé ne doit pas laisser croire à une conversion Elo standard. Le calcul n'a pas été modifié : seule sa description est précisée afin de ne pas changer arbitrairement l'estimation affichée.
+
+Les signaux issus des parties, des bots et des problèmes cotés restent des indicateurs de performance hétérogènes. Leur moyenne pondérée est une estimation interne Tempo, pas un classement officiel ni une mesure étalonnée universellement.
