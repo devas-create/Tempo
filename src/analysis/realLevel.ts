@@ -15,7 +15,7 @@ export interface LevelSource {
   key: LevelSourceKey
   /** Note estimée par ce signal seul, ou null si l'échantillon est trop petit. */
   value: number | null
-  /** Nombre d'observations exploitables (parties notées, problèmes cotés, parties de bots). */
+  /** Nombre d'observations exploitables (parties notées, parties de bots). */
   samples: number
   /** Poids de confiance 0–1 : croît avec le nombre d'observations, plafonné. */
   weight: number
@@ -49,24 +49,44 @@ function sampleWeight(samples: number, full: number, decent: number, minimal: nu
 }
 
 /**
- * Note de performance d'un ensemble de parties contre des adversaires notés :
- * moyenne des Elo adverses corrigée par une approximation linéaire du score
- * (±400 points entre 0 % et 100 %, avant bornage). Ce n'est pas la formule Elo
- * logistique exacte de performance. Les parties sans Elo adverse connu sont ignorées.
+ * Estime la performance qui égalise le score observé et le score attendu Elo
+ * moyen contre chaque adversaire. La résolution numérique évite l'approximation
+ * linéaire et prend en compte les différences de classement entre adversaires.
+ *
+ * Pour garder une estimation finie sur les petits échantillons parfaits/nuls,
+ * le score observé est borné à la performance correspondant à ±400 Elo de la
+ * moyenne des adversaires. Les parties sans Elo adverse connu sont ignorées.
  */
 function performanceFromGames(games: AnalyzedGame[]): { value: number | null; samples: number } {
   const rated = games.filter((game) => Number.isFinite(game.oppRating) && (game.oppRating ?? 0) > 0)
   if (rated.length === 0) return { value: null, samples: 0 }
-  const avgOpp = rated.reduce((sum, game) => sum + (game.oppRating ?? 0), 0) / rated.length
+
+  const averageOpponent = rated.reduce((sum, game) => sum + (game.oppRating ?? 0), 0) / rated.length
   const score = rated.reduce((sum, game) => sum + (game.result === 'win' ? 1 : game.result === 'draw' ? 0.5 : 0), 0)
-  const value = clampRating(avgOpp + 400 * (2 * score - rated.length) / rated.length)
-  return { value, samples: rated.length }
+  const minScore = 1 / (1 + 10 ** (400 / 400))
+  const maxScore = 1 - minScore
+  const targetScore = Math.min(maxScore, Math.max(minScore, score / rated.length))
+
+  const expectedScore = (rating: number) => rated.reduce((sum, game) => {
+    const opponent = game.oppRating ?? averageOpponent
+    return sum + 1 / (1 + 10 ** ((opponent - rating) / 400))
+  }, 0) / rated.length
+
+  let low = 400
+  let high = 3000
+  for (let iteration = 0; iteration < 60; iteration += 1) {
+    const middle = (low + high) / 2
+    if (expectedScore(middle) < targetScore) low = middle
+    else high = middle
+  }
+
+  return { value: clampRating((low + high) / 2), samples: rated.length }
 }
 
 /**
  * Note issue des parties contre les bots : pour chaque difficulté, on inverse la
  * formule de score attendue (E = 1 / (1 + 10^((Rbot − R)/400))) avec le score observé.
- * Un échantillon parfait ou nul est borné à ±400 du bot, comme en performance.
+ * Un échantillon parfait ou nul est borné à ±676 du bot (score borné à 2–98 %).
  */
 function performanceFromBots(botGames: BotGameRecord[]): { value: number | null; samples: number } {
   const byDifficulty = new Map<string, { score: number; games: number; elo: number }>()
@@ -98,8 +118,7 @@ function clampRating(value: number): number {
  * Estimation du niveau réel : moyenne pondérée des signaux disponibles, chacun
  * corrigé par sa confiance. Seuls des signaux sur une échelle comparable à l'Elo
  * de jeu y entrent : les parties rapides notées et les bots de niveau connu. La
- * note des problèmes Lichess mesure une autre échelle (sans horloge, position
- * déjà favorable) et reste affichée à part, jamais fondue dans cette estimation.
+ * note des problèmes Lichess mesure une autre échelle et reste affichée à part.
  */
 export function estimateRealLevel(input: RealLevelInput): RealLevelEstimate {
   const gamesSignal = performanceFromGames(input.games)
