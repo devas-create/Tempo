@@ -1220,6 +1220,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       : undefined
   const bestLabel = best?.san ?? input.bestSan ?? input.bestUci ?? ''
   const afterGame = played ? playQuiet(input.fen, played) : null
+  const bestGame = best ? playQuiet(input.fen, best) : null
   const afterFen = afterGame?.fen() ?? input.fen
   const myColor: 'w' | 'b' = input.color === 'white' ? 'w' : 'b'
   const facts: ExplanationFact[] = []
@@ -1249,8 +1250,8 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       if (playedFork) {
         addFact(
           lang === 'fr'
-            ? `Fourchette ! Ton coup attaque à la fois ${playedFork.map((target) => targetLabel(lang, target)).join(' et ')} : l’adversaire ne pourra en sauver qu’une.`
-            : `Fork! Your move attacks both ${playedFork.map((target) => targetLabel(lang, target)).join(' and ')}: your opponent can only save one.`,
+            ? `Fourchette ! Ton coup attaque à la fois ${playedFork.map((target) => targetLabel(lang, target)).join(' et ')} : ce qui crée deux menaces simultanées.`
+            : `Fork! Your move attacks both ${playedFork.map((target) => targetLabel(lang, target)).join(' and ')}: creating two simultaneous threats.`,
           'fork',
         )
       }
@@ -1298,8 +1299,8 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       if (afterGame && !played.san.includes('#') && kingNoAir(afterGame.fen(), otherColor(myColor))) {
         addFact(
           lang === 'fr'
-            ? 'Le roi adverse est étouffé : toutes ses cases de fuite sont bloquées ou contrôlées. C’est le moment de chercher un coup forcé — un cavalier ou un échec peut suffire au mat.'
-            : 'The enemy king is smothered: every escape square is blocked or covered. Time to look for a forcing move — a knight or a check may be enough for mate.',
+            ? 'Le roi adverse manque de cases de fuite : elles sont occupées ou contrôlées. Cela peut créer des motifs d’attaque, mais ne signifie pas à lui seul qu’un mat existe.'
+            : 'The enemy king has few escape squares: they are occupied or controlled. This can create attacking chances, but does not by itself mean mate is available.',
           'kingAttack',
         )
       }
@@ -1378,7 +1379,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
         addFact(lang === 'fr' ? 'La promotion se concrétise : bon calcul.' : 'The promotion is coming: well calculated.', 'promotion')
       }
       if (played.captured) {
-        addFact(lang === 'fr' ? `Bonne prise : ${aPiece(lang, played.captured)} adverse tombe sans contrepartie.` : `Good capture: you win ${aPiece(lang, played.captured)} for free.`, 'goodMove')
+        addFact(lang === 'fr' ? `Tu prends ${aPiece(lang, played.captured)} adverse. Vérifie tout de même les possibilités de reprise et les conséquences de l’échange.` : `You capture ${aPiece(lang, played.captured)}. Still check for recaptures and the consequences of the exchange.`, 'goodMove')
         const beforeDiff = materialBalancePawns(input.fen, myColor)
         if (favorableTrade(played, beforeDiff)) {
           addFact(
@@ -1532,9 +1533,9 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     // 4b. Enfilade ratée.
     if (best) {
       const skewer = detectSkewerAfterMove(input.fen, `${best.from}${best.to}${best.promotion ?? ''}`)
-      if (skewer && afterGame) {
-        const front = afterGame.get(skewer.front as Square)
-        const back = afterGame.get(skewer.back as Square)
+      if (skewer && bestGame) {
+        const front = bestGame.get(skewer.front as Square)
+        const back = bestGame.get(skewer.back as Square)
         addFact(
           lang === 'fr'
             ? `${bestLabel} était une enfilade : ta pièce attaquait ${front ? aPiece(lang, front.type) : 'une pièce'} en ${skewer.front}, avec ${back ? aPiece(lang, back.type) : 'une pièce'} en ${skewer.back} derrière — si l'une s'écarte, l'autre tombe.`
@@ -1547,8 +1548,8 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     // 4c. Attaque à la découverte ratée.
     if (best) {
       const discovered = detectDiscoveredAttackAfterMove(input.fen, `${best.from}${best.to}${best.promotion ?? ''}`)
-      if (discovered && afterGame && discovered.targets.length > 0) {
-        const target = afterGame.get(discovered.targets[0] as Square)
+      if (discovered && bestGame && discovered.targets.length > 0) {
+        const target = bestGame.get(discovered.targets[0] as Square)
         addFact(
           lang === 'fr'
             ? `${bestLabel} était une attaque à la découverte : ta pièce se dégageait et en révélait une autre qui frappait ${target ? aPiece(lang, target.type) : 'une pièce'} adverse en ${discovered.targets[0]}.`
@@ -1562,8 +1563,8 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     if (best?.captured && !played?.captured) {
       addFact(
         lang === 'fr'
-          ? `Il y avait une prise gagnante : ${bestLabel} prenait ${aPiece(lang, best.captured)}.`
-          : `There was a winning capture: ${bestLabel} took ${aPiece(lang, best.captured)}.`,
+          ? `Le moteur préférait ${bestLabel}, qui prenait ${aPiece(lang, best.captured)}.`
+          : `The engine preferred ${bestLabel}, which captured ${aPiece(lang, best.captured)}.`,
         'hanging',
       )
     } else if (best?.captured && played?.captured && PIECE_VALUE[best.captured] > PIECE_VALUE[played.captured]) {
