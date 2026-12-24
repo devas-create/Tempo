@@ -62,7 +62,7 @@ public/engine/          moteur Stockfish
 | `/parties/:id` | Analyse | Rejouer une partie, courbe d'évaluation, moments clés (balayage tactile sur mobile), explications du coach, et transformation d'une erreur en exercice |
 | `/exercices` | Exercices | Entraînement sur tes propres erreurs et occasions tactiques manquées, avec suivi de progression et mesure du transfert vers tes parties |
 | `/puzzles` | Problèmes | Problèmes Lichess choisis d'après tes faiblesses, avec flèche du coup précédent et échiquier libre après la fin |
-| `/jouer` | Jouer | Parties contre des bots Stockfish de styles variés, avec objectifs d'entraînement ciblés sur tes points faibles et mode coach |
+| `/jouer` | Jouer | Parties contre des bots Stockfish de styles variés, avec objectifs d'entraînement ciblés sur tes points faibles et mode coach. Le niveau conseillé vient de ton niveau réel estimé (ajusté par tes résultats), et le mode adaptatif recalcule à chaque partie le défaut à faire travailler en alternant tes points faibles |
 | `/ouvertures` | Ouvertures | Comment tu démarres tes parties et où apparaissent tes premières erreurs |
 | `/concepts` | Concepts | Fiches concepts (tactique, position, finales) |
 | `/reglages` | Réglages | Langue, thème, ton du coach, classement visé, échiquier |
