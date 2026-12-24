@@ -48,8 +48,8 @@ try {
     ...Array.from({ length: 7 }, () => game('loss', 1500)),
   ]
   const onlyGames = realLevel.estimateRealLevel({ games, botGames: [] })
-  equal(onlyGames.sources.find((s) => s.key === 'games').value, 1524, 'performance logistique à 8/15 contre des 1500')
-  equal(onlyGames.estimate, 1524, 'seul signal actif : il porte seul l’estimation')
+  equal(onlyGames.sources.find((s) => s.key === 'games').value, 1523, 'performance logistique à 8/15 contre des 1500')
+  equal(onlyGames.estimate, 1523, 'seul signal actif : il porte seul l’estimation')
   equal(onlyGames.confidence, 'provisional', '15 parties pesant 1.0 restent sous le seuil « solide »')
   equal(onlyGames.margin, 290, 'la marge reflète le poids total')
 
@@ -73,7 +73,7 @@ try {
   const zero = realLevel.estimateRealLevel({ games: Array.from({ length: 3 }, () => game('loss', 1500)), botGames: [] })
   equal(zero.estimate, 1100, 'trois défaites ne descendent pas sous -400 de la moyenne adverse')
 
-  // 5. Bots : deux difficultés, score parfait contre l’une, nul contre l’autre.
+  // 5. Bots : deux difficultés, score parfait contre l’une et défaites contre l’autre.
   const bots = [
     ...Array.from({ length: 4 }, () => botGame('beginner', 'win')),
     ...Array.from({ length: 4 }, () => botGame('strong', 'loss')),
@@ -81,16 +81,17 @@ try {
   const onlyBots = realLevel.estimateRealLevel({ games: [], botGames: bots })
   const botsSource = onlyBots.sources.find((s) => s.key === 'bots')
   equal(botsSource.samples, 8, 'huit parties de bots comptent')
-  equal(botsSource.value, 1400, 'score parfait à 800 et nul à 2000 donnent 1400')
+  equal(botsSource.value, 1400, 'victoires contre bot 800 et défaites contre bot 2000 donnent 1400')
 
   // 6. Combinaison : deux signaux sur la même échelle, l’estimation reste entre eux.
   const blended = realLevel.estimateRealLevel({ games, botGames: bots, chesscomRapid: 1400 })
   const values = blended.sources.filter((s) => s.value !== null).map((s) => s.value)
   ok(blended.estimate >= Math.min(...values) && blended.estimate <= Math.max(...values), 'l’estimation combinée reste entre les signaux')
-  equal(blended.estimate, 1473, 'parties 1524 (poids 1) et bots 1400 (poids 0.7) : moyenne pondérée 1473')
+  equal(blended.estimate, 1472, 'parties 1523 (poids 1) et bots 1400 (poids 0.7) : moyenne pondérée 1472')
   ok(Number.isFinite(blended.margin) && blended.margin >= 70 && blended.margin <= 420, 'la marge reste dans ses bornes')
   equal(blended.gap, blended.estimate - 1400, 'l’écart avec l’Elo Chess.com est calculé')
   equal(blended.confidence, 'fair', 'parties pleines + bots à 0.7 : confiance honnête')
+  equal(blended.margin, 199, 'la marge diminue avec deux sources concordantes')
 
   // 7. Les puzzles ne sont jamais un signal de l’estimation : échelle Lichess ≠ Chess.com.
   equal(blended.sources.length, 2, 'seuls « games » et « bots » sont des sources')
