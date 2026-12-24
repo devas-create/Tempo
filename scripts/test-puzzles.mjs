@@ -58,6 +58,21 @@ try {
   const fetched = await data.fetchNextPuzzle('fork', 'harder')
   equal(fetched.fen, scholarFen, 'une réponse valide doit produire un problème')
   check(requested.includes('angle=fork') && requested.includes('difficulty=harder'), 'le thème et la difficulté doivent être demandés')
+
+  // 3. Un problème déjà résolu ne doit jamais être renvoyé comme nouvel exercice.
+  let puzzleFetches = 0
+  mockFetch(async () => {
+    puzzleFetches += 1
+    const id = puzzleFetches === 1 ? 'p1' : 'p2'
+    return new Response(JSON.stringify(response(truncated, 5, ['h5f7']).replace ? {} : { game: { id: 'abc', pgn: truncated }, puzzle: { id, rating: 1432, plays: 10, solution: ['h5f7'], themes: ['mate'], initialPly: 5 } }), { status: 200 })
+  })
+  const unseen = await data.fetchNextUnseenPuzzle('fork', 'normal', new Set(['p1']))
+  equal(unseen.id, 'p2', 'un problème déjà résolu doit être ignoré au profit du suivant')
+  equal(puzzleFetches, 2, 'une seconde demande doit être faite après un doublon')
+  mockFetch(async () => new Response(JSON.stringify({ game: { id: 'abc', pgn: truncated }, puzzle: { id: 'p1', rating: 1432, plays: 10, solution: ['h5f7'], themes: ['mate'], initialPly: 5 } }), { status: 200 }))
+  let repeatedCode = 'ok'
+  try { await data.fetchNextUnseenPuzzle('fork', 'normal', new Set(['p1']), undefined, 2) } catch (error) { repeatedCode = error.code }
+  equal(repeatedCode, 'repeated', 'si Lichess ne renvoie que des problèmes déjà résolus, un état explicite doit être renvoyé')
   const codeOf = async () => {
     try { await data.fetchNextPuzzle('fork', 'normal'); return 'ok' } catch (error) { return error.code }
   }
