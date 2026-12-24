@@ -1,7 +1,5 @@
 import type { AnalyzedGame } from '../data/games'
-import type { TrainingAttempt } from '../data/trainingProgress'
 import type { BotGameRecord } from '../data/botGames'
-import { computeTacticalRatings } from './tacticalRating'
 
 /** Elo de référence des bots, aligné sur l'affichage de l'écran Jouer. */
 export const BOT_ELO: Record<string, number> = {
@@ -11,7 +9,7 @@ export const BOT_ELO: Record<string, number> = {
   strong: 2000,
 }
 
-export type LevelSourceKey = 'games' | 'puzzles' | 'bots'
+export type LevelSourceKey = 'games' | 'bots'
 
 export interface LevelSource {
   key: LevelSourceKey
@@ -38,7 +36,6 @@ export interface RealLevelEstimate {
 
 export interface RealLevelInput {
   games: AnalyzedGame[]
-  attempts: TrainingAttempt[]
   botGames: BotGameRecord[]
   chesscomRapid?: number | null
 }
@@ -93,28 +90,20 @@ function performanceFromBots(botGames: BotGameRecord[]): { value: number | null;
   return { value: Math.round(weightedSum / totalGames), samples: totalGames }
 }
 
-/** Note tactique issue des problèmes cotés Lichess, fiable seulement au-delà de dix essais. */
-function performanceFromPuzzles(attempts: TrainingAttempt[]): { value: number | null; samples: number } {
-  const rated = attempts.filter((attempt) => Number.isFinite(attempt.puzzleRating))
-  if (rated.length < 10) return { value: null, samples: rated.length }
-  const overall = computeTacticalRatings(rated).overall
-  if (!overall) return { value: null, samples: rated.length }
-  return { value: overall.rating, samples: rated.length }
-}
-
 function clampRating(value: number): number {
   return Math.round(Math.min(3000, Math.max(400, value)))
 }
 
 /**
  * Estimation du niveau réel : moyenne pondérée des signaux disponibles, chacun
- * corrigé par sa confiance. L'Elo affiché mesure une population ; cette estimation
- * mesure ce que les observations de ce joueur disent de son niveau.
+ * corrigé par sa confiance. Seuls des signaux sur une échelle comparable à l'Elo
+ * de jeu y entrent : les parties rapides notées et les bots de niveau connu. La
+ * note des problèmes Lichess mesure une autre échelle (sans horloge, position
+ * déjà favorable) et reste affichée à part, jamais fondue dans cette estimation.
  */
 export function estimateRealLevel(input: RealLevelInput): RealLevelEstimate {
   const gamesSignal = performanceFromGames(input.games)
   const botsSignal = performanceFromBots(input.botGames)
-  const puzzlesSignal = performanceFromPuzzles(input.attempts)
 
   const sources: LevelSource[] = [
     {
@@ -128,12 +117,6 @@ export function estimateRealLevel(input: RealLevelInput): RealLevelEstimate {
       value: botsSignal.value,
       samples: botsSignal.samples,
       weight: botsSignal.value === null ? 0 : sampleWeight(botsSignal.samples, 15, 8, 3),
-    },
-    {
-      key: 'puzzles',
-      value: puzzlesSignal.value,
-      samples: puzzlesSignal.samples,
-      weight: puzzlesSignal.value === null ? 0 : sampleWeight(puzzlesSignal.samples, 60, 30, 10),
     },
   ]
 

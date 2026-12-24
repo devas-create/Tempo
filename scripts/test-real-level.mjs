@@ -1,4 +1,4 @@
-// Tests de l'estimation du niveau réel (signals parties, problèmes, bots).
+// Tests de l'estimation du niveau réel (signaux parties rapides et bots ; puzzles exclus).
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 
@@ -41,29 +41,20 @@ try {
     pgn: '*',
     moves: [],
   })
-  const attempt = (puzzleRating, outcome) => ({
-    id: `a${Math.random()}`,
-    exerciseId: 'e',
-    theme: 'fork',
-    outcome,
-    hintUsed: false,
-    completedAt: 0,
-    puzzleRating,
-  })
 
   // 1. Parties seules : performance = moyenne Elo adverse corrigée par le score.
   const games = [
     ...Array.from({ length: 8 }, () => game('win', 1500)),
     ...Array.from({ length: 7 }, () => game('loss', 1500)),
   ]
-  const onlyGames = realLevel.estimateRealLevel({ games, attempts: [], botGames: [] })
+  const onlyGames = realLevel.estimateRealLevel({ games, botGames: [] })
   equal(onlyGames.sources.find((s) => s.key === 'games').value, 1527, 'performance à 8/15 contre des 1500')
   equal(onlyGames.estimate, 1527, 'seul signal actif : il porte seul l’estimation')
   equal(onlyGames.confidence, 'provisional', '15 parties pesant 1.0 restent sous le seuil « solide »')
   equal(onlyGames.margin, 290, 'la marge reflète le poids total')
 
   // 2. Sans Elo adverse connu, les parties ne comptent pas comme des adversaires 0.
-  const unrated = realLevel.estimateRealLevel({ games: [game('win', undefined), game('loss', undefined)], attempts: [], botGames: [] })
+  const unrated = realLevel.estimateRealLevel({ games: [game('win', undefined), game('loss', undefined)], botGames: [] })
   equal(unrated.estimate, null, 'aucune partie notée : estimation impossible')
   equal(unrated.confidence, 'insufficient', 'confiance insuffisante sans données')
 
@@ -72,33 +63,32 @@ try {
     ...Array.from({ length: 4 }, () => botGame('beginner', 'win')),
     ...Array.from({ length: 4 }, () => botGame('strong', 'loss')),
   ]
-  const onlyBots = realLevel.estimateRealLevel({ games: [], attempts: [], botGames: bots })
+  const onlyBots = realLevel.estimateRealLevel({ games: [], botGames: bots })
   const botsSource = onlyBots.sources.find((s) => s.key === 'bots')
   equal(botsSource.samples, 8, 'huit parties de bots comptent')
   equal(botsSource.value, 1400, 'score parfait à 800 et nul à 2000 donnent 1400 (±676 bornés)')
 
-  // 4. Combinaison : l’estimation reste dans les bornes des signaux, tirée vers les signaux sûrs.
-  const attempts = Array.from({ length: 30 }, (_, i) => attempt(1600, i % 2 === 0 ? 'independent' : 'solution'))
-  const blended = realLevel.estimateRealLevel({ games, attempts, botGames: bots, chesscomRapid: 1400 })
+  // 4. Combinaison : deux signaux sur la même échelle, l’estimation reste entre eux.
+  const blended = realLevel.estimateRealLevel({ games, botGames: bots, chesscomRapid: 1400 })
   const values = blended.sources.filter((s) => s.value !== null).map((s) => s.value)
   ok(blended.estimate >= Math.min(...values) && blended.estimate <= Math.max(...values), 'l’estimation combinée reste entre les signaux')
+  equal(blended.estimate, 1475, 'parties 1527 (poids 1) et bots 1400 (poids 0.7 à 8 parties) : moyenne pondérée 1475')
   ok(Number.isFinite(blended.margin) && blended.margin >= 70 && blended.margin <= 420, 'la marge reste dans ses bornes')
   equal(blended.gap, blended.estimate - 1400, 'l’écart avec l’Elo Chess.com est calculé')
-  ok(blended.confidence === 'fair' || blended.confidence === 'solid', 'trois signaux donnent une confiance correcte')
+  equal(blended.confidence, 'fair', 'parties pleines + bots à 0.7 : confiance honnête')
 
-  // 5. Les problèmes sous-dix essais ne comptent pas (note encore trop instable).
-  const fewPuzzles = realLevel.estimateRealLevel({ games: [], attempts: Array.from({ length: 9 }, () => attempt(1600, 'independent')), botGames: [] })
-  equal(fewPuzzles.sources.find((s) => s.key === 'puzzles').value, null, 'neuf problèmes cotés : signal ignoré')
-  equal(fewPuzzles.estimate, null, 'rien d’autre : pas d’estimation')
+  // 5. Les puzzles ne sont jamais un signal de l’estimation : échelle Lichess ≠ Chess.com.
+  equal(blended.sources.length, 2, 'seuls « games » et « bots » sont des sources')
+  ok(!blended.sources.some((s) => s.key === 'puzzles'), 'aucune source « puzzles »')
 
   // 6. Une estimation légère est provisoire, pas solide : une seule source courte.
-  const light = realLevel.estimateRealLevel({ games: [], attempts: [], botGames: Array.from({ length: 3 }, () => botGame('casual', 'win')) })
+  const light = realLevel.estimateRealLevel({ games: [], botGames: Array.from({ length: 3 }, () => botGame('casual', 'win')) })
   equal(light.estimate, 1876, 'trois victoires contre le bot 1200 plafonnent à 1200 + 676')
   equal(light.confidence, 'provisional', 'une seule source courte reste provisoire')
   equal(light.margin, 362, 'la marge est large sur un échantillon minuscule')
 
   // 7. Moins de trois observations : aucun signal exploitable, estimation refusée.
-  const tiny = realLevel.estimateRealLevel({ games: [], attempts: [], botGames: [botGame('casual', 'win')] })
+  const tiny = realLevel.estimateRealLevel({ games: [], botGames: [botGame('casual', 'win')] })
   equal(tiny.estimate, null, 'une seule partie de bot ne produit pas d’estimation')
   equal(tiny.confidence, 'insufficient', 'confiance insuffisante')
 

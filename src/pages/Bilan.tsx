@@ -21,6 +21,10 @@ import { LICHESS_ANGLE, PUZZLE_THEMES } from '../analysis/puzzleSelection'
 import { loadTrainingAttempts } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
 
+function fmtPct(value: number | null): string {
+  return value === null ? '—' : `${Math.round(value * 100)} %`
+}
+
 export function Bilan() {
   const { s, t } = useSettings()
   const games = useMemo(() => loadGames().filter((game) => game.timeClass === 'rapid').slice().sort((a, b) => +new Date(b.date) - +new Date(a.date)), [])
@@ -62,7 +66,7 @@ export function Bilan() {
   const tactical = useMemo(() => computeTacticalRatings(loadTrainingAttempts()), [])
   // Estimation du niveau réel : parties rapides + problèmes cotés + parties contre les bots.
   const realLevel = useMemo(
-    () => estimateRealLevel({ games, attempts: loadTrainingAttempts(), botGames: loadBotGames(), chesscomRapid: profile?.rapid ?? null }),
+    () => estimateRealLevel({ games, botGames: loadBotGames(), chesscomRapid: profile?.rapid ?? null }),
     [games, profile],
   )
   // Profil de style : déduit des parties (échecs, prises, volatilité, longueur, remontées).
@@ -209,6 +213,13 @@ export function Bilan() {
           <h2 style={{ margin: '4px 0 2px', font: "700 24px/1.2 'Space Grotesk', sans-serif" }}>
             {t('style.card.title')}
           </h2>
+          <p className="muted" style={{ margin: '10px 0 8px', fontSize: 14 }}>
+            {t('style.card.measures')
+              .replace('{pressure}', fmtPct(styleProfile.features.pressureRate))
+              .replace('{checks}', fmtPct(styleProfile.features.checkRate))
+              .replace('{captures}', fmtPct(styleProfile.features.captureRate))
+              .replace('{swing}', styleProfile.features.swing === null ? '—' : String(Math.round(styleProfile.features.swing)))}
+          </p>
           {styleProfile.dominant ? (
             <>
               <p style={{ margin: 0, fontSize: 28, fontWeight: 700 }}>
@@ -219,6 +230,13 @@ export function Bilan() {
                   </span>
                 )}
               </p>
+              {styleProfile.byColor.white && styleProfile.byColor.black && styleProfile.byColor.white !== styleProfile.byColor.black && (
+                <p className="muted" style={{ margin: '2px 0 0', fontSize: 14 }}>
+                  {t('style.card.byColor')
+                    .replace('{white}', t(`style.${styleProfile.byColor.white}` as MsgKey))
+                    .replace('{black}', t(`style.${styleProfile.byColor.black}` as MsgKey))}
+                </p>
+              )}
               <p className="muted" style={{ margin: '10px 0 8px', fontSize: 14 }}>
                 {t('style.card.about')}
               </p>

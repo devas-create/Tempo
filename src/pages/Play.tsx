@@ -10,7 +10,6 @@ import { buildTrainingRecommendations } from '../analysis/trainingRecommendation
 import { detectSkillDiagnostics, type DiagnosticThemeId } from '../analysis/skillDiagnostics'
 import { pickAutoTheme, suggestBotLevel } from '../analysis/adaptiveBots'
 import { estimateRealLevel } from '../analysis/realLevel'
-import { loadTrainingAttempts } from '../data/trainingProgress'
 import { detectForkAfterMove } from '../analysis/tacticalThemes'
 import { detectPinsAfterMove } from '../analysis/tacticalPins'
 import { detectDiscoveredAttackAfterMove, detectSkewerAfterMove } from '../analysis/tacticalPatterns'
@@ -231,7 +230,7 @@ export function Play() {
 
   // Estimation du niveau réel (parties + problèmes + bots) : elle pilote le niveau de bot conseillé.
   const levelEstimate = useMemo<number | null>(
-    () => estimateRealLevel({ games: loadGames().filter((game) => game.timeClass === 'rapid'), attempts: loadTrainingAttempts(), botGames: history, chesscomRapid: null }).estimate,
+    () => estimateRealLevel({ games: loadGames().filter((game) => game.timeClass === 'rapid'), botGames: history, chesscomRapid: null }).estimate,
     [history],
   )
   const recommendedLevel = useMemo<Difficulty>(() => suggestBotLevel(levelEstimate, history), [levelEstimate, history])
