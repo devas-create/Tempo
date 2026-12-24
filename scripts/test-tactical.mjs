@@ -253,6 +253,7 @@ try {
   equal(line.detectSacrificeInLine(sacPosition, ['e1d2', 'e8f7', 'g5f7', 'a8a2'], 'g5f7'), null, 'une PV qui ne commence pas par le meilleur coup annoncé ne doit pas produire de sacrifice')
   equal(line.detectSacrificeInLine(sacPosition, ['g5f7', 'e8f7', 'e1d2', 'a8a2', 'zz'], 'g5f7'), null, 'une PV illégale après les premiers demi-coups doit être rejetée')
   equal(line.detectSacrificeInLine(sacPosition, ['g5f7', 'e8f7', 'e1d2', 'a8a2'], 'e1d2'), null, 'le premier coup de la PV doit correspondre au meilleur coup annoncé')
+  equal(line.detectSacrificeInLine(sacPosition, sacPv, 'g5f7', true), null, 'une PV tronquée ne doit pas suffire à affirmer un sacrifice sans mat')
 
   const lineGame = ({ id = 'line', fen, bestUci, playedUci, bestPv = [bestUci], bestMate = null, afterMate = null, costly = true, color = 'white' }) => ({
     id,
