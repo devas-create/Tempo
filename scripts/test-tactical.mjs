@@ -58,6 +58,11 @@ try {
   equal(patterns.detectPromotionAfterMove(promotionPosition, 'a7a8k'), false, 'un suffixe de promotion invalide doit être rejeté')
   equal(patterns.detectPromotionAfterMove(start, 'e2e4'), false, 'un coup ordinaire ne doit pas être une promotion')
 
+  // Une pièce attaquée par deux tours et défendue par une seule tour n'est pas sûre :
+  // après une prise et une reprise, la seconde tour gagne le défenseur.
+  const overloadedDefense = new (await import('chess.js')).Chess('k2r4/8/8/8/r2N3R/8/8/7K b - - 0 1')
+  equal(patterns.isSafe(overloadedDefense, 'd4', 'w'), false, 'deux attaquants contre un défenseur ne doivent pas être considérés comme sûrs')
+
   // 4. Fourchette : cavalier d5 attaque le roi b6 et la dame e7.
   const forkPosition = '8/4q3/1k6/8/8/2N5/8/K7 w - - 0 1'
   const fork = themes.detectForkAfterMove(forkPosition, 'c3d5')
