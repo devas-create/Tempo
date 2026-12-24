@@ -21,6 +21,10 @@ import { LICHESS_ANGLE, PUZZLE_THEMES } from '../analysis/puzzleSelection'
 import { loadTrainingAttempts } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
 
+function fmtPct(value: number | null): string {
+  return value === null ? '—' : `${Math.round(value * 100)} %`
+}
+
 export function Bilan() {
   const { s, t } = useSettings()
   const games = useMemo(() => loadGames().filter((game) => game.timeClass === 'rapid').slice().sort((a, b) => +new Date(b.date) - +new Date(a.date)), [])
@@ -209,6 +213,13 @@ export function Bilan() {
           <h2 style={{ margin: '4px 0 2px', font: "700 24px/1.2 'Space Grotesk', sans-serif" }}>
             {t('style.card.title')}
           </h2>
+          <p className="muted" style={{ margin: '10px 0 8px', fontSize: 14 }}>
+            {t('style.card.measures')
+              .replace('{pressure}', fmtPct(styleProfile.features.pressureRate))
+              .replace('{checks}', fmtPct(styleProfile.features.checkRate))
+              .replace('{captures}', fmtPct(styleProfile.features.captureRate))
+              .replace('{swing}', styleProfile.features.swing === null ? '—' : String(Math.round(styleProfile.features.swing)))}
+          </p>
           {styleProfile.dominant ? (
             <>
               <p style={{ margin: 0, fontSize: 28, fontWeight: 700 }}>

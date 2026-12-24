@@ -19,6 +19,8 @@ export interface PlayerStyleProfile {
   games: number
   /** Moins de cinq parties exploitables : le profil reste volontairement muet. */
   sufficient: boolean
+  /** Mesures brutes agrégées, affichées pour la transparence du calcul. */
+  features: StyleFeaturesSummary
 }
 
 export const PLAYER_STYLES: PlayerStyleId[] = ['aggressive', 'tactical', 'positional', 'defensive', 'solid']
@@ -30,7 +32,7 @@ const CHECK_RATE: Anchor = [0.03, 0.12]
 const CAPTURE_RATE: Anchor = [0.16, 0.32]
 const PRESSURE_RATE: Anchor = [0.06, 0.35]
 const SWING: Anchor = [45, 140]
-const QUIET_RATE: Anchor = [0.15, 0.4]
+const QUIET_RATE: Anchor = [0.3, 0.6]
 const DROP_WHEN_WORSE: Anchor = [28, 5]
 const SAVED_RATE: Anchor = [0, 0.5]
 const LONG_SHARE: Anchor = [0.1, 0.5]
@@ -305,6 +307,7 @@ export function detectPlayerStyle(games: AnalyzedGame[]): PlayerStyleProfile {
   const usable = games.filter((game) => (game.moves?.length ?? 0) > 0 || (game.allMoves?.length ?? 0) > 0)
   const sufficient = usable.length >= 5
   const scored = styleScores(usable)
+  const features = styleFeatures(usable)
   const dominant = sufficient ? dominantOf(games, 5) : null
   let secondary: PlayerStyleId | null = null
   if (dominant) {
@@ -328,5 +331,6 @@ export function detectPlayerStyle(games: AnalyzedGame[]): PlayerStyleProfile {
     byColor,
     games: usable.length,
     sufficient,
+    features,
   }
 }
