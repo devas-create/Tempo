@@ -194,6 +194,9 @@ export function Bilan() {
               {t('level.card.provisional')}
             </p>
           )}
+          <Link className="navlink" to="/statistiques" style={{ fontSize: 14, marginTop: 8 }}>
+            {t('level.card.how')}
+          </Link>
         </section>
       )}
 
