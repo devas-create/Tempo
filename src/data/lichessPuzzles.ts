@@ -13,7 +13,7 @@ export interface LichessPuzzle {
   lastMove?: { from: string; to: string }
 }
 
-export type PuzzleErrorCode = 'network' | 'rate-limit' | 'http' | 'invalid'
+export type PuzzleErrorCode = 'network' | 'rate-limit' | 'http' | 'invalid' | 'repeated'
 
 export class PuzzleError extends Error {
   code: PuzzleErrorCode
@@ -111,4 +111,20 @@ export async function fetchNextPuzzle(
   const puzzle = parsePuzzle(body)
   if (!puzzle) throw new PuzzleError('invalid', 'Problème illisible')
   return puzzle
+}
+
+
+/** Récupère un problème qui n'a pas déjà été enregistré par le joueur. */
+export async function fetchNextUnseenPuzzle(
+  angle: string,
+  difficulty: PuzzleDifficulty,
+  seenIds: ReadonlySet<string>,
+  signal?: AbortSignal,
+  maxFetches = 3,
+): Promise<LichessPuzzle> {
+  for (let attempt = 0; attempt < maxFetches; attempt += 1) {
+    const puzzle = await fetchNextPuzzle(angle, difficulty, signal)
+    if (!seenIds.has(puzzle.id)) return puzzle
+  }
+  throw new PuzzleError('repeated', 'Lichess n’a proposé que des problèmes déjà résolus')
 }
