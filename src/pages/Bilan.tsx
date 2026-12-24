@@ -11,6 +11,7 @@ import {
 } from '../analysis/metrics'
 import { Radar, RatingChart, Sparkline } from '../components/Charts'
 import { getSkillTheme } from '../analysis/skillTaxonomy'
+import { trainingDomainForExercise } from '../analysis/trainingPlan'
 import { buildPlayerProfile } from '../analysis/playerProfile'
 import { computeTacticalRatings } from '../analysis/tacticalRating'
 import { LICHESS_ANGLE, PUZZLE_THEMES } from '../analysis/puzzleSelection'
@@ -37,6 +38,21 @@ export function Bilan() {
   const rapidSeries = useMemo(() => ratingSeries(games, 'rapid'), [games])
   const plan = playerProfile.trainingFocus.slice(0, 3)
   const priority = plan[0]
+  // Un exemple concret de la priorité, pris dans les parties : la plus grosse erreur du domaine concerné.
+  const priorityExample = useMemo(() => {
+    if (!priority) return null
+    let best: { gameId: string; opponent: string; ply: number; san: string; bestSan?: string; lossCp: number } | null = null
+    for (const game of games) {
+      for (const error of game.errors ?? []) {
+        if (!error.fen) continue
+        if (trainingDomainForExercise(error.category, error.fen) !== priority.key) continue
+        if (!best || error.lossCp > best.lossCp) {
+          best = { gameId: game.id, opponent: game.opponent, ply: error.ply, san: error.san, bestSan: error.bestSan, lossCp: error.lossCp }
+        }
+      }
+    }
+    return best
+  }, [priority, games])
   const observedDomains = metrics.domains.filter((domain) => domain.sampleSize > 0)
   // Motifs réellement observés, les faiblesses d'abord (récurrentes, puis isolées), puis par nombre d'occasions manquées.
   const evidenceRank = { recurring: 0, isolated: 1, insufficient: 2 } as const
@@ -56,6 +72,7 @@ export function Bilan() {
       : focus.kind === 'consolidate'
         ? 'Consolidate progress or review a recent decline.'
         : 'Maintain this strength to prevent regression.'
+  const moveLabel = (ply: number, san: string) => `${Math.floor(ply / 2) + 1}${ply % 2 ? '...' : '.'} ${san}`
 
   if (games.length === 0) {
     return (
@@ -178,12 +195,20 @@ export function Bilan() {
             <p className="muted" style={{ margin: 0, fontSize: 15 }}>
               {focusReason(priority)}
             </p>
+            {priorityExample && (
+              <p style={{ margin: 0, fontSize: 15 }}>
+                {t('bilan.priority.example')
+                  .replace('{opp}', priorityExample.opponent)
+                  .replace('{move}', moveLabel(priorityExample.ply, priorityExample.san))
+                  .replace('{best}', priorityExample.bestSan ?? '—')}
+              </p>
+            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <Link className="btn block" to="/exercices">
-                {t('bilan.priority.cta')}
+                {t('bilan.priority.trainIt')}
               </Link>
-              <Link className="navlink center" to="/parties">
-                {t('bilan.priority.seeGame')}
+              <Link className="navlink center" to={priorityExample ? `/analyse/${priorityExample.gameId}` : '/parties'}>
+                {priorityExample ? t('bilan.priority.reviewMove') : t('bilan.priority.seeGame')}
               </Link>
             </div>
           </div>

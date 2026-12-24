@@ -39,13 +39,14 @@ src/
   i18n.ts               traductions fr/en
   coach.ts              phrases du coach (gabarits ; à remplacer par un LLM plus tard)
   components/           Layout, Logo, Board (échiquier + flèches), Charts (radar, courbe d'Elo)
-  pages/                Home, Import, Bilan, Parties, Analyse, Exercices, Concepts, Concept, Réglages
+  pages/                Home, Import, Bilan, Parties, Analyse, Exercices, Puzzles, Play, Openings, Concepts, Concept, Réglages
   chess/                import Chess.com / Lichess, lecture des PGN, classement des erreurs
   engine/               enveloppe autour du worker Stockfish
   analysis/             analyse des parties, métriques, diagnostics de compétences,
                         détection de motifs tactiques (fourchette, échec double, pièce en prise, clouage, mat en N coups,
                         promotion, attaque à la découverte, enfilade),
-                        recommandations d'entraînement
+                        recommandations d'entraînement, sélection de problèmes Lichess,
+                        suivi du transfert entraînement → parties (trainingFollowUp)
   data/                 storage.ts (IndexedDB + cache mémoire), parties analysées, progression d'entraînement, fiches concepts
 public/engine/          moteur Stockfish
 ```
@@ -58,14 +59,17 @@ public/engine/          moteur Stockfish
 | `/import` | Import | Récupère les dernières parties rapides Chess.com et les analyse avec Stockfish (profondeur 12) |
 | `/bilan` | Bilan | Profil du joueur : courbe d'Elo, radar de compétences, priorités, plan d'entraînement, tactique motif par motif (jouées / manquées) |
 | `/parties` | Parties | Liste des parties analysées |
-| `/parties/:id` | Analyse | Rejouer une partie, courbe d'évaluation, moments clés (balayage tactile sur mobile) |
-| `/exercices` | Exercices | Entraînement sur tes propres erreurs et occasions tactiques manquées, avec suivi de progression |
+| `/parties/:id` | Analyse | Rejouer une partie, courbe d'évaluation, moments clés (balayage tactile sur mobile), explications du coach, et transformation d'une erreur en exercice |
+| `/exercices` | Exercices | Entraînement sur tes propres erreurs et occasions tactiques manquées, avec suivi de progression et mesure du transfert vers tes parties |
+| `/puzzles` | Problèmes | Problèmes Lichess choisis d'après tes faiblesses, avec flèche du coup précédent et échiquier libre après la fin |
+| `/jouer` | Jouer | Parties contre des bots Stockfish de styles variés, avec objectifs d'entraînement ciblés sur tes points faibles et mode coach |
+| `/ouvertures` | Ouvertures | Comment tu démarres tes parties et où apparaissent tes premières erreurs |
 | `/concepts` | Concepts | Fiches concepts (tactique, position, finales) |
 | `/reglages` | Réglages | Langue, thème, ton du coach, classement visé, échiquier |
 
 ## Limites connues
 
-- L'analyse est à profondeur fixe (12) : suffisante pour repérer les grosses erreurs, légère pour qualifier une tactique.
+- L'analyse est à profondeur fixe (12) : suffisante pour repérer les grosses erreurs, légère pour qualifier une tactique. Une piste prévue : ré-analyser plus profondément les seuls moments clés identifiés en profondeur 12, pour qualifier les tactiques sans ralentir l'import.
 - Huit motifs tactiques sont suivis : fourchette, échec double, clouage, promotion, attaque à la découverte et enfilade (géométrie validée par chess.js), plus les **mats en N coups** et les **sacrifices**, lus dans la ligne de Stockfish (champs `bestMate`/`afterMate` et variante stockée, 10 demi-coups). Ce sont des indices, pas des preuves de gain forcé. Une occasion n'est comptée « manquée » que si elle a coûté au moins 10 points de chances de gain. Les parties analysées avant cette version n'ont pas ces données : elles gardent le mat en 1 géométrique et aucun sacrifice, il faut les ré-analyser. Un sacrifice n'est compté « trouvé » que si le coup joué est celui de Stockfish. Restent à faire : déviation, attraction, coup silencieux, zugzwang, pièce enfermée.
 - L'ouverture n'est pas traitée à part : Stockfish juge tous les coups de la même façon.
 - Les données restent sur l'appareil et le navigateur utilisés : pas de synchronisation entre appareils (elle demandera des comptes et un serveur, plus tard).
