@@ -15,6 +15,7 @@ import { trainingDomainForExercise } from '../analysis/trainingPlan'
 import { buildPlayerProfile } from '../analysis/playerProfile'
 import { computeTacticalRatings } from '../analysis/tacticalRating'
 import { estimateRealLevel } from '../analysis/realLevel'
+import { detectPlayerStyle } from '../analysis/playerStyle'
 import { loadBotGames } from '../data/botGames'
 import { LICHESS_ANGLE, PUZZLE_THEMES } from '../analysis/puzzleSelection'
 import { loadTrainingAttempts } from '../data/trainingProgress'
@@ -64,6 +65,8 @@ export function Bilan() {
     () => estimateRealLevel({ games, attempts: loadTrainingAttempts(), botGames: loadBotGames(), chesscomRapid: profile?.rapid ?? null }),
     [games, profile],
   )
+  // Profil de style : déduit des parties (échecs, prises, volatilité, longueur, remontées).
+  const styleProfile = useMemo(() => detectPlayerStyle(games), [games])
   const tacticName = (theme: string) => getSkillTheme(theme)?.label[s.lang] ?? PUZZLE_THEMES.find((item) => item.angle === theme)?.[s.lang] ?? theme
   const tacticRows = metrics.skillDiagnostics
     .filter((item) => item.themeId !== 'hanging-piece' && item.opportunities > 0)
@@ -196,6 +199,48 @@ export function Bilan() {
           )}
           <Link className="navlink" to="/statistiques" style={{ fontSize: 14, marginTop: 8 }}>
             {t('level.card.how')}
+          </Link>
+        </section>
+      )}
+
+      {styleProfile.sufficient && (
+        <section className="card" style={{ padding: '20px 22px' }}>
+          <span className="overline">{t('style.card.overline')}</span>
+          <h2 style={{ margin: '4px 0 2px', font: "700 24px/1.2 'Space Grotesk', sans-serif" }}>
+            {t('style.card.title')}
+          </h2>
+          {styleProfile.dominant ? (
+            <>
+              <p style={{ margin: 0, fontSize: 28, fontWeight: 700 }}>
+                {t(`style.${styleProfile.dominant}` as MsgKey)}
+                {styleProfile.secondary && (
+                  <span className="muted" style={{ fontSize: 15, fontWeight: 400 }}>
+                    {' '}· {t('style.card.secondary').replace('{style}', t(`style.${styleProfile.secondary}` as MsgKey))}
+                  </span>
+                )}
+              </p>
+              <p className="muted" style={{ margin: '10px 0 8px', fontSize: 14 }}>
+                {t('style.card.about')}
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {styleProfile.styles
+                  .filter((style) => style.score !== null)
+                  .slice()
+                  .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+                  .map((style) => (
+                    <span key={style.id} className="chip" style={style.id === styleProfile.dominant ? { borderColor: 'var(--accent)' } : undefined}>
+                      {t(`style.${style.id}` as MsgKey)} · {style.score}
+                    </span>
+                  ))}
+              </div>
+            </>
+          ) : (
+            <p className="muted" style={{ margin: '6px 0 0', fontSize: 15 }}>
+              {t('style.card.balanced')}
+            </p>
+          )}
+          <Link className="navlink" to="/statistiques" style={{ fontSize: 14, marginTop: 8 }}>
+            {t('statsGuide.title')}
           </Link>
         </section>
       )}
