@@ -1,0 +1,132 @@
+// Tests de la ré-analyse profonde des moments clés (analyzeGame, moteur simulé).
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const server = await createServer({
+  configFile: false,
+  server: { middlewareMode: true },
+  appType: 'custom',
+})
+
+let checks = 0
+const equal = (actual, expected, message) => {
+  checks += 1
+  assert.equal(actual, expected, message)
+}
+
+try {
+  const analyze = await server.ssrLoadModule('/src/analysis/analyze.ts')
+  const parse = await server.ssrLoadModule('/src/chess/parse.ts')
+
+  // 1. Une gaffe profonde est ré-analysée : meilleur coup, évaluations et catégorie recalculés.
+  const pgn = [
+    '[Event "Test"]',
+    '[White "Moi"]',
+    '[Black "Adversaire"]',
+    '[Result "0-1"]',
+    '[WhiteElo "1500"]',
+    '[BlackElo "1500"]',
+    '',
+    '1. e4 e5 2. Qh5 Nc6 3. Qxf7+ Kxf7 0-1',
+  ].join('\n')
+  const game = {
+    url: 'https://www.chess.com/game/test-deep',
+    pgn,
+    end_time: 1767000000,
+    time_class: 'rapid',
+    white: { username: 'Moi', result: 'lose' },
+    black: { username: 'Adversaire', result: 'win' },
+  }
+  const parsed = parse.parsePgn(pgn)
+  // Profondeur 12 : tout est égal SAUF la position après Qxf7+ (la dame est perdue).
+  // Les scores sont du point de vue du camp au trait, comme Stockfish.
+  const shallow = new Map(parsed.fens.map((fen, index) => [fen, { cp: index === 5 ? 900 : 0, mate: null }]))
+  // Profondeur 18 : avant le coup, Stockfish voyait un léger avantage et un meilleur coup précis.
+  const deep = new Map([
+    [parsed.fens[4], { cp: 150, mate: null, best: 'd2d4', pv: ['d2d4', 'd7d5'] }],
+    [parsed.fens[5], { cp: 600, mate: null }],
+  ])
+  const deepCalls = []
+  const engine = {
+    async evalPosition(fen, depth) {
+      if (depth >= analyze.DEEP_ANALYSIS_DEPTH) {
+        deepCalls.push(fen)
+        return deep.get(fen) ?? { cp: 0, mate: null }
+      }
+      return shallow.get(fen) ?? { cp: 0, mate: null }
+    },
+    terminate() {},
+  }
+
+  const result = await analyze.analyzeGame(engine, game, 'white', () => {})
+
+  // Seules les deux positions du moment clé (avant et après Qxf7+) ont été ré-analysées.
+  equal(deepCalls.length, 2, 'deux évaluations profondes : avant et après le coup clé')
+  check(deepCalls.includes(parsed.fens[4]), 'la position avant la gaffe doit être ré-analysée')
+  check(deepCalls.includes(parsed.fens[5]), 'la position après la gaffe doit être ré-analysée')
+
+  const errMove = result.allMoves.find((move) => move.ply === 4)
+  equal(errMove.beforeCp, 150, 'l’avant du coup clé vient de l’évaluation profonde')
+  equal(errMove.afterCp, -600, 'l’après du coup clé vient de l’évaluation profonde')
+  equal(errMove.bestUci, 'd2d4', 'le meilleur coup vient de l’évaluation profonde')
+  equal(errMove.bestPv.join(' '), 'd2d4 d7d5', 'la variante vient de l’évaluation profonde')
+  equal(errMove.category, 'blunder', 'la gaffe reste classée avec les données profondes')
+
+  // La courbe et les coups non clés restent en profondeur 12.
+  equal(result.allCp[4], 0, 'la courbe du jeu reste en profondeur 12')
+  const quietMove = result.moves.find((move) => move.ply === 2)
+  equal(quietMove.beforeCp, 0, 'un coup sans erreur n’est pas ré-analysé')
+
+  // L’erreur est bien enregistrée avec les données profondes.
+  equal(result.errors.filter((error) => error.ply === 4).length, 1, 'la gaffe figure dans les erreurs')
+
+  // 2. Une ré-analyse qui échoue retombe sur la profondeur 12 sans faire échouer la partie.
+  const failingEngine = {
+    async evalPosition(fen, depth) {
+      if (depth >= analyze.DEEP_ANALYSIS_DEPTH) throw new Error('engine timeout')
+      return shallow.get(fen) ?? { cp: 0, mate: null }
+    },
+    terminate() {},
+  }
+  const fallback = await analyze.analyzeGame(failingEngine, game, 'white', () => {})
+  const fallbackMove = fallback.allMoves.find((move) => move.ply === 4)
+  equal(fallbackMove.beforeCp, 0, 'en cas d’échec du moteur, l’avant du coup reste en profondeur 12')
+  equal(fallbackMove.afterCp, -900, 'en cas d’échec du moteur, l’après du coup reste en profondeur 12')
+  equal(fallbackMove.category, 'blunder', 'la gaffe reste détectée en profondeur 12')
+
+  // 3. Une partie sans moment clé ne déclenche aucune ré-analyse.
+  deepCalls.length = 0
+  const calmPgn = [
+    '[Event "Test"]',
+    '[White "Moi"]',
+    '[Black "Adversaire"]',
+    '[Result "1-0"]',
+    '[WhiteElo "1500"]',
+    '[BlackElo "1500"]',
+    '',
+    '1. e4 e5 2. Nf3 Nc6 1-0',
+  ].join('\n')
+  const calmParsed = parse.parsePgn(calmPgn)
+  const calmShallow = new Map(calmParsed.fens.map((fen, index) => [fen, { cp: index % 2 === 0 ? 30 : -30, mate: null }]))
+  const calmEngine = {
+    async evalPosition(fen, depth) {
+      if (depth >= analyze.DEEP_ANALYSIS_DEPTH) {
+        deepCalls.push(fen)
+        return { cp: 30, mate: null }
+      }
+      return calmShallow.get(fen) ?? { cp: 30, mate: null }
+    },
+    terminate() {},
+  }
+  await analyze.analyzeGame(calmEngine, { ...game, pgn: calmPgn }, 'white', () => {})
+  equal(deepCalls.length, 0, 'aucune ré-analyse sans gaffe ni erreur')
+
+  console.log(`${checks} assertions passed`)
+} finally {
+  await server.close()
+}
+
+function check(condition, message) {
+  checks += 1
+  assert.ok(condition, message)
+}
