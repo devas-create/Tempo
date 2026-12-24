@@ -11,7 +11,8 @@ import { detectSkillDiagnostics } from '../analysis/skillDiagnostics'
 import { buildTrainingRecommendations } from '../analysis/trainingRecommendations'
 import { buildPlayerProfile } from '../analysis/playerProfile'
 import { rankTrainingThemes, trainingDomainForExercise } from '../analysis/trainingPlan'
-import { recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
+import { buildTrainingFollowUp } from '../analysis/trainingFollowUp'
+import { loadTrainingAttempts, recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
 import { takePendingExercise } from '../data/pendingExercise'
 import type { MsgKey } from '../i18n'
 
@@ -363,6 +364,8 @@ export function Exercices() {
   const [explorationHistory, setExplorationHistory] = useState<string[]>([])
   const [explorationStartFen, setExplorationStartFen] = useState('')
   const progress = useMemo(() => summarizeTrainingProgress(), [i])
+  // Transfert vers les parties : « tu entraînes ce motif, en rates-tu moins depuis ? ».
+  const followUp = useMemo(() => buildTrainingFollowUp(loadGames(), loadTrainingAttempts()), [i])
 
   if (!pendingExercise && allItems.length === 0) {
     return (
@@ -609,6 +612,19 @@ export function Exercices() {
                           </span>
                         </div>
                       )}
+                      {(() => {
+                        const item = followUp.find((f) => f.theme === p.theme)
+                        if (!item || item.verdict === 'insufficient') return null
+                        const color = item.verdict === 'improving' ? 'var(--good)' : item.verdict === 'declining' ? 'var(--bad)' : 'var(--muted)'
+                        return (
+                          <span style={{ fontSize: 13, color }}>
+                            {t('x.followUp')
+                              .replace('{before}', String(Math.round((item.missedBefore / item.opportunitiesBefore) * 100)))
+                              .replace('{after}', String(Math.round((item.missedAfter / item.opportunitiesAfter) * 100)))
+                              .replace('{n}', String(item.opportunitiesAfter))}
+                          </span>
+                        )
+                      })()}
                     </div>
                   )
                 })}

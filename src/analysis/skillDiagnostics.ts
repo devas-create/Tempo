@@ -122,6 +122,27 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
 
 type GameCounts = Record<DiagnosticThemeId, { found: number; missed: number }>
 
+export interface GameThemeCounts {
+  gameId: string
+  date: string
+  found: Partial<Record<DiagnosticThemeId, number>>
+  missed: Partial<Record<DiagnosticThemeId, number>>
+}
+
+/** Motifs par partie : sert au suivi « tu entraînes ce motif, en rates-tu moins depuis ? ». */
+export function skillDiagnosticsPerGame(games: AnalyzedGame[]): GameThemeCounts[] {
+  return games.map((game) => {
+    const counts = diagnoseGame(game)
+    const found: Partial<Record<DiagnosticThemeId, number>> = {}
+    const missed: Partial<Record<DiagnosticThemeId, number>> = {}
+    for (const id of DIAGNOSTIC_THEME_IDS) {
+      if (counts[id].found > 0) found[id] = counts[id].found
+      if (counts[id].missed > 0) missed[id] = counts[id].missed
+    }
+    return { gameId: game.id, date: game.date, found, missed }
+  })
+}
+
 // Le calcul d'une partie ne change pas tant que la partie ne change pas : on le garde pour les autres écrans.
 // (WeakMap : l'entrée disparaît avec la partie, rien à nettoyer.)
 const gameCache = new WeakMap<AnalyzedGame, GameCounts>()

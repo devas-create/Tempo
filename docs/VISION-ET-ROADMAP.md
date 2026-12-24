@@ -164,3 +164,15 @@ Tempo progresse dans la bonne direction si :
 - Les diagnostics tactiques par motif sont déjà présents, mais ne constituent pas encore un score tactique global ni une mesure de transfert agrégée.
 - Aucun diagnostic stratégique dédié n'est actuellement suffisamment défini pour être présenté comme une mesure.
 - La suite immédiate est d'étendre prudemment les diagnostics tactiques, puis d'étudier des indicateurs stratégiques validables sans détourner les mesures de précision Stockfish.
+
+## 9. État de travail au 24 décembre 2026
+
+- Le coach d'analyse commente chaque coup sans LLM (~60 types de messages, filtrés par niveau visé), jusqu'à 10 messages par coup.
+- L'analyse d'une partie transforme une erreur en exercice jouable immédiatement (« Transformer en exercice »).
+- Les problèmes Lichess sont choisis d'après les faiblesses détectées, avec flèche du coup précédent et exploration libre après la fin.
+- Le suivi « tu as travaillé ce motif, en rates-tu moins depuis ? » compare, motif par motif, les occasions manquées avant et après le début de l'entraînement (seuils : 5 tentatives, 5 occasions de chaque côté, écart de 10 points).
+- Le bilan ouvre sur une priorité unique avec un exemple concret tiré des parties et un bouton « Travailler ça ».
+- Reste à faire, dans l'ordre :
+  1. Fiabiliser la détection tactique : ré-analyse plus profonde des seuls moments clés (profondeur 12 insuffisante pour qualifier une tactique), puis compter déviation et attraction parmi les motifs repérés dans les parties (les détecteurs n'existent pas encore ; ils ne seront présentés que s'ils sont vérifiables).
+  2. Bots d'entraînement plus lisibles sur le niveau, et adaptables aux défauts du joueur.
+  3. Ouvertures : situer les sorties de théorie (plus tard, par conception).
