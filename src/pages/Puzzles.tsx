@@ -9,14 +9,13 @@ import { buildTrainingRecommendations } from '../analysis/trainingRecommendation
 import { rankTrainingThemes } from '../analysis/trainingPlan'
 import { PUZZLE_THEMES, choosePuzzlePlan, planForAngle, type PuzzlePlan } from '../analysis/puzzleSelection'
 import { computeTacticalRatings } from '../analysis/tacticalRating'
-import { fetchNextPuzzle, PuzzleError, type LichessPuzzle } from '../data/lichessPuzzles'
+import { fetchNextUnseenPuzzle, PuzzleError, type LichessPuzzle } from '../data/lichessPuzzles'
 import { loadTrainingAttempts, recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
 
 type Phase = 'loading' | 'playing' | 'solved' | 'solution' | 'error'
 
 const REPLY_DELAY_MS = 450
-const MAX_FETCHES = 3 // pour éviter un problème déjà fait, sans marteler Lichess
 
 function uciMove(chess: Chess, uci: string) {
   return chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
@@ -94,13 +93,13 @@ export function Puzzles() {
     const nextPlan = selected === 'auto' ? choosePuzzlePlan(priorities, progress, Math.random, ratings) : planForAngle(selected, progress, ratings)
     const done = new Set(attempts.map((attempt) => attempt.exerciseId))
     try {
-      let found: LichessPuzzle | null = null
-      for (let attempt = 0; attempt < MAX_FETCHES; attempt += 1) {
-        const candidate = await fetchNextPuzzle(nextPlan.angle, nextPlan.difficulty, controller.signal)
-        found = candidate
-        if (!done.has(`lichess:${candidate.id}`)) break
-      }
-      if (id !== requestId.current || !found) return
+      const found = await fetchNextUnseenPuzzle(
+        nextPlan.angle,
+        nextPlan.difficulty,
+        new Set([...done].map((id) => id.replace(/^lichess:/, ''))),
+        controller.signal,
+      )
+      if (id !== requestId.current) return
       setPlan(nextPlan)
       setPuzzle(found)
       setFen(found.fen)
@@ -110,7 +109,7 @@ export function Puzzles() {
     } catch (error) {
       if (id !== requestId.current || (error instanceof DOMException && error.name === 'AbortError')) return
       const code = error instanceof PuzzleError ? error.code : 'network'
-      setErrorKey(code === 'rate-limit' ? 'p.errorRate' : code === 'invalid' ? 'p.errorInvalid' : 'p.errorNetwork')
+      setErrorKey(code === 'rate-limit' ? 'p.errorRate' : code === 'invalid' ? 'p.errorInvalid' : code === 'repeated' ? 'p.errorRepeated' : 'p.errorNetwork')
       setPhase('error')
     }
   }, [priorities])
