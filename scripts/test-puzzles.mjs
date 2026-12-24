@@ -64,7 +64,7 @@ try {
   mockFetch(async () => {
     puzzleFetches += 1
     const id = puzzleFetches === 1 ? 'p1' : 'p2'
-    return new Response(JSON.stringify(response(truncated, 5, ['h5f7']).replace ? {} : { game: { id: 'abc', pgn: truncated }, puzzle: { id, rating: 1432, plays: 10, solution: ['h5f7'], themes: ['mate'], initialPly: 5 } }), { status: 200 })
+    return new Response(JSON.stringify({ game: { id: 'abc', pgn: truncated }, puzzle: { id, rating: 1432, plays: 10, solution: ['h5f7'], themes: ['mate'], initialPly: 5 } }), { status: 200 })
   })
   const unseen = await data.fetchNextUnseenPuzzle('fork', 'normal', new Set(['p1']))
   equal(unseen.id, 'p2', 'un problème déjà résolu doit être ignoré au profit du suivant')
