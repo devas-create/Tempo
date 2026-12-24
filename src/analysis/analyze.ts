@@ -3,11 +3,20 @@ import { parsePgn, type ParsedGame } from '../chess/parse'
 import { toWhiteCp, type StockfishEngine } from '../engine/stockfish'
 import type { ChessComGame } from '../chess/chesscom'
 import type { AnalyzedGame, MoveError, MoveRecord } from '../data/games'
-import { buildMoveReviews } from './moveReview'
+import { buildMoveReviews, type MovePositionAnalysis } from './moveReview'
 
 export const ANALYSIS_DEPTH = 12
 // Une variante plus longue ne sert pas aux détecteurs et alourdit le stockage de chaque partie.
 export const MAX_STORED_PV_PLIES = 10
+
+// Les moments clés (gaffes et erreurs du joueur) sont ré-analysés plus profondément :
+// la profondeur 12 repère les grosses erreurs, la profondeur 18 qualifie ce qu'il
+// fallait jouer (meilleur coup, variante, mat forcé) sans ralentir tout l'import.
+export const DEEP_ANALYSIS_DEPTH = 18
+/** Nombre maximal de moments ré-analysés par partie : borne le temps d'import. */
+export const DEEP_MAX_PLIES = 6
+/** Seuil de moments clés : les gaffes et erreurs (≥ 20 points de chances de gain perdus). */
+export const DEEP_MIN_DROP_WP = 20
 
 export async function analyzeGame(
   engine: StockfishEngine,
@@ -32,18 +41,52 @@ export async function analyzeGame(
     mates.push(score.mate)
   }
 
-  const allMoves = buildMoveReviews(
-    parsed.sans,
-    parsed.fens,
+  const buildPositions = (): MovePositionAnalysis[] =>
     parsed.fens.map((_, index) => ({
       cp: cps[index],
       turn: parsed.turns[index],
       best: bests[index],
       pv: principalVariations[index],
       mate: mates[index],
-    })),
-    MAX_STORED_PV_PLIES,
-  )
+    }))
+
+  let positions = buildPositions()
+  let allMoves = buildMoveReviews(parsed.sans, parsed.fens, positions, MAX_STORED_PV_PLIES)
+
+  const deepTargets = allMoves
+    .filter((move) => move.color === myColor && move.dropWinPct >= DEEP_MIN_DROP_WP && move.ply + 1 < n)
+    .sort((a, b) => b.dropWinPct - a.dropWinPct)
+    .slice(0, DEEP_MAX_PLIES)
+
+  if (deepTargets.length > 0) {
+    for (const target of deepTargets) {
+      try {
+        onPly(target.ply, n - 1)
+        const before = await engine.evalPosition(parsed.fens[target.ply], DEEP_ANALYSIS_DEPTH)
+        const after = await engine.evalPosition(parsed.fens[target.ply + 1], DEEP_ANALYSIS_DEPTH)
+        positions[target.ply] = {
+          cp: toWhiteCp(before, parsed.turns[target.ply]),
+          turn: parsed.turns[target.ply],
+          best: before.best,
+          pv: before.pv,
+          mate: before.mate,
+        }
+        positions[target.ply + 1] = {
+          cp: toWhiteCp(after, parsed.turns[target.ply + 1]),
+          turn: parsed.turns[target.ply + 1],
+          best: after.best,
+          pv: after.pv,
+          mate: after.mate,
+        }
+      } catch {
+        // Une ré-analyse bloquée ne doit pas faire échouer la partie : on garde la profondeur 12.
+        break
+      }
+    }
+    allMoves = buildMoveReviews(parsed.sans, parsed.fens, positions, MAX_STORED_PV_PLIES)
+  }
+
+  const allCp = cps
   const ownReviews = allMoves.filter((move) => move.color === myColor)
   const moves: MoveRecord[] = ownReviews.map((move) => ({
     ply: move.ply,
@@ -90,7 +133,7 @@ export async function analyzeGame(
     errors,
     allSans: parsed.sans,
     allFens: parsed.fens,
-    allCp: cps,
+    allCp,
   }
 }
 

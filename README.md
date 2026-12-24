@@ -56,7 +56,7 @@ public/engine/          moteur Stockfish
 | Route | Écran | Ce que fait l'écran |
 |---|---|---|
 | `/` | Accueil | Saisie du pseudo Chess.com, démo |
-| `/import` | Import | Récupère les dernières parties rapides Chess.com et les analyse avec Stockfish (profondeur 12) |
+| `/import` | Import | Récupère les dernières parties rapides Chess.com et les analyse avec Stockfish (profondeur 12, puis 18 sur les moments clés) |
 | `/bilan` | Bilan | Profil du joueur : courbe d'Elo, radar de compétences, priorités, plan d'entraînement, tactique motif par motif (jouées / manquées) |
 | `/parties` | Parties | Liste des parties analysées |
 | `/parties/:id` | Analyse | Rejouer une partie, courbe d'évaluation, moments clés (balayage tactile sur mobile), explications du coach, et transformation d'une erreur en exercice |
@@ -69,7 +69,7 @@ public/engine/          moteur Stockfish
 
 ## Limites connues
 
-- L'analyse est à profondeur fixe (12) : suffisante pour repérer les grosses erreurs, légère pour qualifier une tactique. Une piste prévue : ré-analyser plus profondément les seuls moments clés identifiés en profondeur 12, pour qualifier les tactiques sans ralentir l'import.
+- L'analyse est en deux passes : une passe à profondeur fixe (12) sur toute la partie pour repérer les erreurs, puis une ré-analyse à profondeur 18 des seuls moments clés du joueur (gaffes et erreurs, au plus 6 par partie, triés par gravité) pour bien qualifier ce qu'il fallait jouer (meilleur coup, variante, mat forcé). Si la ré-analyse échoue, la partie garde la profondeur 12 sans échouer.
 - Huit motifs tactiques sont suivis : fourchette, échec double, clouage, promotion, attaque à la découverte et enfilade (géométrie validée par chess.js), plus les **mats en N coups** et les **sacrifices**, lus dans la ligne de Stockfish (champs `bestMate`/`afterMate` et variante stockée, 10 demi-coups). Ce sont des indices, pas des preuves de gain forcé. Une occasion n'est comptée « manquée » que si elle a coûté au moins 10 points de chances de gain. Les parties analysées avant cette version n'ont pas ces données : elles gardent le mat en 1 géométrique et aucun sacrifice, il faut les ré-analyser. Un sacrifice n'est compté « trouvé » que si le coup joué est celui de Stockfish. Restent à faire : déviation, attraction, coup silencieux, zugzwang, pièce enfermée.
 - L'ouverture n'est pas traitée à part : Stockfish juge tous les coups de la même façon.
 - Les données restent sur l'appareil et le navigateur utilisés : pas de synchronisation entre appareils (elle demandera des comptes et un serveur, plus tard).
