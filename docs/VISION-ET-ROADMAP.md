@@ -175,7 +175,8 @@ Tempo progresse dans la bonne direction si :
 - Les moments clés (gaffes et erreurs du joueur, au plus 6 par partie) sont ré-analysés à profondeur 18 après la passe complète à profondeur 12 : meilleur coup, variante et mat forcé mieux qualifiés sans ralentir tout l'import. En cas d'échec du moteur, la partie garde la profondeur 12.
 - Le Bilan affiche une estimation du niveau réel, distincte de l'Elo affiché : moyenne pondérée de trois signaux (performance dans les parties rapides notées, note tactique des problèmes cotés Lichess, score contre les bots de niveau connu), chaque signal pesé par son volume de données. La marge d'incertitude rétrécit quand les données s'accumulent ; en dessous de trois observations par signal, il ne compte pas.
 - À l'ouverture du site, les nouvelles parties rapides Chess.com sont détectées et analysées automatiquement (au plus 3 par passe, une vérification toutes les 6 heures), avec un bandeau discret quand au moins une partie a été ajoutée. Échec réseau ou moteur : la passe reste silencieuse et ne gêne jamais l'utilisation.
+- Les bots s'adaptent au joueur : le niveau conseillé vient de l'estimation du niveau réel (ajustée des derniers résultats contre les bots), et le mode adaptatif recalcule à chaque partie le défaut à faire travailler, en alternant les trois points faibles les plus sévères au lieu de marteler toujours le même.
 - Reste à faire, dans l'ordre :
   1. Fiabiliser la détection tactique : compter déviation et attraction parmi les motifs repérés dans les parties (les détecteurs n'existent pas encore ; ils ne seront présentés que s'ils sont vérifiables).
-  2. Bots d'entraînement plus lisibles sur le niveau, et adaptables aux défauts du joueur.
+  2. Bots : adapter aussi la difficulté en cours de partie (alléger la pression si le joueur est dépassé, la renforcer s'il s'en sort).
   3. Ouvertures : situer les sorties de théorie (plus tard, par conception).

@@ -8,6 +8,9 @@ import { loadBotGames, saveBotGame, type BotGameRecord, type BotGameResult } fro
 import { loadGames } from '../data/games'
 import { buildTrainingRecommendations } from '../analysis/trainingRecommendations'
 import { detectSkillDiagnostics, type DiagnosticThemeId } from '../analysis/skillDiagnostics'
+import { pickAutoTheme, suggestBotLevel } from '../analysis/adaptiveBots'
+import { estimateRealLevel } from '../analysis/realLevel'
+import { loadTrainingAttempts } from '../data/trainingProgress'
 import { detectForkAfterMove } from '../analysis/tacticalThemes'
 import { detectPinsAfterMove } from '../analysis/tacticalPins'
 import { detectDiscoveredAttackAfterMove, detectSkewerAfterMove } from '../analysis/tacticalPatterns'
@@ -226,20 +229,16 @@ export function Play() {
     return record
   }, [history])
 
-  const recommendedLevel = useMemo<Difficulty>(() => {
-    const order: Difficulty[] = ['beginner', 'casual', 'club', 'strong']
-    let recommended: Difficulty = 'beginner'
-    for (let i = 0; i < order.length; i += 1) {
-      const levelGames = history.filter((item) => item.difficulty === order[i])
-      const wins = levelGames.filter((item) => item.result === 'win').length
-      if (levelGames.length >= 2 && wins / levelGames.length >= 0.5) {
-        recommended = order[Math.min(i + 1, order.length - 1)]
-      }
-    }
-    return recommended
-  }, [history])
+  // Estimation du niveau réel (parties + problèmes + bots) : elle pilote le niveau de bot conseillé.
+  const levelEstimate = useMemo<number | null>(
+    () => estimateRealLevel({ games: loadGames().filter((game) => game.timeClass === 'rapid'), attempts: loadTrainingAttempts(), botGames: history, chesscomRapid: null }).estimate,
+    [history],
+  )
+  const recommendedLevel = useMemo<Difficulty>(() => suggestBotLevel(levelEstimate, history), [levelEstimate, history])
 
-  const trainingThemes = useMemo<FocusTheme[]>(() => {
+  // Défauts détectés dans les parties analysées. Recalculé à chaque nouvelle partie :
+  // une progression (ou une nouvelle import) change la cible du bot adaptatif.
+  const computeWeaknesses = (): FocusTheme[] => {
     try {
       return buildTrainingRecommendations(detectSkillDiagnostics(loadGames()))
         .map((item) => item.themeId)
@@ -247,7 +246,9 @@ export function Play() {
     } catch {
       return []
     }
-  }, [])
+  }
+
+  const [autoPool, setAutoPool] = useState<FocusTheme[]>(computeWeaknesses)
 
   const [focus, setFocus] = useState<Focus>('none')
   const [activeTheme, setActiveTheme] = useState<FocusTheme | null>(null)
@@ -434,7 +435,9 @@ export function Play() {
     setPlayerColor(color)
     setDifficulty(level)
     setPersonality(style)
-    setActiveTheme(focus === 'auto' ? (trainingThemes[0] ?? null) : focus === 'none' ? null : focus)
+    const pool = computeWeaknesses()
+    setAutoPool(pool)
+    setActiveTheme(focus === 'auto' ? pickAutoTheme(pool, history) : focus === 'none' ? null : focus)
     setMotifCount(0)
     setCoachLine(null)
     setCoachExplanation(null)
@@ -535,10 +538,10 @@ export function Play() {
               <select value={focus} onChange={(event) => setFocus(event.target.value as Focus)}
                 style={{ padding: 11, borderRadius: 9, background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--line)' }}>
                 <option value="none">{t('bot.focus.none')}</option>
-                <option value="auto">{t('bot.focus.auto')}{trainingThemes.length === 0 ? ` — ${t('bot.focus.auto.none')}` : ''}</option>
+                <option value="auto">{t('bot.focus.auto')}{autoPool.length === 0 ? ` — ${t('bot.focus.auto.none')}` : ''}</option>
                 {FOCUS_THEMES.map((theme) => <option key={theme} value={theme}>{t(FOCUS_KEYS[theme])}</option>)}
               </select>
-              {focus !== 'none' && <span className="muted" style={{ fontSize: 12 }}>{t('bot.focus.active')}</span>}
+              {focus !== 'none' && <span className="muted" style={{ fontSize: 12 }}>{focus === 'auto' ? t('bot.focus.autoWhy') : t('bot.focus.active')}</span>}
             </label>
           </div>
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
@@ -550,6 +553,11 @@ export function Play() {
           </label>
           <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
             <span className="pill">{t('bot.recommended')} : {t(LEVEL_KEYS[recommendedLevel])}</span>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {levelEstimate !== null
+                ? t('bot.recommended.estimate').replace('{n}', String(levelEstimate))
+                : t('bot.recommended.results')}
+            </span>
             {botRecord.games > 0
               ? <span className="muted">{t('bot.record')} : {botRecord.wins} V · {botRecord.draws} N · {botRecord.losses} D</span>
               : <span className="muted">{t('bot.record.none')}</span>}
