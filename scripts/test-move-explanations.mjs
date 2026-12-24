@@ -356,6 +356,7 @@ check('winPercent(300)∈[70,80]', winPercent(300), (v) => v > 70 && v < 80)
   const fen = '4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1'
   const out = explainMoveDetailed('fr', { fen, san: 'Rxd5', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
   check('dame capturée: message dédié', out.text, (s) => s.includes('dame adverse'))
+  check('prise: ne prétend pas qu’elle est gratuite', out.text, (s) => s.includes('Vérifie tout de même les possibilités de reprise') && !s.includes('sans contrepartie'))
 }
 
 // 41. Contexte : roi encore au centre en plein milieu de jeu.
@@ -537,7 +538,7 @@ check('winPercent(300)∈[70,80]', winPercent(300), (v) => v > 70 && v < 80)
 {
   const fen = '3r2kr/5ppp/4N3/8/8/8/P7/6K1 w - - 0 1'
   const out = explainMoveDetailed('fr', { fen, san: 'a3', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30 })
-  check('roi adverse étouffé: message dédié', out.text, (s) => s.includes('étouffé'))
+  check('roi adverse sans cases de fuite: formulation prudente', out.text, (s) => s.includes('manque de cases de fuite') && !s.includes('étouffé'))
 }
 
 // 68. Contexte : course de pions (niveau libre).
