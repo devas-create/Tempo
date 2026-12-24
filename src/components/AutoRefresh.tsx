@@ -1,0 +1,76 @@
+import { useEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { useSettings } from '../SettingsProvider'
+import { fetchRecentGames } from '../chess/chesscom'
+import { StockfishEngine } from '../engine/stockfish'
+import { analyzeGame } from '../analysis/analyze'
+import { loadGames, saveGamesAndWait, type AnalyzedGame } from '../data/games'
+import { AUTO_REFRESH_MAX_GAMES, markAutoChecked, shouldAutoRefresh } from '../data/autoRefresh'
+
+/** Une seule tentative par ouverture de l'app, quel que soit le nombre de pages visitées. */
+let ranThisSession = false
+
+export function AutoRefresh() {
+  const { s, t } = useSettings()
+  const location = useLocation()
+  const [newCount, setNewCount] = useState(0)
+
+  useEffect(() => {
+    if (ranThisSession || !s.pseudo || location.pathname === '/import') return
+    if (typeof document !== 'undefined' && document.hidden) return
+    ranThisSession = true
+    let cancelled = false
+    let engine: StockfishEngine | null = null
+
+    void (async () => {
+      if (!shouldAutoRefresh()) return
+      // Le horodatage est posé avant la recherche : un échec réseau ne doit pas relancer
+      // une vérification à chaque changement de page.
+      await markAutoChecked()
+      try {
+        const recent = await fetchRecentGames(s.pseudo, 15, 'rapid')
+        if (cancelled) return
+        const known = new Set(loadGames().map((game) => game.id))
+        const fresh = recent.filter((game) => !known.has(game.url)).slice(0, AUTO_REFRESH_MAX_GAMES)
+        if (fresh.length === 0) return
+        engine = new StockfishEngine()
+        await engine.init()
+        if (cancelled) return
+        const analyzed: AnalyzedGame[] = []
+        for (const game of fresh) {
+          if (cancelled) return
+          const myColor = game.white.username.trim().toLowerCase() === s.pseudo.trim().toLowerCase() ? 'white' : 'black'
+          try {
+            analyzed.push(await analyzeGame(engine, game, myColor, () => {}))
+          } catch {
+            // Un moteur bloqué ou un PGN invalide arrête la passe silencieuse sans casser l'app.
+            break
+          }
+        }
+        if (cancelled || analyzed.length === 0) return
+        await saveGamesAndWait(analyzed)
+        if (!cancelled) setNewCount(analyzed.length)
+      } catch {
+        // Réseau absent, pseudo inconnu : la mise à jour auto reste invisible.
+      } finally {
+        engine?.terminate()
+      }
+    })()
+
+    return () => {
+      cancelled = true
+      engine?.terminate()
+      engine = null
+    }
+  }, [s.pseudo, location.pathname])
+
+  if (newCount === 0) return null
+  return (
+    <div className="auto-refresh-toast" role="status">
+      <span>{t('home.autoRefresh').replace('{n}', String(newCount))}</span>
+      <Link to="/parties" className="btn ghost" style={{ padding: '6px 12px', fontSize: 14 }}>
+        {t('nav.games')}
+      </Link>
+    </div>
+  )
+}
