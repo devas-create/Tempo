@@ -250,6 +250,9 @@ try {
   equal(line.detectSacrificeInLine(sacPosition, ['g5f7', 'e8f7']), null, 'une ligne de moins de 3 demi-coups ne suffit pas à conclure')
   equal(line.detectSacrificeInLine(sacPosition, undefined), null, 'sans variante, aucun sacrifice ne peut être affirmé')
   equal(line.detectSacrificeInLine(sacPosition, ['g5f7', 'e8f7', 'zz', 'a8a2']), null, 'une variante illégale ne doit rien produire')
+  equal(line.detectSacrificeInLine(sacPosition, ['e1d2', 'e8f7', 'g5f7', 'a8a2'], 'g5f7'), null, 'une PV qui ne commence pas par le meilleur coup annoncé ne doit pas produire de sacrifice')
+  equal(line.detectSacrificeInLine(sacPosition, ['g5f7', 'e8f7', 'e1d2', 'a8a2', 'zz'], 'g5f7'), null, 'une PV illégale après les premiers demi-coups doit être rejetée')
+  equal(line.detectSacrificeInLine(sacPosition, ['g5f7', 'e8f7', 'e1d2', 'a8a2'], 'e1d2'), null, 'le premier coup de la PV doit correspondre au meilleur coup annoncé')
 
   const lineGame = ({ id = 'line', fen, bestUci, playedUci, bestPv = [bestUci], bestMate = null, afterMate = null, costly = true, color = 'white' }) => ({
     id,
