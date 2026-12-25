@@ -162,9 +162,13 @@ try {
   equal(getForkDiagnostic([lowCostGame]).missed, 0, 'une occasion proposée par Stockfish sans perte significative ne doit pas être comptée comme manquée')
 
   // 11. Seuils de preuve : trois parties distinctes pour une récurrence.
-  equal(getForkDiagnostic([makeGame('miss-1', 'a1b1'), makeGame('miss-2', 'a1b1')]).evidence, 'isolated', 'deux parties ne suffisent pas à déclarer une faiblesse récurrente')
+  equal(getForkDiagnostic([makeGame('miss-1', 'a1b1'), makeGame('miss-2', 'a1b1')]).evidence, 'insufficient', 'deux occasions dans deux parties ne suffisent pas à qualifier le signal')
   const threeMisses = [makeGame('miss-a', 'a1b1'), makeGame('miss-b', 'a1b1'), makeGame('miss-c', 'a1b1')]
-  equal(getForkDiagnostic(threeMisses).evidence, 'recurring', 'trois occasions dans trois parties distinctes doivent être récurrentes')
+  equal(getForkDiagnostic(threeMisses).evidence, 'insufficient', 'trois occasions seules restent un échantillon trop faible')
+  const recurringGames = [...threeMisses, ...Array.from({ length: 5 }, (_, index) => makeGame('found-recur-' + index, 'c3d5'))]
+  equal(getForkDiagnostic(recurringGames).evidence, 'recurring', 'huit occasions sur huit parties, dont trois manquées dans trois parties, constituent un signal récurrent')
+  equal(getForkDiagnostic(recurringGames).gamesWithOpportunities, 8, 'les parties avec au moins une occasion sont comptées séparément de la couverture globale')
+  equal(getForkDiagnostic([makeGame('miss-only', 'a1b1')]).evidence, 'insufficient', 'un signal isolé sur une seule partie doit rester insuffisant')
   const lowRateGames = [
     makeGame('miss-low-a', 'a1b1'),
     makeGame('miss-low-b', 'a1b1'),
@@ -207,7 +211,7 @@ try {
   const assertMissedTheme = (themeId, game, label) => {
     const item = diagnostics.detectSkillDiagnostics([game]).find((entry) => entry.themeId === themeId)
     equal(item.missed, 1, label + ' doit traverser le pipeline de diagnostic avec une PV légale')
-    equal(item.evidence, 'isolated', label + ' sur une seule partie doit rester isolé')
+    equal(item.evidence, 'insufficient', label + ' sur une seule partie doit rester insuffisant')
   }
 
   assertMissedTheme('mate', diagnosticGame({
