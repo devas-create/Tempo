@@ -67,11 +67,13 @@ function isChessComGame(value: unknown): value is ChessComGame {
 export async function fetchRecentGames(
   pseudo: string,
   count: number,
-  timeClass: TimeClass = 'rapid',
+  timeClass: TimeClass | TimeClass[] = 'rapid',
 ): Promise<ChessComGame[]> {
   const normalizedUser = pseudo.trim().toLowerCase()
   if (!normalizedUser) throw new Error('Chess.com username is required')
   if (!Number.isSafeInteger(count) || count < 1) throw new Error('Game count must be a positive integer')
+  const classes = Array.isArray(timeClass) ? timeClass : [timeClass]
+  if (classes.length === 0) throw new Error('At least one time class is required')
 
   const user = encodeURIComponent(normalizedUser)
   const archivesRes = await fetch(`https://api.chess.com/pub/player/${user}/games/archives`)
@@ -84,9 +86,13 @@ export async function fetchRecentGames(
     throw new Error('chess.com archives: invalid response')
   }
 
-  const collected = new Map<string, ChessComGame>()
+  // Une réserve par cadence : chaque cadence demandée a droit à son quota de parties.
+  const collected = new Map<string, Map<string, ChessComGame>>()
+  for (const tc of classes) collected.set(tc, new Map())
+  const full = () => [...collected.values()].every((bucket) => bucket.size >= count)
+
   for (let i = archives.length - 1; i >= 0; i--) {
-    if (collected.size >= count) break
+    if (full()) break
     let response: Response
     try {
       response = await fetch(archives[i])
@@ -107,15 +113,19 @@ export async function fetchRecentGames(
     if (!Array.isArray(games)) continue
 
     for (const candidate of games) {
-      if (!isChessComGame(candidate) || candidate.time_class !== timeClass) continue
+      if (!isChessComGame(candidate) || !collected.has(candidate.time_class)) continue
       const isPlayer = candidate.white.username.trim().toLowerCase() === normalizedUser
         || candidate.black.username.trim().toLowerCase() === normalizedUser
       if (!isPlayer) continue
-      collected.set(candidate.url, candidate)
+      collected.get(candidate.time_class)!.set(candidate.url, candidate)
     }
   }
 
-  return [...collected.values()]
+  const all = [...collected.values()]
+    .flatMap((bucket) => {
+      const sorted = [...bucket.values()].sort((a, b) => a.end_time - b.end_time || a.url.localeCompare(b.url))
+      return sorted.slice(-count)
+    })
     .sort((a, b) => a.end_time - b.end_time || a.url.localeCompare(b.url))
-    .slice(-count)
+  return all
 }
