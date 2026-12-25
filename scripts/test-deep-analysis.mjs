@@ -97,7 +97,7 @@ try {
   const shallow = new Map(parsed.fens.map((fen, index) => [fen, { cp: index === 5 ? 900 : 0, mate: null }]))
   // Profondeur 18 : avant le coup, Stockfish voyait un léger avantage et un meilleur coup précis.
   const deep = new Map([
-    [parsed.fens[4], { cp: 150, mate: null, best: 'd2d4', pv: ['d2d4', 'd7d5'] }],
+    [parsed.fens[4], { cp: 150, mate: null, best: 'd2d4', pv: ['d2d4', 'd7d5'], lines: [{ cp: 150, mate: null, best: 'd2d4' }, { cp: -150, mate: null, best: 'g1f3' }] }],
     [parsed.fens[5], { cp: 600, mate: null }],
   ])
   const deepCalls = []
@@ -117,7 +117,7 @@ try {
   const result = await analyze.analyzeGame(engine, game, 'white', () => {})
   equal(result.engineKind, 'asm', 'the game stores the active engine backend')
   equal(result.engineName, 'Stockfish test build', 'the game stores the UCI engine identity')
-  equal(result.analysisProfile.id, 'tempo-v1', 'the game stores a versioned analysis profile')
+  equal(result.analysisProfile.id, 'tempo-v2', 'the game stores a versioned analysis profile')
   equal(result.analysisProfile.baseDepth, 12, 'the profile records the base depth')
   equal(result.analysisProfile.deepDepth, 18, 'the profile records the deep-analysis depth')
   equal(result.analysisProfile.skillLevel, 20, 'the profile records the engine skill level')
@@ -134,6 +134,10 @@ try {
   equal(errMove.bestUci, 'd2d4', 'le meilleur coup vient de l’évaluation profonde')
   equal(errMove.bestPv.join(' '), 'd2d4 d7d5', 'la variante vient de l’évaluation profonde')
   equal(errMove.category, 'blunder', 'la gaffe reste classée avec les données profondes')
+
+  const stored = result.moves.find((move) => move.ply === 4)
+  equal(stored.secondUci, 'g1f3', 'le 2e meilleur coup du moment clé est enregistré')
+  check(stored.secondGapWp > 20, 'l’écart avec le 2e coup est mesuré en chances de gain')
 
   // La courbe reprend aussi les évaluations profondes des positions ré-analysées.
   equal(result.allCp[4], 150, 'la courbe reprend l’évaluation profonde avant la gaffe')

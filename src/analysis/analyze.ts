@@ -4,6 +4,7 @@ import { toWhiteCp, type StockfishEngine } from '../engine/stockfish'
 import type { ChessComGame } from '../chess/chesscom'
 import type { AnalysisProfile, AnalyzedGame, MoveError, MoveRecord } from '../data/games'
 import { buildMoveReviews, type MovePositionAnalysis } from './moveReview'
+import { winPercent } from './winPercent'
 
 export const ANALYSIS_DEPTH = 12
 // Une variante plus longue ne sert pas aux détecteurs et alourdit le stockage de chaque partie.
@@ -19,10 +20,12 @@ export const DEEP_MAX_PLIES = 6
 export const DEEP_MIN_DROP_WP = 20
 export const ANALYSIS_SKILL_LEVEL = 20
 export const ANALYSIS_MULTIPV = 1
+// Sur les moments clés, deux lignes disent si un seul coup marchait ou si plusieurs se valaient.
+export const DEEP_MULTIPV = 2
 
 /** Version explicite des paramètres qui influencent les évaluations enregistrées. */
 export const ANALYSIS_PROFILE: AnalysisProfile = {
-  id: 'tempo-v1',
+  id: 'tempo-v2',
   baseDepth: ANALYSIS_DEPTH,
   deepDepth: DEEP_ANALYSIS_DEPTH,
   skillLevel: ANALYSIS_SKILL_LEVEL,
@@ -79,11 +82,12 @@ export async function analyzeGame(
     .sort((a, b) => b.dropWinPct - a.dropWinPct)
     .slice(0, DEEP_MAX_PLIES)
 
+  const seconds = new Map<number, { secondUci: string; secondGapWp: number }>()
   if (deepTargets.length > 0) {
     for (const target of deepTargets) {
       try {
         onPly(target.ply, n - 1)
-        const before = await engine.evalPosition(parsed.fens[target.ply], DEEP_ANALYSIS_DEPTH, ANALYSIS_SKILL_LEVEL, ANALYSIS_MULTIPV)
+        const before = await engine.evalPosition(parsed.fens[target.ply], DEEP_ANALYSIS_DEPTH, ANALYSIS_SKILL_LEVEL, DEEP_MULTIPV)
         const after = await engine.evalPosition(parsed.fens[target.ply + 1], DEEP_ANALYSIS_DEPTH, ANALYSIS_SKILL_LEVEL, ANALYSIS_MULTIPV)
         positions[target.ply] = {
           cp: toWhiteCp(before, parsed.turns[target.ply]),
@@ -100,6 +104,13 @@ export async function analyzeGame(
           pv: after.pv,
           mate: after.mate,
           depth: after.depth,
+        }
+        const [first, second] = before.lines ?? []
+        if (first && second) {
+          // Scores des lignes : point de vue du camp au trait, c'est-à-dire le mien.
+          const wp = (line: { cp: number; mate: number | null }) =>
+            winPercent(line.mate === null ? line.cp : line.mate > 0 ? 10000 : -10000)
+          seconds.set(target.ply, { secondUci: second.best, secondGapWp: Math.max(0, wp(first) - wp(second)) })
         }
       } catch {
         // Une ré-analyse bloquée ne doit pas faire échouer la partie : on garde la profondeur 12.
@@ -126,6 +137,7 @@ export async function analyzeGame(
     beforeDepth: move.beforeDepth,
     afterDepth: move.afterDepth,
     playedUci: move.playedUci,
+    ...seconds.get(move.ply),
   }))
   const errors: MoveError[] = ownReviews.flatMap((move) =>
     move.category
