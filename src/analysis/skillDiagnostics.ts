@@ -74,12 +74,12 @@ interface Counts {
 /**
  * Résume les motifs tactiques observables dans les parties importées.
  * Pour chaque coup, on compare le meilleur coup de Stockfish et le coup joué :
- * « trouvé » = le coup joué crée le motif ; « manqué » = seul le meilleur coup le crée,
+ * « trouvé » = le coup joué crée le motif sans coûter MISSED_MIN_DROP_WP points (ou est le coup de Stockfish) ; « manqué » = seul le meilleur coup le crée,
  * sa PV Stockfish est présente et entièrement légale, ET l'ignorer a coûté au moins
  * MISSED_MIN_DROP_WP points de chances de gain. Une faiblesse n'est dite récurrente
  * qu'après au moins trois occasions manquées réparties sur trois parties distinctes.
- * « Trouvé » signifie uniquement que le coup joué crée géométriquement le motif ; cela
- * ne prouve pas qu'il gagne du matériel. Une PV légale valide la ligne enregistrée, pas
+ * « Trouvé » signifie que le coup joué crée géométriquement le motif et reste bon selon
+ * Stockfish ; cela ne prouve pas que le motif lui-même gagne du matériel. Une PV légale valide la ligne enregistrée, pas
  * la certitude que le motif est gagnant. Les détecteurs ne couvrent pas toutes les tactiques.
  *
  * Les mats (en 1, 2, 3… coups) et les sacrifices se lisent dans la ligne de Stockfish :
@@ -184,6 +184,8 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
     const played = themesCreatedBy(move.fen, playedUci)
     const costly = dropWp(move, game.color) >= MISSED_MIN_DROP_WP
     const lineData = hasLineData(move)
+    // Créer le motif ne suffit pas : une fourchette qui perd la pièce n'est pas « trouvée ».
+    const sound = playedUci === move.bestUci || !costly
 
     for (const id of DIAGNOSTIC_THEME_IDS) {
       // Le signal géométrique « pièce en prise » est volontairement non comptabilisé :
@@ -191,7 +193,7 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
       if (id === 'hanging-piece') continue
       // Ces deux motifs se lisent dans la ligne de Stockfish, traités plus bas.
       if (id === 'sacrifice' || (id === 'mate' && lineData)) continue
-      if (played.has(id)) result[id].found += 1
+      if (sound && played.has(id)) result[id].found += 1
     }
 
     // Occasions manquées : coûteuses et rares, donc on ne calcule ce que crée le meilleur coup
@@ -200,7 +202,7 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
     if (costly && move.bestUci !== playedUci) {
       const best = themesCreatedBy(move.fen, move.bestUci)
       const candidates = DIAGNOSTIC_THEME_IDS.filter(
-        (id) => id !== 'hanging-piece' && id !== 'sacrifice' && !(id === 'mate' && lineData) && best.has(id) && !played.has(id),
+        (id) => id !== 'hanging-piece' && id !== 'sacrifice' && !(id === 'mate' && lineData) && best.has(id),
       )
       if (candidates.length > 0 && isValidPrincipalVariation(move.fen, move.bestUci, move.bestPv)) {
         for (const id of candidates) result[id].missed += 1

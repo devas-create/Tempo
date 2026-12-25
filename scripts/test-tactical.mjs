@@ -321,6 +321,19 @@ try {
   const legacyMate = themeOf('mate', diagnosticGame({ id: 'legacy-mate', fen: foolsMateBefore, bestUci: 'd8h4', playedUci: 'b8c6', color: 'black' }))
   equal(legacyMate.missed, 1, 'une ancienne analyse garde la détection géométrique du mat en 1')
 
+  // Un motif créé par un coup qui coûte cher ne compte pas comme « trouvé ».
+  const forkFen = '3r3k/8/8/4N3/8/8/8/4K3 w - - 0 1'
+  const forkGame = (afterCp, bestUci) => ({
+    id: 'fork-' + afterCp + bestUci, color: 'white', date: '2026-01-01', errors: [],
+    moves: [{ ply: 0, san: 'Nf7+', fen: forkFen, playedUci: 'e5f7', bestUci, beforeCp: 300, afterCp }],
+  })
+  const forkFound = (g) => diagnostics.detectSkillDiagnostics([g]).find((d) => d.themeId === 'fork').found
+  check(themes.detectForkAfterMove(forkFen, 'e5f7'), 'la position de test doit contenir une fourchette')
+  equal(forkFound(forkGame(300, 'e5f7')), 1, 'le coup de Stockfish compte comme trouvé')
+  equal(forkFound(forkGame(280, 'e1e2')), 1, 'un coup presque aussi bon compte comme trouvé')
+  equal(forkFound(forkGame(-500, 'e1e2')), 0, 'une fourchette perdante ne compte pas')
+  equal(themes.detectTacticalThemes([forkGame(-500, 'e1e2')]).found, 0, 'même règle pour le rapport des fourchettes')
+
   console.log(`Tactical regression checks: ${checks} assertions passed`)
 } finally {
   await server.close()
