@@ -15,6 +15,9 @@ export interface MoveRecord {
   afterMate?: number | null // après le coup joué : N >= 0 = je garde un mat forcé (0 = mat donné) ; null = plus de mat
   beforeDepth?: number // profondeur réellement atteinte pour évaluer la position avant mon coup
   afterDepth?: number // profondeur réellement atteinte pour évaluer la position après mon coup
+  // Moments clés seulement : 2e meilleur coup Stockfish et son écart avec le 1er (points de chances de gain).
+  secondUci?: string
+  secondGapWp?: number
 }
 
 export interface AnalyzedPly {

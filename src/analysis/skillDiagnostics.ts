@@ -202,7 +202,7 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
     if (costly && move.bestUci !== playedUci) {
       const best = themesCreatedBy(move.fen, move.bestUci)
       const candidates = DIAGNOSTIC_THEME_IDS.filter(
-        (id) => id !== 'hanging-piece' && id !== 'sacrifice' && !(id === 'mate' && lineData) && best.has(id),
+        (id) => id !== 'hanging-piece' && id !== 'sacrifice' && !(id === 'mate' && lineData) && best.has(id) && !hadOtherWay(move, id),
       )
       if (candidates.length > 0 && isValidPrincipalVariation(move.fen, move.bestUci, move.bestPv)) {
         for (const id of candidates) result[id].missed += 1
@@ -219,13 +219,19 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
       // Sacrifice : trouvé seulement si le coup joué EST le coup de Stockfish (on ne connaît pas la ligne du coup joué).
       if (detectSacrificeInLine(move.fen, move.bestPv, move.bestUci, (move.bestPv?.length ?? 0) >= MAX_STORED_PV_PLIES)) {
         if (playedUci === move.bestUci) result.sacrifice.found += 1
-        else if (costly) result.sacrifice.missed += 1
+        else if (costly && !hadOtherWay(move, 'sacrifice')) result.sacrifice.missed += 1
       }
     }
   }
 
   gameCache.set(game, result)
   return result
+}
+
+/** Le 2e coup valait presque autant sans ce motif : le motif n'était pas nécessaire, donc pas « manqué ». */
+function hadOtherWay(move: MoveRecord, id: DiagnosticThemeId): boolean {
+  if (!move.fen || !move.secondUci || move.secondGapWp === undefined || move.secondGapWp >= MISSED_MIN_DROP_WP) return false
+  return !themesCreatedBy(move.fen, move.secondUci).has(id)
 }
 
 /** Motifs que crée un coup (les détecteurs partagent la même position, calculée une seule fois). */

@@ -63,7 +63,7 @@ export async function restoreBackup(value: unknown): Promise<void> {
       && typeof item.san === 'string' && item.san.length > 0
       && finite(item.beforeCp) && finite(item.afterCp)
       && optionalString(item.fen) && optionalString(item.bestUci)
-      && optionalString(item.playedUci)
+      && optionalString(item.playedUci) && optionalString(item.secondUci) && optionalFinite(item.secondGapWp)
       && (item.bestPv === undefined || (Array.isArray(item.bestPv) && item.bestPv.every((uci) => typeof uci === 'string')))
       && optionalFinite(item.bestMate) && optionalFinite(item.afterMate)
       && optionalFinite(item.beforeDepth) && optionalFinite(item.afterDepth)

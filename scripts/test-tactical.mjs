@@ -334,6 +334,16 @@ try {
   equal(forkFound(forkGame(-500, 'e1e2')), 0, 'une fourchette perdante ne compte pas')
   equal(themes.detectTacticalThemes([forkGame(-500, 'e1e2')]).found, 0, 'même règle pour le rapport des fourchettes')
 
+  // Fourchette manquée : comptée seulement si elle était nécessaire.
+  const forkMissed = (second) => {
+    const g = forkGame(-500, 'e5f7')
+    Object.assign(g.moves[0], { san: 'Ke2', playedUci: 'e1e2', bestPv: ['e5f7'], ...second })
+    return diagnostics.detectSkillDiagnostics([g]).find((d) => d.themeId === 'fork').missed
+  }
+  equal(forkMissed({}), 1, 'sans 2e ligne, comportement inchangé')
+  equal(forkMissed({ secondUci: 'e1d2', secondGapWp: 30 }), 1, 'un seul bon coup : occasion manquée')
+  equal(forkMissed({ secondUci: 'e1d2', secondGapWp: 2 }), 0, 'un autre coup valait autant : pas une fourchette manquée')
+
   console.log(`Tactical regression checks: ${checks} assertions passed`)
 } finally {
   await server.close()
