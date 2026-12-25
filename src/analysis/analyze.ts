@@ -135,6 +135,8 @@ export async function analyzeGame(
     date: new Date(game.end_time * 1000).toISOString(),
     url: game.url,
     timeClass: game.time_class,
+    engineKind: engine.kind,
+    engineName: engine.engineName ?? undefined,
     myRating: toRating(parsed.headers[myHeader]),
     oppRating: toRating(parsed.headers[oppHeader]),
     moves,

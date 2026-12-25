@@ -48,6 +48,8 @@ try {
   ])
   const deepCalls = []
   const engine = {
+    kind: 'asm',
+    engineName: 'Stockfish test build',
     async evalPosition(fen, depth) {
       if (depth >= analyze.DEEP_ANALYSIS_DEPTH) {
         deepCalls.push(fen)
@@ -59,6 +61,8 @@ try {
   }
 
   const result = await analyze.analyzeGame(engine, game, 'white', () => {})
+  equal(result.engineKind, 'asm', 'the game stores the active engine backend')
+  equal(result.engineName, 'Stockfish test build', 'the game stores the UCI engine identity')
 
   // Seules les deux positions du moment clé (avant et après Qxf7+) ont été ré-analysées.
   equal(deepCalls.length, 2, 'deux évaluations profondes : avant et après le coup clé')

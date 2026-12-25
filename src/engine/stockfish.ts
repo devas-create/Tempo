@@ -25,6 +25,9 @@ export class StockfishEngine {
   private lastInfoLines = new Map<number, { depth: number; line: string }>()
   private terminated = false
 
+  /** Nom/version annoncés par le moteur via UCI, absent sur les anciens enregistrements. */
+  engineName: string | null = null
+
   kind: 'wasm' | 'asm' = 'wasm'
 
   constructor() {
@@ -34,6 +37,7 @@ export class StockfishEngine {
   // Moteur WebAssembly (rapide). Le repli asm.js sert si le navigateur ne peut pas le charger.
   private spawn(kind: 'wasm' | 'asm'): Worker {
     this.kind = kind
+    this.engineName = null
     const base = new URL(import.meta.env.BASE_URL, window.location.href).href
     const w =
       kind === 'wasm'
@@ -44,6 +48,8 @@ export class StockfishEngine {
       const line =
         typeof data === 'string' ? data : typeof (data as { data?: unknown })?.data === 'string' ? (data as { data: string }).data : ''
       if (!line) return
+      const nameMatch = line.match(/^id name (.+)$/)
+      if (nameMatch) this.engineName = nameMatch[1].trim()
       const depthMatch = line.match(/^info depth (\d+)\b/)
       if (depthMatch && /\bscore (?:cp|mate) -?\d+\b/.test(line)) {
         const infoDepth = Number(depthMatch[1])
