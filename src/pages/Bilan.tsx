@@ -469,6 +469,11 @@ export function Bilan() {
                   {' · '}
                   <span style={{ color: row.missed > 0 ? 'var(--bad)' : 'var(--muted)' }}>{row.missed} {t(row.missed > 1 ? 'bilan.tactics.missed.many' : 'bilan.tactics.missed.one')} {row.missedRate !== null ? `(${Math.round(row.missedRate * 100)} %)` : ''}</span>
                 </span>
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {s.lang === 'fr'
+                    ? `Détecté dans ${row.gamesObserved} partie(s) analysée(s) · occasions manquées dans ${row.gamesWithMisses} partie(s)`
+                    : `Scanned in ${row.gamesObserved} analyzed game(s) · missed opportunities in ${row.gamesWithMisses} game(s)`}
+                </span>
                 <span className={`pill tactic-pill ${row.evidence}`}>
                   {t(row.evidence === 'recurring' ? 'bilan.tactics.recurring' : row.evidence === 'isolated' ? 'bilan.tactics.isolated' : 'bilan.tactics.ok')}
                 </span>
