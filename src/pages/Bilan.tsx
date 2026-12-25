@@ -223,6 +223,11 @@ export function Bilan() {
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>
             {t('style.card.about')}
           </p>
+          <p className="muted" style={{ margin: '8px 0 0', fontSize: 14 }}>
+            {s.lang === 'fr'
+              ? `En position favorable (≥70 % avant ton coup) : ${styleProfile.advantageDrops}/${styleProfile.advantageDecisions} décisions ont fait perdre au moins 10 points de chances de gain. Taux moyen par partie : ${styleProfile.features.advantageDropRate === null ? '—' : Math.round(styleProfile.features.advantageDropRate * 100) + ' %'} sur ${styleProfile.advantageGames} partie(s).`
+              : `In favorable positions (≥70% before your move): ${styleProfile.advantageDrops}/${styleProfile.advantageDecisions} decisions lost at least 10 win-chance points. Average rate per game: ${styleProfile.features.advantageDropRate === null ? '—' : Math.round(styleProfile.features.advantageDropRate * 100) + '%'} across ${styleProfile.advantageGames} game(s).`}
+          </p>
           <p className="muted" style={{ margin: '8px 0 0', fontSize: 12 }}>
             {s.lang === 'fr'
               ? `${styleProfile.games} parties exploitables · ${styleProfile.decisions} décisions observées. Les mesures moteur ne couvrent que ${styleProfile.engineDecisions} décisions.`
