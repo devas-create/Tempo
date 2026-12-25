@@ -80,15 +80,15 @@ export function Bilan() {
     .sort((a, b) => evidenceRank[a.evidence] - evidenceRank[b.evidence] || b.missed - a.missed || b.opportunities - a.opportunities)
   const translate = (key: string) => t(key as MsgKey)
   const focusLabel = (focus: (typeof plan)[number]) => s.lang === 'fr'
-    ? focus.kind === 'target' ? 'À vérifier' : focus.kind === 'consolidate' ? 'Consolider' : 'Entretenir'
-    : focus.kind === 'target' ? 'Review' : focus.kind === 'consolidate' ? 'Consolidate' : 'Maintain'
+    ? focus.kind === 'target' ? 'À vérifier' : focus.kind === 'consolidate' ? 'Consolider' : 'Suivre'
+    : focus.kind === 'target' ? 'Review' : focus.kind === 'consolidate' ? 'Consolidate' : 'Track'
   const focusReason = (focus: (typeof plan)[number]) => s.lang === 'fr'
     ? focus.reason
     : focus.kind === 'target'
       ? 'A recent decline appeared across two comparable periods; review it before treating it as a weakness.'
       : focus.kind === 'consolidate'
         ? 'The measure is improving; consolidate it and check that the trend continues.'
-        : 'Maintain this strength to prevent regression.'
+        : 'The measure is stable; keep tracking it without treating it as a proven strength.'
   const moveLabel = (ply: number, san: string) => `${Math.floor(ply / 2) + 1}${ply % 2 ? '...' : '.'} ${san}`
 
   if (games.length === 0) {
