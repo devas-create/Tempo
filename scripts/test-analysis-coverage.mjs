@@ -8,11 +8,11 @@ try {
   const full = { ...base('full', [
     { ply: 0, san: 'e4', beforeCp: 10, afterCp: 20, fen: 'fen-a', bestUci: 'e2e4', beforeDepth: 12, afterDepth: 12 },
     { ply: 2, san: 'Nf3', beforeCp: 20, afterCp: 30, fen: 'fen-b', bestUci: 'g1f3', beforeDepth: 18, afterDepth: 18 },
-  ]), engineKind: 'wasm', engineName: 'Stockfish 17.1' }
+  ]), engineKind: 'wasm', engineName: 'Stockfish 17.1', analysisProfile: { id: 'tempo-v1' } }
   const partial = { ...base('partial', [
     { ply: 0, san: 'd4', beforeCp: 0, afterCp: 5, fen: 'fen-c' },
     { ply: 2, san: 'c4', beforeCp: Number.NaN, afterCp: 5, fen: 'fen-d', bestUci: 'c2c4' },
-  ]), engineKind: 'asm', engineName: 'Stockfish 17.1' }
+  ]), engineKind: 'asm', engineName: 'Stockfish 17.1', analysisProfile: { id: 'tempo-v1' } }
   const legacy = base('legacy', undefined, [
     { ply: 0, color: 'white', san: 'e4', beforeCp: 0, afterCp: 10, lossCp: 0, dropWinPct: 0, category: null, fen: 'fen-e', bestUci: 'e2e4', bestMate: null, afterMate: null },
     { ply: 1, color: 'black', san: 'e5', beforeCp: 10, afterCp: 0, lossCp: 0, dropWinPct: 0, category: null, fen: 'fen-f', bestUci: 'e7e5', bestMate: null, afterMate: null },
@@ -24,6 +24,8 @@ try {
   assert.equal(report.gamesWithEngineChoices, 2)
   assert.deepEqual(report.engineKinds, { wasm: 1, asm: 1, unknown: 2 })
   assert.deepEqual(report.engineNames, [{ name: 'Stockfish 17.1', games: 2 }])
+  assert.deepEqual(report.analysisProfiles, [{ id: 'tempo-v1', games: 2 }])
+  assert.equal(report.unknownProfileGames, 2)
   assert.equal(report.expectedDecisions, 5)
   assert.equal(report.evaluatedDecisions, 4)
   assert.equal(report.engineDecisions, 3)
