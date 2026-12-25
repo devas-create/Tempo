@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { findGame, type MoveError } from '../data/games'
 import { savePendingExercise } from '../data/pendingExercise'
@@ -34,8 +34,12 @@ export function Analyse() {
     () => (game ? rankMoveErrors(game.errors.filter((e) => e.fen), cps ?? [], game.color, 3) : []),
     [game, cps],
   )
-  const [pos, setPos] = useState(moments[0]?.ply ?? 0)
-  useEffect(() => setPos(moments[0]?.ply ?? 0), [moments])
+  // « ?coup=N » ouvre directement la position demandée (liens du bilan).
+  const [searchParams] = useSearchParams()
+  const asked = Number(searchParams.get('coup') ?? NaN)
+  const start = Number.isInteger(asked) && asked >= 0 && asked < (fens?.length ?? 0) ? asked : moments[0]?.ply ?? 0
+  const [pos, setPos] = useState(start)
+  useEffect(() => setPos(start), [moments, start])
   const last = (fens?.length ?? 1) - 1
 
   // Navigation au doigt : glisser sur les cartes change de moment (l'échiquier garde son drag).

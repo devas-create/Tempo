@@ -10,6 +10,7 @@ import {
 } from '../analysis/metrics'
 import { Radar, RatingChart, Sparkline } from '../components/Charts'
 import { TimeCard } from '../components/TimeCard'
+import { FocusCard } from '../components/FocusCard'
 import { getSkillTheme } from '../analysis/skillTaxonomy'
 import { trainingDomainForExercise } from '../analysis/trainingPlan'
 import { buildPlayerProfile } from '../analysis/playerProfile'
@@ -180,6 +181,8 @@ export function Bilan() {
           </Link>
         </div>
       </section>
+
+      <FocusCard games={games} lang={s.lang} />
 
       {realLevel.estimate !== null && (
         <section className="card" style={{ padding: '20px 22px' }}>
@@ -357,7 +360,7 @@ export function Bilan() {
               <Link className="btn block" to="/exercices">
                 {t('bilan.priority.trainIt')}
               </Link>
-              <Link className="navlink center" to={priorityExample ? `/analyse/${priorityExample.gameId}` : '/parties'}>
+              <Link className="navlink center" to={priorityExample ? `/parties/${encodeURIComponent(priorityExample.gameId)}` : '/parties'}>
                 {priorityExample ? t('bilan.priority.reviewMove') : t('bilan.priority.seeGame')}
               </Link>
             </div>
