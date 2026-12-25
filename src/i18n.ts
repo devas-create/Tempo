@@ -773,6 +773,8 @@ export const messages = {
     'bilan.coverage.engineSub': 'Evaluation, best move and position are stored.',
     'bilan.coverage.depth': 'Actual Stockfish depth',
     'bilan.coverage.depthSub': '{n} moves with known depth · average {avg} (range {min}–{max})',
+    'bilan.coverage.engineBuild': 'Engine used',
+    'bilan.coverage.engineBuildSub': '{unknown} older games without metadata · {names}',
 
     'bilan.chart.title': 'Your rating',
     'bilan.chart.sub': 'After each analyzed game',
