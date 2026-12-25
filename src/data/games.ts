@@ -55,6 +55,10 @@ export interface AnalyzedGame {
   date: string
   url: string
   timeClass: string
+  /** Backend utilisé pour cette analyse ; absent sur les parties importées avant le suivi du moteur. */
+  engineKind?: 'wasm' | 'asm'
+  /** Identifiant UCI exact annoncé par Stockfish, utile pour comparer des analyses. */
+  engineName?: string
   myRating?: number
   oppRating?: number
   moves?: MoveRecord[]
