@@ -60,7 +60,9 @@ export function Bilan() {
     }
     return best
   }, [priority, games])
-  const observedDomains = metrics.domains.filter((domain) => domain.sampleSize > 0)
+  // La stabilité des pertes décrit une dispersion, pas une compétence : on la
+  // conserve dans les métriques internes mais on ne l'affiche pas comme un axe de niveau.
+  const observedDomains = metrics.domains.filter((domain) => domain.sampleSize > 0 && domain.key !== 'consistency')
   // Motifs réellement observés, les faiblesses d'abord (récurrentes, puis isolées), puis par nombre d'occasions manquées.
   const evidenceRank = { recurring: 0, isolated: 1, insufficient: 2 } as const
   const tactical = useMemo(() => computeTacticalRatings(loadTrainingAttempts()), [])
@@ -78,14 +80,14 @@ export function Bilan() {
     .sort((a, b) => evidenceRank[a.evidence] - evidenceRank[b.evidence] || b.missed - a.missed || b.opportunities - a.opportunities)
   const translate = (key: string) => t(key as MsgKey)
   const focusLabel = (focus: (typeof plan)[number]) => s.lang === 'fr'
-    ? focus.kind === 'target' ? 'Travail ciblé' : focus.kind === 'consolidate' ? 'Consolider' : 'Entretenir'
+    ? focus.kind === 'target' ? 'À vérifier' : focus.kind === 'consolidate' ? 'Consolider' : 'Entretenir'
     : focus.kind === 'target' ? 'Targeted work' : focus.kind === 'consolidate' ? 'Consolidate' : 'Maintain'
   const focusReason = (focus: (typeof plan)[number]) => s.lang === 'fr'
     ? focus.reason
     : focus.kind === 'target'
-      ? 'A weakness observed across two comparable periods.'
+      ? 'A recent decline appeared across two comparable periods; review it before treating it as a weakness.'
       : focus.kind === 'consolidate'
-        ? 'Consolidate progress or review a recent decline.'
+        ? 'The measure is improving; consolidate it and check that the trend continues.'
         : 'Maintain this strength to prevent regression.'
   const moveLabel = (ply: number, san: string) => `${Math.floor(ply / 2) + 1}${ply % 2 ? '...' : '.'} ${san}`
 
@@ -399,13 +401,8 @@ export function Bilan() {
         <div className="ranking" style={{ marginTop: 14 }}>
           {playerProfile.skills.map((skill) => {
             const statusLabels = {
-              strength: s.lang === 'fr' ? 'Point fort à entretenir' : 'Strength to maintain',
-              'strength-improving': s.lang === 'fr' ? 'Point fort en progrès' : 'Strength improving',
-              'strength-declining': s.lang === 'fr' ? 'Point fort en recul' : 'Strength declining',
-              'persistent-weakness': s.lang === 'fr' ? 'Difficulté persistante' : 'Persistent weakness',
-              'weakness-improving': s.lang === 'fr' ? 'Difficulté en amélioration' : 'Weakness improving',
-              declining: s.lang === 'fr' ? 'En recul' : 'Declining',
-              progressing: s.lang === 'fr' ? 'En progression' : 'Progressing',
+              declining: s.lang === 'fr' ? 'Mesure en recul' : 'Measure declining',
+              progressing: s.lang === 'fr' ? 'Mesure en progression' : 'Measure improving',
               stable: s.lang === 'fr' ? 'Stable' : 'Stable',
               insufficient: s.lang === 'fr' ? 'Données insuffisantes' : 'Not enough data',
             }
