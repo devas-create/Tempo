@@ -432,6 +432,15 @@ try {
   equal(training.loadTrainingAttempts()[0].id, 'old-attempt', 'le rollback doit restaurer les tentatives précédentes')
   equal(settings.loadSettings().pseudo, 'ancien', 'un échec de restauration ne doit pas modifier les réglages')
 
+  // Le premier coup des Blancs porte le numéro 0 : la restauration doit l'accepter.
+  const backupModule = await server.ssrLoadModule('/src/data/backup.ts')
+  const firstMove = backupModule.createBackup()
+  firstMove.games = [{ id: 'ply-zero', opponent: 'x', color: 'white', result: 'win', date: '2026-01-01', url: '', timeClass: 'rapid',
+    moves: [{ ply: 0, san: 'e4', beforeCp: 20, afterCp: 20 }],
+    errors: [{ ply: 0, san: 'e4', lossCp: 0, category: 'inaccuracy' }] }]
+  await backupModule.restoreBackup(JSON.parse(JSON.stringify(firstMove)))
+  check(true, 'une sauvegarde contenant le coup 0 est restaurée')
+
   console.log(`Profile and local-data regression checks: ${checks} assertions passed`)
 } finally {
   await server.close()

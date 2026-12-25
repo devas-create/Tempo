@@ -59,7 +59,7 @@ export async function restoreBackup(value: unknown): Promise<void> {
   const validMove = (move: unknown): boolean => {
     if (!move || typeof move !== 'object') return false
     const item = move as Record<string, unknown>
-    return Number.isSafeInteger(item.ply) && (item.ply as number) > 0
+    return Number.isSafeInteger(item.ply) && (item.ply as number) >= 0
       && typeof item.san === 'string' && item.san.length > 0
       && finite(item.beforeCp) && finite(item.afterCp)
       && optionalString(item.fen) && optionalString(item.bestUci)
@@ -71,7 +71,7 @@ export async function restoreBackup(value: unknown): Promise<void> {
   const validAnalyzedPly = (move: unknown): boolean => {
     if (!move || typeof move !== 'object') return false
     const item = move as Record<string, unknown>
-    return Number.isSafeInteger(item.ply) && (item.ply as number) > 0
+    return Number.isSafeInteger(item.ply) && (item.ply as number) >= 0
       && (item.color === 'white' || item.color === 'black')
       && typeof item.san === 'string' && typeof item.fen === 'string'
       && finite(item.beforeCp) && finite(item.afterCp)
@@ -86,7 +86,7 @@ export async function restoreBackup(value: unknown): Promise<void> {
   const validError = (error: unknown): boolean => {
     if (!error || typeof error !== 'object') return false
     const item = error as Record<string, unknown>
-    return Number.isSafeInteger(item.ply) && (item.ply as number) > 0
+    return Number.isSafeInteger(item.ply) && (item.ply as number) >= 0
       && typeof item.san === 'string' && finite(item.lossCp)
       && ['blunder', 'mistake', 'inaccuracy'].includes(String(item.category))
       && optionalString(item.fen) && optionalString(item.bestUci)
