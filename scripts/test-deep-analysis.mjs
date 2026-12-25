@@ -63,13 +63,33 @@ try {
   checks += 1
   equal(unfinishedEngineCalls, 0, 'unfinished games must be rejected before Stockfish analysis')
 
-  const missingResultPgn = '[Event "Missing result"]\n\n1. e4 e5 *'
+  const missingResultPgn = '[Event "Missing result"]\n[White "Moi"]\n[Black "Adversaire"]\n\n1. e4 e5 *'
   await assert.rejects(
     () => analyze.analyzeGame(untouchedEngine, { ...game, pgn: missingResultPgn }, 'black', () => {}),
     /PGN result is missing or unfinished/,
     'a PGN without a final result must be rejected',
   )
   checks += 1
+
+  // Chess.com metadata and PGN headers must agree before moves are attributed to a player.
+  let identityEngineCalls = 0
+  const identityEngine = {
+    async evalPosition() {
+      identityEngineCalls += 1
+      return { cp: 0, mate: null }
+    },
+    terminate() {},
+  }
+  await assert.rejects(
+    () => analyze.analyzeGame(identityEngine, {
+      ...game,
+      white: { ...game.white, username: 'DifferentPlayer' },
+    }, 'white', () => {}),
+    /PGN player headers do not match/,
+    'a PGN with player names that disagree with the Chess.com record must be rejected',
+  )
+  checks += 1
+  equal(identityEngineCalls, 0, 'identity mismatch must be rejected before Stockfish analysis')
 
   const parsed = parse.parsePgn(pgn)
   // Profondeur 12 : tout est égal SAUF la position après Qxf7+ (la dame est perdue).
