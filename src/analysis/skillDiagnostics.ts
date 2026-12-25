@@ -71,7 +71,9 @@ interface Counts {
  * sa PV Stockfish est présente et entièrement légale, ET l'ignorer a coûté au moins
  * MISSED_MIN_DROP_WP points de chances de gain. Une faiblesse n'est dite récurrente
  * qu'après au moins trois occasions manquées réparties sur trois parties distinctes.
- * La PV valide la ligne calculée, pas la certitude d'un gain matériel ou forcé.
+ * « Trouvé » signifie uniquement que le coup joué crée géométriquement le motif ; cela
+ * ne prouve pas qu'il gagne du matériel. Une PV légale valide la ligne enregistrée, pas
+ * la certitude que le motif est gagnant. Les détecteurs ne couvrent pas toutes les tactiques.
  *
  * Les mats (en 1, 2, 3… coups) et les sacrifices se lisent dans la ligne de Stockfish :
  * ils ne sont comptés que pour les parties analysées avec ces données (`bestMate`).
@@ -92,7 +94,7 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
       if (id === 'hanging-piece') continue
       item.found += found
       item.missed += missed
-      if (found + missed > 0) item.games.add(game.id)
+      if (hasDiagnosticCoverage(game)) item.games.add(game.id)
       if (missed > 0) item.missedGames.add(game.id)
     }
   }
@@ -147,6 +149,14 @@ export function skillDiagnosticsPerGame(games: AnalyzedGame[]): GameThemeCounts[
 // Le calcul d'une partie ne change pas tant que la partie ne change pas : on le garde pour les autres écrans.
 // (WeakMap : l'entrée disparaît avec la partie, rien à nettoyer.)
 const gameCache = new WeakMap<AnalyzedGame, GameCounts>()
+
+/** Au moins un coup du joueur contient les données nécessaires pour lancer les détecteurs. */
+function hasDiagnosticCoverage(game: AnalyzedGame): boolean {
+  return (game.moves ?? []).some((move) => {
+    if (!move.fen || !move.bestUci) return false
+    return Boolean(move.playedUci ?? sanToUci(move))
+  })
+}
 
 function diagnoseGame(game: AnalyzedGame): GameCounts {
   const cached = gameCache.get(game)
