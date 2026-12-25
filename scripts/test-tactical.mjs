@@ -361,6 +361,10 @@ try {
   equal(lineMissed('br1r3k/8/8/4N3/8/8/8/R3K3 w - - 0 1', ['a1a8', 'b8a8', 'e5f7']), 1, 'prise puis fourchette : occasion manquée')
   equal(lineMissed('1r1r3k/8/8/4N3/8/8/8/R3K3 w - - 0 1', ['a1a2', 'b8a8', 'e5f7']), 0, 'premier coup calme : la suite n’est pas suivie')
 
+  // Mesure de fiabilité : un puzzle de fourchette doit être reconnu.
+  const evaluation = await server.ssrLoadModule('/src/analysis/detectorEval.ts')
+  check(evaluation.detectedInPuzzle('3r3k/8/8/4N3/8/8/8/4K3 w - - 0 1', ['e5f7']).has('fork'), 'la fourchette du puzzle doit être vue')
+
   console.log(`Tactical regression checks: ${checks} assertions passed`)
 } finally {
   await server.close()

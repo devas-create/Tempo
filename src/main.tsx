@@ -15,6 +15,7 @@ import { Openings } from './pages/Openings'
 import { Concepts } from './pages/Concepts'
 import { Concept } from './pages/Concept'
 import { Analyse } from './pages/Analyse'
+import { Reliability } from './pages/Reliability'
 import { SettingsPage } from './pages/SettingsPage'
 import { StatisticsGuide } from './pages/StatisticsGuide'
 import './index.css'
@@ -43,6 +44,7 @@ const router = createHashRouter([
       { path: '/concepts', element: <Concepts /> },
       { path: '/concepts/:slug', element: <Concept /> },
       { path: '/ouvertures', element: <Openings /> },
+      { path: '/fiabilite', element: <Reliability /> },
       { path: '/reglages', element: <SettingsPage /> },
     ],
   },
