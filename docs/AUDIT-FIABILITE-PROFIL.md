@@ -65,7 +65,7 @@ Le calcul décrit la dispersion des pertes d'évaluation. Il ne permet pas de co
 
 ## Profil longitudinal
 
-Le profil compare au plus dix parties analysées récentes aux dix précédentes. Une tendance n'est qualifiée que si chaque période contient au moins cinq parties et vingt positions pour le domaine concerné. Les parties sans coups analysés ou sans date exploitable sont exclues.
+Le profil compare au plus dix parties analysées récentes aux dix précédentes. Une tendance n'est qualifiée que si chaque période contient au moins cinq parties et vingt positions pour le domaine concerné. Les parties sans coups analysés ou sans date exploitable sont exclues. Depuis la révision du profil, les statuts reposent uniquement sur l'évolution du même indicateur entre les deux périodes (seuil descriptif de 5 points) : un score bas n'est plus qualifié automatiquement de faiblesse et un score haut de point fort, car les domaines ne sont pas étalonnés sur une échelle commune.
 
 Conséquences :
 - un score récent peut être visible sans qu'une tendance soit disponible ;

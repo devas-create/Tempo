@@ -92,13 +92,13 @@ try {
 
   // Le plan longitudinal doit conserver tous les axes établis, sans couper les faiblesses à deux.
   const completeFocus = buildTrainingFocus([
-    { key: 'opening', status: 'persistent-weakness', score: 30, previousScore: 32, change: -2, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
-    { key: 'middlegame', status: 'persistent-weakness', score: 40, previousScore: 42, change: -2, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
-    { key: 'endgame', status: 'persistent-weakness', score: 50, previousScore: 52, change: -2, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
-    { key: 'conversion', status: 'weakness-improving', score: 54, previousScore: 48, change: 6, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
-    { key: 'recovery', status: 'declining', score: 60, previousScore: 68, change: -8, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
-    { key: 'tactics', status: 'strength', score: 85, previousScore: 83, change: 2, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
-    { key: 'antiblunder', status: 'strength-improving', score: 90, previousScore: 82, change: 8, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'opening', status: 'declining', score: 30, previousScore: 38, change: -8, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'middlegame', status: 'declining', score: 40, previousScore: 48, change: -8, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'endgame', status: 'declining', score: 50, previousScore: 58, change: -8, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'conversion', status: 'progressing', score: 54, previousScore: 48, change: 6, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'recovery', status: 'progressing', score: 68, previousScore: 60, change: 8, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'tactics', status: 'stable', score: 85, previousScore: 83, change: 2, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
+    { key: 'antiblunder', status: 'stable', score: 90, previousScore: 90, change: 0, recentGames: 10, previousGames: 10, recentPositions: 30, previousPositions: 30 },
     { key: 'consistency', status: 'insufficient', score: null, previousScore: null, change: null, recentGames: 10, previousGames: 10, recentPositions: 0, previousPositions: 0 },
   ])
   equal(completeFocus.length, 7, 'le plan doit inclure toutes les compétences établies et ignorer les données insuffisantes')
@@ -118,24 +118,24 @@ try {
 
   // Profil : les neuf états possibles et les seuils d'échantillon.
   const strength = profileStatus(50, 50)
-  equal(strength.skill.status, 'strength', 'une compétence forte et stable doit être classée comme force')
+  equal(strength.skill.status, 'stable', 'une compétence forte et stable doit être classée comme force')
   equal(strength.skill.recentPositions, 20, 'la fenêtre récente doit compter ses positions')
   equal(strength.skill.previousPositions, 20, 'la fenêtre précédente doit compter ses positions')
 
   const strengthImproving = profileStatus(50, 0)
-  equal(strengthImproving.skill.status, 'strength-improving', 'une force en progression doit être identifiée')
-  check(strengthImproving.profile.trainingFocus.some((item) => item.key === 'endgame' && item.kind === 'maintain'), 'une force en progression doit être entretenue')
+  equal(strengthImproving.skill.status, 'progressing', 'une force en progression doit être identifiée')
+  check(strengthImproving.profile.trainingFocus.some((item) => item.key === 'endgame' && item.kind === 'consolidate'), 'une mesure en progression doit être consolidée')
 
   const strengthDeclining = profileStatus(0, 50)
-  equal(strengthDeclining.skill.status, 'strength-declining', 'une force en recul doit être identifiée')
-  check(strengthDeclining.profile.trainingFocus.some((item) => item.key === 'endgame' && item.kind === 'consolidate'), 'une force en recul doit être consolidée')
+  equal(strengthDeclining.skill.status, 'declining', 'une force en recul doit être identifiée')
+  check(strengthDeclining.profile.trainingFocus.some((item) => item.key === 'endgame' && item.kind === 'target'), 'une baisse doit devenir un axe à vérifier')
 
   const persistentWeakness = profileStatus(200, 200)
-  equal(persistentWeakness.skill.status, 'persistent-weakness', 'une faiblesse persistante doit être identifiée')
-  check(persistentWeakness.profile.trainingFocus.some((item) => item.key === 'endgame' && item.kind === 'target'), 'une faiblesse persistante doit devenir une cible')
+  equal(persistentWeakness.skill.status, 'stable', 'une faiblesse persistante doit être identifiée')
+  check(persistentWeakness.profile.trainingFocus.some((item) => item.key === 'endgame' && item.kind === 'maintain'), 'une mesure stable doit rester dans le suivi sans être appelée faiblesse')
 
   const improvingWeakness = profileStatus(250, 200)
-  equal(improvingWeakness.skill.status, 'weakness-improving', 'une faiblesse en amélioration doit être distinguée')
+  equal(improvingWeakness.skill.status, 'progressing', 'une faiblesse en amélioration doit être distinguée')
   check(improvingWeakness.profile.trainingFocus.some((item) => item.key === 'endgame' && item.kind === 'consolidate'), 'une faiblesse en amélioration doit être consolidée')
 
   const declining = profileStatus(50, 100)
@@ -189,7 +189,7 @@ try {
   equal(profileWithUnanalysedGames.analyzedGames, 20, 'les parties sans coups analysés ne doivent pas compter dans le profil')
   equal(profileWithUnanalysedGames.recentGames, 10, 'les parties sans coups ne doivent pas remplir la fenêtre récente')
   equal(profileWithUnanalysedGames.previousGames, 10, 'les parties sans coups ne doivent pas évincer la fenêtre précédente')
-  equal(profileWithUnanalysedGames.skills.find((item) => item.key === 'endgame').status, 'strength-improving', 'les tendances doivent être calculées sur les seules parties réellement analysées')
+  equal(profileWithUnanalysedGames.skills.find((item) => item.key === 'endgame').status, 'progressing', 'les tendances doivent être calculées sur les seules parties réellement analysées')
 
   // Seuil de cinq parties par fenêtre, avec vingt positions exactement.
   const makeWindowGame = (id, day, beforeCp, moveCount) => ({
@@ -214,7 +214,7 @@ try {
     ...Array.from({ length: 10 }, (_, index) => makeWindowGame('min-new-' + index, index + 6, 50, 2)),
   ])
   equal(exactMinimumProfile.previousGames, 5, 'cinq parties doivent constituer la fenêtre précédente minimale')
-  equal(exactMinimumProfile.skills.find((item) => item.key === 'endgame').status, 'strength', 'cinq parties et vingt positions doivent suffire exactement')
+  equal(exactMinimumProfile.skills.find((item) => item.key === 'endgame').status, 'stable', 'cinq parties et vingt positions doivent suffire exactement')
   const tooFewGamesProfile = buildPlayerProfile([
     ...Array.from({ length: 4 }, (_, index) => makeWindowGame('few-old-' + index, index + 1, 50, 5)),
     ...Array.from({ length: 10 }, (_, index) => makeWindowGame('few-new-' + index, index + 5, 50, 2)),

@@ -1,16 +1,7 @@
 import type { AnalyzedGame } from '../data/games'
 import { computeMetrics, type DomainKey } from './metrics'
 
-export type PlayerSkillStatus =
-  | 'strength'
-  | 'strength-improving'
-  | 'strength-declining'
-  | 'persistent-weakness'
-  | 'weakness-improving'
-  | 'declining'
-  | 'progressing'
-  | 'stable'
-  | 'insufficient'
+export type PlayerSkillStatus = 'declining' | 'progressing' | 'stable' | 'insufficient'
 
 export interface PlayerSkillProfile {
   key: DomainKey
@@ -41,31 +32,41 @@ export interface PlayerProfile {
 const WINDOW_SIZE = 10
 const MIN_GAMES = 5
 const MIN_POSITIONS = 20
-const IMPROVEMENT_THRESHOLD = 5
-const STRENGTH_THRESHOLD = 70
-const WEAKNESS_THRESHOLD = 55
+const CHANGE_THRESHOLD = 5
 
 /**
- * Produit un plan complet à partir du profil comparé.
- * Toutes les faiblesses persistantes restent visibles ; aucune limite arbitraire
- * ne masque les autres domaines. Les axes sont ordonnés par action pédagogique.
+ * Produit des axes de suivi à partir des évolutions observées.
+ * Une baisse est à vérifier, pas une preuve de faiblesse ; une progression
+ * mérite d'être consolidée ; les mesures stables restent visibles comme axes de suivi.
  */
 export function buildTrainingFocus(skills: PlayerSkillProfile[]): PlayerTrainingFocus[] {
   const focus: PlayerTrainingFocus[] = []
-  const ordered = (statuses: PlayerSkillStatus[], compare: (a: PlayerSkillProfile, b: PlayerSkillProfile) => number) =>
-    skills.filter((skill) => statuses.includes(skill.status)).sort(compare)
+  const ordered = (status: PlayerSkillStatus, compare: (a: PlayerSkillProfile, b: PlayerSkillProfile) => number) =>
+    skills.filter((skill) => skill.status === status).sort(compare)
 
-  for (const skill of ordered(['persistent-weakness'], (a, b) => (a.score ?? 100) - (b.score ?? 100))) {
-    focus.push({ key: skill.key, kind: 'target', reason: 'Faiblesse observée sur deux périodes comparables.' })
+  // Les scores des domaines ne sont pas étalonnés entre eux : une valeur basse
+  // ne suffit donc pas à déclarer une faiblesse. On ne propose un axe que si
+  // la mesure propre à ce domaine recule ou progresse entre deux fenêtres.
+  for (const skill of ordered('declining', (a, b) => (a.change ?? 0) - (b.change ?? 0))) {
+    focus.push({
+      key: skill.key,
+      kind: 'target',
+      reason: 'Baisse récente de la mesure sur deux périodes comparables ; à vérifier avant de conclure à une faiblesse.',
+    })
   }
-  for (const skill of ordered(['weakness-improving', 'progressing'], (a, b) => (a.score ?? 0) - (b.score ?? 0))) {
-    focus.push({ key: skill.key, kind: 'consolidate', reason: 'La compétence progresse : consolider sans surentraîner.' })
+  for (const skill of ordered('progressing', (a, b) => (a.change ?? 0) - (b.change ?? 0))) {
+    focus.push({
+      key: skill.key,
+      kind: 'consolidate',
+      reason: 'La mesure progresse ; consolider et vérifier que cette évolution se maintient.',
+    })
   }
-  for (const skill of ordered(['strength-declining', 'declining'], (a, b) => (a.change ?? 0) - (b.change ?? 0))) {
-    focus.push({ key: skill.key, kind: 'consolidate', reason: 'Une compétence montre un recul récent à vérifier.' })
-  }
-  for (const skill of ordered(['strength', 'strength-improving'], (a, b) => (b.score ?? 0) - (a.score ?? 0))) {
-    focus.push({ key: skill.key, kind: 'maintain', reason: 'Entretenir ce point fort pour éviter la régression.' })
+  for (const skill of ordered('stable', (a, b) => a.key.localeCompare(b.key))) {
+    focus.push({
+      key: skill.key,
+      kind: 'maintain',
+      reason: 'Mesure stable sur les deux périodes ; conserver cet axe dans le suivi sans le qualifier de point fort.',
+    })
   }
   return focus
 }
@@ -100,15 +101,14 @@ export function buildPlayerProfile(games: AnalyzedGame[]): PlayerProfile {
     let status: PlayerSkillStatus = 'insufficient'
 
     if (enough && change !== null) {
-      const improving = change >= IMPROVEMENT_THRESHOLD
-      const declining = change <= -IMPROVEMENT_THRESHOLD
-      if (domain.score >= STRENGTH_THRESHOLD) {
-        status = improving ? 'strength-improving' : declining ? 'strength-declining' : 'strength'
-      } else if (domain.score <= WEAKNESS_THRESHOLD) {
-        status = improving ? 'weakness-improving' : 'persistent-weakness'
-      } else {
-        status = improving ? 'progressing' : declining ? 'declining' : 'stable'
-      }
+      // On juge uniquement l'évolution du même indicateur dans le temps.
+      // Les seuils absolus communs (ex. 55/100 = faiblesse) seraient trompeurs :
+      // précision, conversion et fréquence de gaffes ne partagent pas la même échelle.
+      status = change >= CHANGE_THRESHOLD
+        ? 'progressing'
+        : change <= -CHANGE_THRESHOLD
+          ? 'declining'
+          : 'stable'
     }
 
     return {
