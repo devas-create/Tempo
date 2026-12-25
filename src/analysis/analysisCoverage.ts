@@ -21,6 +21,8 @@ export interface AnalysisCoverage {
   gamesWithEngineChoices: number
   engineKinds: { wasm: number; asm: number; unknown: number }
   engineNames: Array<{ name: string; games: number }>
+  analysisProfiles: Array<{ id: string; games: number }>
+  unknownProfileGames: number
   expectedDecisions: number
   evaluatedDecisions: number
   engineDecisions: number
@@ -113,6 +115,12 @@ export function summarizeAnalysisCoverage(games: AnalyzedGame[]): AnalysisCovera
       if (game.engineName) counts.set(game.engineName, (counts.get(game.engineName) ?? 0) + 1)
       return counts
     }, new Map<string, number>())].map(([name, count]) => ({ name, games: count })).sort((a, b) => b.games - a.games || a.name.localeCompare(b.name)),
+    analysisProfiles: [...games.reduce((counts, game) => {
+      const id = game.analysisProfile?.id
+      if (typeof id === 'string' && id.length > 0) counts.set(id, (counts.get(id) ?? 0) + 1)
+      return counts
+    }, new Map<string, number>())].map(([id, count]) => ({ id, games: count })).sort((a, b) => b.games - a.games || a.id.localeCompare(b.id)),
+    unknownProfileGames: games.filter((game) => !game.analysisProfile?.id).length,
     expectedDecisions,
     evaluatedDecisions,
     engineDecisions: byGame.reduce((sum, item) => sum + item.engineDecisions, 0),

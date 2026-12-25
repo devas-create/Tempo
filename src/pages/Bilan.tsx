@@ -307,6 +307,13 @@ export function Bilan() {
                   : '—')}
             </span>
           </div>
+          <div className="ranking-row">
+            <span className="ranking-name">{t('bilan.coverage.profile')}</span>
+            <span className="mono strong">{metrics.analysisCoverage.analysisProfiles.map((item) => `${item.id} ×${item.games}`).join(' · ') || '—'}</span>
+            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+              {t('bilan.coverage.profileSub').replace('{unknown}', String(metrics.analysisCoverage.unknownProfileGames))}
+            </span>
+          </div>
         </div>
       </section>
 

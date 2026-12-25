@@ -226,6 +226,8 @@ export const messages = {
     'bilan.coverage.depthSub': "{n} coups avec profondeur connue · moyenne {avg} (de {min} à {max})",
     'bilan.coverage.engineBuild': "Moteur utilisé",
     'bilan.coverage.engineBuildSub': "{unknown} parties anciennes sans métadonnées · {names}",
+    'bilan.coverage.profile': "Profil d'analyse",
+    'bilan.coverage.profileSub': "{unknown} parties anciennes sans profil enregistré.",
 
     'bilan.chart.title': 'Ton classement',
     'bilan.chart.sub': 'Après chaque partie analysée',
@@ -775,6 +777,8 @@ export const messages = {
     'bilan.coverage.depthSub': '{n} moves with known depth · average {avg} (range {min}–{max})',
     'bilan.coverage.engineBuild': 'Engine used',
     'bilan.coverage.engineBuildSub': '{unknown} older games without metadata · {names}',
+    'bilan.coverage.profile': 'Analysis profile',
+    'bilan.coverage.profileSub': '{unknown} older games without a stored profile.',
 
     'bilan.chart.title': 'Your rating',
     'bilan.chart.sub': 'After each analyzed game',

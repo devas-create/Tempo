@@ -2,7 +2,7 @@ import { Chess } from 'chess.js'
 import { parsePgn, type ParsedGame } from '../chess/parse'
 import { toWhiteCp, type StockfishEngine } from '../engine/stockfish'
 import type { ChessComGame } from '../chess/chesscom'
-import type { AnalyzedGame, MoveError, MoveRecord } from '../data/games'
+import type { AnalysisProfile, AnalyzedGame, MoveError, MoveRecord } from '../data/games'
 import { buildMoveReviews, type MovePositionAnalysis } from './moveReview'
 
 export const ANALYSIS_DEPTH = 12
@@ -17,6 +17,19 @@ export const DEEP_ANALYSIS_DEPTH = 18
 export const DEEP_MAX_PLIES = 6
 /** Seuil de moments clés : les gaffes et erreurs (≥ 20 points de chances de gain perdus). */
 export const DEEP_MIN_DROP_WP = 20
+export const ANALYSIS_SKILL_LEVEL = 20
+export const ANALYSIS_MULTIPV = 1
+
+/** Version explicite des paramètres qui influencent les évaluations enregistrées. */
+export const ANALYSIS_PROFILE: AnalysisProfile = {
+  id: 'tempo-v1',
+  baseDepth: ANALYSIS_DEPTH,
+  deepDepth: DEEP_ANALYSIS_DEPTH,
+  skillLevel: ANALYSIS_SKILL_LEVEL,
+  multiPv: ANALYSIS_MULTIPV,
+  deepMaxPositions: DEEP_MAX_PLIES,
+  deepMinDropWinPct: DEEP_MIN_DROP_WP,
+}
 
 export async function analyzeGame(
   engine: StockfishEngine,
@@ -35,7 +48,7 @@ export async function analyzeGame(
   const baseDepths: (number | undefined)[] = []
   for (let k = 0; k < n; k++) {
     onPly(k, n - 1)
-    const score = await engine.evalPosition(parsed.fens[k], ANALYSIS_DEPTH)
+    const score = await engine.evalPosition(parsed.fens[k], ANALYSIS_DEPTH, ANALYSIS_SKILL_LEVEL, ANALYSIS_MULTIPV)
     cps.push(toWhiteCp(score, parsed.turns[k]))
     bests.push(score.best)
     principalVariations.push(score.pv)
@@ -65,8 +78,8 @@ export async function analyzeGame(
     for (const target of deepTargets) {
       try {
         onPly(target.ply, n - 1)
-        const before = await engine.evalPosition(parsed.fens[target.ply], DEEP_ANALYSIS_DEPTH)
-        const after = await engine.evalPosition(parsed.fens[target.ply + 1], DEEP_ANALYSIS_DEPTH)
+        const before = await engine.evalPosition(parsed.fens[target.ply], DEEP_ANALYSIS_DEPTH, ANALYSIS_SKILL_LEVEL, ANALYSIS_MULTIPV)
+        const after = await engine.evalPosition(parsed.fens[target.ply + 1], DEEP_ANALYSIS_DEPTH, ANALYSIS_SKILL_LEVEL, ANALYSIS_MULTIPV)
         positions[target.ply] = {
           cp: toWhiteCp(before, parsed.turns[target.ply]),
           turn: parsed.turns[target.ply],
@@ -137,6 +150,7 @@ export async function analyzeGame(
     timeClass: game.time_class,
     engineKind: engine.kind,
     engineName: engine.engineName ?? undefined,
+    analysisProfile: { ...ANALYSIS_PROFILE },
     myRating: toRating(parsed.headers[myHeader]),
     oppRating: toRating(parsed.headers[oppHeader]),
     moves,
