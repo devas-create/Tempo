@@ -296,6 +296,17 @@ export function Bilan() {
                 .replace('{max}', String(metrics.analysisCoverage.maxDepth ?? '—'))}
             </span>
           </div>
+          <div className="ranking-row">
+            <span className="ranking-name">{t('bilan.coverage.engineBuild')}</span>
+            <span className="mono strong">{metrics.analysisCoverage.engineKinds.wasm} WASM · {metrics.analysisCoverage.engineKinds.asm} ASM</span>
+            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+              {t('bilan.coverage.engineBuildSub')
+                .replace('{unknown}', String(metrics.analysisCoverage.engineKinds.unknown))
+                .replace('{names}', metrics.analysisCoverage.engineNames.length
+                  ? metrics.analysisCoverage.engineNames.map((item) => `${item.name} ×${item.games}`).join(' · ')
+                  : '—')}
+            </span>
+          </div>
         </div>
       </section>
 
