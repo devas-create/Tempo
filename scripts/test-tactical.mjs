@@ -344,6 +344,23 @@ try {
   equal(forkMissed({ secondUci: 'e1d2', secondGapWp: 30 }), 1, 'un seul bon coup : occasion manquée')
   equal(forkMissed({ secondUci: 'e1d2', secondGapWp: 2 }), 0, 'un autre coup valait autant : pas une fourchette manquée')
 
+  // Fourchette au 2e coup d'une ligne forçante : échec d'abord, fourchette ensuite.
+  const comboFen = '3r2k1/8/8/4N3/8/8/8/R3K3 w - - 0 1'
+  const comboMissed = (first, reply) => {
+    const g = forkGame(-500, first)
+    Object.assign(g.moves[0], { fen: comboFen, san: 'Kf1', playedUci: 'e1f1', bestPv: [first, reply, 'e5f7'] })
+    return diagnostics.detectSkillDiagnostics([g]).find((d) => d.themeId === 'fork').missed
+  }
+  check(themes.detectForkAfterMove('3r3k/8/8/4N3/8/8/8/R3K3 w - - 0 1', 'e5f7'), 'la suite doit contenir une fourchette')
+  equal(comboMissed('a1a8', 'g8h8'), 0, 'ligne illégale ou incohérente : rien compté')
+  const lineMissed = (fen, bestPv) => {
+    const g = forkGame(-500, bestPv[0])
+    Object.assign(g.moves[0], { fen, san: 'Kf1', playedUci: 'e1f1', bestPv })
+    return diagnostics.detectSkillDiagnostics([g]).find((d) => d.themeId === 'fork').missed
+  }
+  equal(lineMissed('br1r3k/8/8/4N3/8/8/8/R3K3 w - - 0 1', ['a1a8', 'b8a8', 'e5f7']), 1, 'prise puis fourchette : occasion manquée')
+  equal(lineMissed('1r1r3k/8/8/4N3/8/8/8/R3K3 w - - 0 1', ['a1a2', 'b8a8', 'e5f7']), 0, 'premier coup calme : la suite n’est pas suivie')
+
   console.log(`Tactical regression checks: ${checks} assertions passed`)
 } finally {
   await server.close()
