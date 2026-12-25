@@ -81,7 +81,7 @@ export function Bilan() {
   const translate = (key: string) => t(key as MsgKey)
   const focusLabel = (focus: (typeof plan)[number]) => s.lang === 'fr'
     ? focus.kind === 'target' ? 'À vérifier' : focus.kind === 'consolidate' ? 'Consolider' : 'Entretenir'
-    : focus.kind === 'target' ? 'Targeted work' : focus.kind === 'consolidate' ? 'Consolidate' : 'Maintain'
+    : focus.kind === 'target' ? 'Review' : focus.kind === 'consolidate' ? 'Consolidate' : 'Maintain'
   const focusReason = (focus: (typeof plan)[number]) => s.lang === 'fr'
     ? focus.reason
     : focus.kind === 'target'
