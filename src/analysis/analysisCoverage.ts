@@ -11,10 +11,6 @@ export interface GameAnalysisCoverage {
   maxDepth: number | null
   depthCoverage: number | null
   evaluationCoverage: number | null
-  decisionsWithDepth: number
-  averageDepth: number | null
-  minDepth: number | null
-  maxDepth: number | null
   hasPlayerMoves: boolean
 }
 
@@ -26,15 +22,28 @@ export interface AnalysisCoverage {
   expectedDecisions: number
   evaluatedDecisions: number
   engineDecisions: number
+  decisionsWithDepth: number
+  averageDepth: number | null
+  minDepth: number | null
+  maxDepth: number | null
+  depthCoverage: number | null
   evaluationCoverage: number | null
   byGame: GameAnalysisCoverage[]
 }
 
-type Decision = Pick<MoveRecord, 'beforeCp' | 'afterCp' | 'bestUci' | 'fen' | 'beforeDepth' | 'afterDepth'> |
-  Pick<AnalyzedPly, 'beforeCp' | 'afterCp' | 'bestUci' | 'fen' | 'depth'>
+type Decision =
+  | Pick<MoveRecord, 'beforeCp' | 'afterCp' | 'bestUci' | 'fen' | 'beforeDepth' | 'afterDepth'>
+  | Pick<AnalyzedPly, 'beforeCp' | 'afterCp' | 'bestUci' | 'fen' | 'depth'>
 
 function isFiniteEvaluation(move: Decision): boolean {
   return Number.isFinite(move.beforeCp) && Number.isFinite(move.afterCp)
+}
+
+function depthFor(move: Decision): number | undefined {
+  // Current player-only records store the depth before the played move.
+  // Legacy allMoves entries store one depth for the analyzed position.
+  const depth = 'depth' in move ? move.depth : move.beforeDepth
+  return typeof depth === 'number' && Number.isFinite(depth) && depth > 0 ? depth : undefined
 }
 
 function decisionsFor(game: AnalyzedGame): Decision[] {
@@ -54,8 +63,8 @@ export function summarizeAnalysisCoverage(games: AnalyzedGame[]): AnalysisCovera
     const decisions = decisionsFor(game)
     const evaluatedDecisions = decisions.filter(isFiniteEvaluation).length
     const depths = decisions.flatMap((move) => {
-      const depth = 'beforeDepth' in move ? move.beforeDepth : move.depth
-      return typeof depth === 'number' && Number.isFinite(depth) && depth > 0 ? [depth] : []
+      const depth = depthFor(move)
+      return depth === undefined ? [] : [depth]
     })
     const engineDecisions = decisions.filter((move) =>
       isFiniteEvaluation(move) && typeof move.bestUci === 'string' &&
@@ -71,11 +80,22 @@ export function summarizeAnalysisCoverage(games: AnalyzedGame[]): AnalysisCovera
       averageDepth: depths.length ? depths.reduce((sum, depth) => sum + depth, 0) / depths.length : null,
       minDepth: depths.length ? Math.min(...depths) : null,
       maxDepth: depths.length ? Math.max(...depths) : null,
+      depthCoverage: decisions.length ? depths.length / decisions.length : null,
       hasPlayerMoves: decisions.length > 0,
     }
   })
   const expectedDecisions = byGame.reduce((sum, item) => sum + item.expectedDecisions, 0)
   const evaluatedDecisions = byGame.reduce((sum, item) => sum + item.evaluatedDecisions, 0)
+  const decisionsWithDepth = byGame.reduce((sum, item) => sum + item.decisionsWithDepth, 0)
+  const depths = byGame.flatMap((item) => [
+    ...(item.minDepth === null ? [] : [item.minDepth]),
+    ...(item.maxDepth === null ? [] : [item.maxDepth]),
+  ])
+  const depthSamples = byGame.reduce((sum, item) => sum + item.decisionsWithDepth, 0)
+  const weightedDepthTotal = byGame.reduce(
+    (sum, item) => sum + (item.averageDepth === null ? 0 : item.averageDepth * item.decisionsWithDepth),
+    0,
+  )
   return {
     games: games.length,
     gamesWithPlayerMoves: byGame.filter((item) => item.hasPlayerMoves).length,
@@ -84,11 +104,11 @@ export function summarizeAnalysisCoverage(games: AnalyzedGame[]): AnalysisCovera
     expectedDecisions,
     evaluatedDecisions,
     engineDecisions: byGame.reduce((sum, item) => sum + item.engineDecisions, 0),
-    decisionsWithDepth: byGame.reduce((sum, item) => sum + item.decisionsWithDepth, 0),
-    averageDepth: byGame.reduce((sum, item) => sum + (item.averageDepth === null ? 0 : item.averageDepth * item.decisionsWithDepth), 0) / (byGame.reduce((sum, item) => sum + item.decisionsWithDepth, 0) || 1) || null,
-    minDepth: byGame.flatMap((item) => item.minDepth === null ? [] : [item.minDepth]).reduce((min, depth) => Math.min(min, depth), Number.POSITIVE_INFINITY) === Number.POSITIVE_INFINITY ? null : byGame.flatMap((item) => item.minDepth === null ? [] : [item.minDepth]).reduce((min, depth) => Math.min(min, depth), Number.POSITIVE_INFINITY),
-    maxDepth: byGame.flatMap((item) => item.maxDepth === null ? [] : [item.maxDepth]).reduce((max, depth) => Math.max(max, depth), Number.NEGATIVE_INFINITY) === Number.NEGATIVE_INFINITY ? null : byGame.flatMap((item) => item.maxDepth === null ? [] : [item.maxDepth]).reduce((max, depth) => Math.max(max, depth), Number.NEGATIVE_INFINITY),
-    depthCoverage: expectedDecisions ? byGame.reduce((sum, item) => sum + item.decisionsWithDepth, 0) / expectedDecisions : null,
+    decisionsWithDepth,
+    averageDepth: depthSamples ? weightedDepthTotal / depthSamples : null,
+    minDepth: depths.length ? Math.min(...byGame.flatMap((item) => item.minDepth === null ? [] : [item.minDepth])) : null,
+    maxDepth: depths.length ? Math.max(...byGame.flatMap((item) => item.maxDepth === null ? [] : [item.maxDepth])) : null,
+    depthCoverage: expectedDecisions ? decisionsWithDepth / expectedDecisions : null,
     evaluationCoverage: expectedDecisions ? evaluatedDecisions / expectedDecisions : null,
     byGame,
   }
