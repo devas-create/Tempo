@@ -1,6 +1,7 @@
 import { Chess, type Square } from 'chess.js'
 import type { AnalyzedGame, MoveRecord } from '../data/games'
 import { isSafe, playUci, value } from './tacticalPatterns'
+import { winPercent } from './winPercent'
 
 export interface ForkCandidate {
   moveUci: string
@@ -132,9 +133,13 @@ export function detectTacticalThemes(games: AnalyzedGame[]): TacticalThemeReport
       const playedUci = move.playedUci ?? sanToUci(move)
       const played = detectForkAfterMove(move.fen, playedUci)
 
-      if (played) {
+      // Une fourchette qui coûte cher (≥ 10 points de chances de gain) n'est pas « trouvée ».
+      const mine = (cp: number) => winPercent(game.color === 'white' ? cp : -cp)
+      const costly = playedUci !== move.bestUci && mine(move.beforeCp) - mine(move.afterCp) >= 10
+
+      if (played && !costly) {
         observations.push({ gameId: game.id, ply: move.ply, status: 'found', played, best: best ?? undefined })
-      } else if (best) {
+      } else if (best && (!played || costly)) {
         observations.push({ gameId: game.id, ply: move.ply, status: 'missed', best })
       }
     }
