@@ -133,7 +133,15 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
   })
 }
 
-type GameCounts = Record<DiagnosticThemeId, { found: number; missed: number }>
+type GameCounts = Record<DiagnosticThemeId, { found: number; missed: number; missedAt: number[] }>
+
+/** Positions de tes parties où le motif a été manqué, les plus récentes d'abord. */
+export function missedPositions(games: AnalyzedGame[], theme: DiagnosticThemeId) {
+  return games
+    .slice()
+    .sort((a, b) => +new Date(b.date) - +new Date(a.date))
+    .flatMap((game) => diagnoseGame(game)[theme].missedAt.map((ply) => ({ gameId: game.id, opponent: game.opponent, ply })))
+}
 
 export interface GameThemeCounts {
   gameId: string
@@ -173,8 +181,12 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
   if (cached) return cached
 
   const result = Object.fromEntries(
-    DIAGNOSTIC_THEME_IDS.map((id) => [id, { found: 0, missed: 0 }]),
-  ) as GameCounts
+    DIAGNOSTIC_THEME_IDS.map((id) => [id, { found: 0, missed: 0, missedAt: [] }]),
+  ) as unknown as GameCounts
+  const miss = (id: DiagnosticThemeId, ply: number) => {
+    result[id].missed += 1
+    result[id].missedAt.push(ply)
+  }
 
   for (const move of game.moves ?? []) {
     if (!move.fen || !move.bestUci) continue
@@ -210,7 +222,7 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
       )
       const missedThemes = [...candidates, ...later]
       if (missedThemes.length > 0 && isValidPrincipalVariation(move.fen, move.bestUci, move.bestPv)) {
-        for (const id of missedThemes) result[id].missed += 1
+        for (const id of missedThemes) miss(id, move.ply)
       }
     }
 
@@ -219,12 +231,12 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
       const mate = mateOpportunity(move)
       if (mate) {
         if (mate.kept) result.mate.found += 1
-        else if (costly) result.mate.missed += 1
+        else if (costly) miss('mate', move.ply)
       }
       // Sacrifice : trouvé seulement si le coup joué EST le coup de Stockfish (on ne connaît pas la ligne du coup joué).
       if (detectSacrificeInLine(move.fen, move.bestPv, move.bestUci, (move.bestPv?.length ?? 0) >= MAX_STORED_PV_PLIES)) {
         if (playedUci === move.bestUci) result.sacrifice.found += 1
-        else if (costly && !hadOtherWay(move, 'sacrifice')) result.sacrifice.missed += 1
+        else if (costly && !hadOtherWay(move, 'sacrifice')) miss('sacrifice', move.ply)
       }
     }
   }

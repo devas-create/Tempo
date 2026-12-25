@@ -433,7 +433,7 @@ export function Exercices() {
         <p className="muted">{t('x.score').replace('{n}', String(score)).replace('{total}', String(items.length))}</p>
         <div className="row" style={{ gap: 12 }}>
           <button className="btn" onClick={() => { setScore(0); reset(0) }}>{t('x.again')}</button>
-          {pending && <Link className="btn" to={`/analyse/${pending.gameId}`}>{t('x.practiceBack')}</Link>}
+          {pending && <Link className="btn" to={`/parties/${encodeURIComponent(pending.gameId)}`}>{t('x.practiceBack')}</Link>}
           <Link className="btn ghost" to="/puzzles">{t('p.link')}</Link>
           <Link className="btn ghost" to="/bilan">{t('x.quit')}</Link>
         </div>
@@ -517,7 +517,7 @@ export function Exercices() {
       <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div className="chart-head">
           <h1 style={{ fontSize: 30 }}>{t('x.n').replace('{n}', String(i + 1)).replace('{total}', String(items.length))}</h1>
-          {pending && <Link className="crumb" to={`/analyse/${pending.gameId}`}>{t('x.practiceBack')}</Link>}
+          {pending && <Link className="crumb" to={`/parties/${encodeURIComponent(pending.gameId)}`}>{t('x.practiceBack')}</Link>}
           <Link className="crumb" to="/puzzles">{t('p.link')}</Link>
           <Link className="crumb" to="/bilan">{t('x.quit')}</Link>
         </div>
