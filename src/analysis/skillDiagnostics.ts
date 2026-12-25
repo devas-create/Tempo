@@ -87,7 +87,7 @@ interface Counts {
  */
 export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[] {
   const counts = new Map<DiagnosticThemeId, Counts>(
-    DIAGNOSTIC_THEME_IDS.map((id) => [id, { found: 0, missed: 0, games: new Set(), missedGames: new Set() }]),
+    DIAGNOSTIC_THEME_IDS.map((id) => [id, { found: 0, missed: 0, games: new Set(), missedGames: new Set(), opportunityGames: new Set() }]),
   )
 
   for (const game of games) {
