@@ -38,6 +38,8 @@ export async function analyzeGame(
   onPly: (ply: number, plyCount: number) => void,
 ): Promise<AnalyzedGame> {
   const parsed: ParsedGame = parsePgn(game.pgn)
+  // An unfinished PGN has no trustworthy game result; reject it before spending engine time.
+  const result = resultOf(parsed, myColor)
   const n = parsed.fens.length
 
   // Chaque position n'est évaluée qu'une fois : l'après d'un coup est l'avant du suivant.
@@ -144,7 +146,7 @@ export async function analyzeGame(
     id: game.url || `${game.end_time}-${opponentOf(game, myColor)}`,
     opponent: opponentOf(game, myColor),
     color: myColor,
-    result: resultOf(parsed, myColor),
+    result,
     date: new Date(game.end_time * 1000).toISOString(),
     url: game.url,
     timeClass: game.time_class,
