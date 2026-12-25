@@ -119,6 +119,30 @@ try {
   const afterInvalid = await fetchRecentGames('player', 5)
   equal(afterInvalid.map((item) => item.url), ['valid-after-invalid'], 'un mois illisible ne doit pas bloquer les archives suivantes')
 
+  // Multi-cadences : chaque cadence demandée reçoit son quota, sans mélanger les quotas.
+  globalThis.fetch = async (url) => {
+    if (String(url) === archivesUrl) return response({ archives: [older, newest] })
+    if (String(url) === newest) return response({ games: [
+      game('blitz-2', 610, { time_class: 'blitz' }),
+      game('bullet-1', 620, { time_class: 'bullet' }),
+      game('blitz-1', 600, { time_class: 'blitz' }),
+      game('rapid-2', 400),
+      game('rapid-1', 300),
+    ] })
+    if (String(url) === older) return response({ games: [
+      game('bullet-0', 100, { time_class: 'bullet' }),
+      game('blitz-0', 90, { time_class: 'blitz' }),
+    ] })
+    return response({})
+  }
+  const multi = await fetchRecentGames('player', 2, ['rapid', 'blitz', 'bullet'])
+  equal(multi.map((item) => item.url), ['bullet-0', 'rapid-1', 'rapid-2', 'blitz-1', 'blitz-2', 'bullet-1'], 'chaque cadence renvoie ses deux parties les plus récentes, toutes cadences confondues et triées')
+  check(multi.filter((item) => item.time_class === 'rapid').length === 2
+    && multi.filter((item) => item.time_class === 'blitz').length === 2
+    && multi.filter((item) => item.time_class === 'bullet').length === 2, 'le quota de deux parties par cadence est respecté')
+  const blitzOnly = await fetchRecentGames('player', 1, ['blitz'])
+  equal(blitzOnly.map((item) => item.url), ['blitz-2'], 'une seule cadence en tableau reste filtrée sur cette cadence')
+
   console.log(`Chess.com import regression checks: ${checks} assertions passed`)
 } finally {
   globalThis.fetch = originalFetch

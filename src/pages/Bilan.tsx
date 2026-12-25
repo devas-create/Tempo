@@ -2,12 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { loadGames } from '../data/games'
-import { fetchProfile, type ChessComProfile } from '../chess/chesscom'
+import { fetchProfile, type ChessComProfile, type TimeClass } from '../chess/chesscom'
 import {
   categoryCounts,
   computeMetrics,
   ratingSeries,
-  type RatingMode,
 } from '../analysis/metrics'
 import { Radar, RatingChart, Sparkline } from '../components/Charts'
 import { getSkillTheme } from '../analysis/skillTaxonomy'
@@ -27,9 +26,9 @@ function fmtPct(value: number | null): string {
 
 export function Bilan() {
   const { s, t } = useSettings()
-  const games = useMemo(() => loadGames().filter((game) => game.timeClass === 'rapid').slice().sort((a, b) => +new Date(b.date) - +new Date(a.date)), [])
+  const [cadence, setCadence] = useState<TimeClass>('rapid')
+  const games = useMemo(() => loadGames().filter((game) => game.timeClass === cadence).slice().sort((a, b) => +new Date(b.date) - +new Date(a.date)), [cadence])
   const [profile, setProfile] = useState<ChessComProfile | null>(null)
-  const [mode, setMode] = useState<RatingMode>('rapid')
 
   useEffect(() => {
     if (!s.pseudo) return
@@ -41,8 +40,7 @@ export function Bilan() {
   const metrics = useMemo(() => computeMetrics(games), [games])
   const playerProfile = useMemo(() => buildPlayerProfile(games), [games])
   const counts = useMemo(() => categoryCounts(games), [games])
-  const series = useMemo(() => ratingSeries(games, mode), [games, mode])
-  const rapidSeries = useMemo(() => ratingSeries(games, 'rapid'), [games])
+  const series = useMemo(() => ratingSeries(games), [games])
   const plan = playerProfile.trainingFocus.slice(0, 3)
   const priority = plan[0]
   // Un exemple concret de la priorité, pris dans les parties : la plus grosse erreur du domaine concerné.
@@ -64,10 +62,11 @@ export function Bilan() {
   // Motifs réellement observés, les faiblesses d'abord (récurrentes, puis isolées), puis par nombre d'occasions manquées.
   const evidenceRank = { recurring: 0, isolated: 1, insufficient: 2 } as const
   const tactical = useMemo(() => computeTacticalRatings(loadTrainingAttempts()), [])
-  // Estimation du niveau réel : parties rapides + problèmes cotés + parties contre les bots.
+  // Estimation du niveau réel : parties notées de la cadence affichée + parties contre les bots.
+  const cadenceRating = cadence === 'rapid' ? (profile?.rapid ?? null) : cadence === 'blitz' ? (profile?.blitz ?? null) : (profile?.bullet ?? null)
   const realLevel = useMemo(
-    () => estimateRealLevel({ games, botGames: loadBotGames(), chesscomRapid: profile?.rapid ?? null }),
-    [games, profile],
+    () => estimateRealLevel({ games, botGames: loadBotGames(), chesscomRapid: cadenceRating }),
+    [games, cadenceRating],
   )
   // Tendances descriptives : fréquence des échecs/prises et pertes de chances de gain observées.
   const styleProfile = useMemo(() => detectPlayerStyle(games), [games])
@@ -93,6 +92,13 @@ export function Bilan() {
       <main className="page">
         <h1 style={{ fontSize: 36 }}>{t('nav.bilan')}</h1>
         <p className="muted">{t('bilan.empty')}</p>
+        <span className="seg" role="group" aria-label={t('bilan.cadence')}>
+          {(['rapid', 'blitz', 'bullet'] as TimeClass[]).map((tc) => (
+            <button key={tc} aria-pressed={cadence === tc} onClick={() => setCadence(tc)} style={{ padding: '6px 12px' }}>
+              {t(`rating.${tc}` as MsgKey)}
+            </button>
+          ))}
+        </span>
         <div>
           <Link className="btn" to="/import">
             {t('import.start')}
@@ -106,8 +112,8 @@ export function Bilan() {
   const statCards: { label: MsgKey; value: string; sub: string }[] = [
     {
       label: 'bilan.stat.rating',
-      value: rapidSeries.length ? String(rapidSeries[rapidSeries.length - 1].rating) : '—',
-      sub: rapidSeries.length >= 2 ? `${rapidSeries[rapidSeries.length - 1].rating - rapidSeries[0].rating >= 0 ? '+' : ''}${rapidSeries[rapidSeries.length - 1].rating - rapidSeries[0].rating} ${t('bilan.stat.ratingSpan')}` : t('bilan.stat.needMore'),
+      value: series.length ? String(series[series.length - 1].rating) : '—',
+      sub: series.length >= 2 ? `${series[series.length - 1].rating - series[0].rating >= 0 ? '+' : ''}${series[series.length - 1].rating - series[0].rating} ${t('bilan.stat.ratingSpan')}` : t('bilan.stat.needMore'),
     },
     {
       label: 'bilan.stat.accuracy',
@@ -160,6 +166,13 @@ export function Bilan() {
         <div className="profile-actions">
           <span className="sample-note">
             {t('bilan.gamesNote').replace('{n}', String(games.length))}
+          </span>
+          <span className="seg" role="group" aria-label={t('bilan.cadence')}>
+            {(['rapid', 'blitz', 'bullet'] as TimeClass[]).map((tc) => (
+              <button key={tc} aria-pressed={cadence === tc} onClick={() => setCadence(tc)} style={{ padding: '6px 12px' }}>
+                {t(`rating.${tc}` as MsgKey)}
+              </button>
+            ))}
           </span>
           <Link className="btn ghost" to="/">
             {t('bilan.changePseudo')}
@@ -258,13 +271,6 @@ export function Bilan() {
                 {t('bilan.chart.sub')}
               </span>
             </div>
-            <span className="seg" role="group" aria-label={t('bilan.chart.title')}>
-              {(['rapid', 'blitz', 'bullet'] as RatingMode[]).map((m) => (
-                <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)} style={{ padding: '6px 12px' }}>
-                  {t(`rating.${m}` as MsgKey)}
-                </button>
-              ))}
-            </span>
           </div>
           {series.length >= 2 ? (
             <RatingChart series={series} peakLabel={t('bilan.chart.peak')} lang={s.lang} />

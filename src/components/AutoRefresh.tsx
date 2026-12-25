@@ -28,7 +28,8 @@ export function AutoRefresh() {
       // une vérification à chaque changement de page.
       await markAutoChecked()
       try {
-        const recent = await fetchRecentGames(s.pseudo, 15, 'rapid')
+        // Toutes les cadences : la mise à jour auto ne se limite pas aux rapides.
+        const recent = await fetchRecentGames(s.pseudo, 15, ['rapid', 'blitz', 'bullet'])
         if (cancelled) return
         const known = new Set(loadGames().map((game) => game.id))
         const fresh = recent.filter((game) => !known.has(game.url)).slice(0, AUTO_REFRESH_MAX_GAMES)

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
-import { fetchRecentGames } from '../chess/chesscom'
+import { fetchRecentGames, type TimeClass } from '../chess/chesscom'
 import { StockfishEngine } from '../engine/stockfish'
 import { analyzeGame } from '../analysis/analyze'
 import { saveGamesAndWait, type AnalyzedGame } from '../data/games'
@@ -15,6 +15,7 @@ export function Import() {
   const navigate = useNavigate()
   const [pseudo, setPseudo] = useState(s.pseudo)
   const [count, setCount] = useState(5)
+  const [cadence, setCadence] = useState<TimeClass>('rapid')
   const [done, setDone] = useState<AnalyzedGame[]>([])
   const [phase, setPhase] = useState<Phase>('idle')
   const [progress, setProgress] = useState({ game: 1, total: 0, ply: 0, plyCount: 0 })
@@ -45,10 +46,10 @@ export function Import() {
     setPhase('fetching')
     try {
       // Le bilan de référence de Tempo est basé sur les parties rapides.
-      const games = await fetchRecentGames(name, count, 'rapid')
+      const games = await fetchRecentGames(name, count, cadence)
       // La requête réseau n'est pas annulable : ne jamais démarrer Stockfish après démontage.
       if (cancelledRef.current) return
-      if (games.length === 0) throw new Error('no rapid games found')
+      if (games.length === 0) throw new Error(`no ${cadence} games found`)
       setPhase('analyzing')
       setProgress({ game: 1, total: games.length, ply: 0, plyCount: 0 })
       let engine = new StockfishEngine()
@@ -145,6 +146,13 @@ export function Import() {
         <form onSubmit={start} className="row" style={{ gap: 12 }}>
           <input type="text" id="pseudo" value={pseudo} onChange={(e) => setPseudo(e.target.value)}
             placeholder={t('home.pseudo')} aria-label={t('home.pseudo')} style={{ flex: '1 1 260px', maxWidth: 360 }} />
+          <span className="seg" role="group" aria-label={t('import.cadence')}>
+            {(['rapid', 'blitz', 'bullet'] as TimeClass[]).map((tc) => (
+              <button type="button" key={tc} aria-pressed={cadence === tc} onClick={() => setCadence(tc)} style={{ padding: '12px 14px' }}>
+                {t(`rating.${tc}` as MsgKey)}
+              </button>
+            ))}
+          </span>
           <span className="seg" role="group" aria-label={t('import.countLabel')}>
             {[5, 10, 20].map((n) => (
               <button type="button" key={n} aria-pressed={count === n} onClick={() => setCount(n)} style={{ padding: '12px 14px' }}>{n}</button>
@@ -173,7 +181,7 @@ export function Import() {
           <button className="btn" type="button" onClick={() => navigate('/bilan')}>{t('import.viewReport')}</button>
         </section>
       )}
-      {!busy && <p className="muted" style={{ fontSize: 14 }}>{t('import.count').replace('{n}', String(count))}</p>}
+      {!busy && <p className="muted" style={{ fontSize: 14 }}>{t('import.count').replace('{n}', String(count)).replace('{cadence}', t(`rating.${cadence}` as MsgKey).toLowerCase())}</p>}
     </main>
   )
 }
