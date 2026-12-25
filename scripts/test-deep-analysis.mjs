@@ -207,6 +207,11 @@ try {
   equal(stats.fast.moves, 1, 'les coups d’ouverture ne comptent pas comme joués trop vite')
   equal(stats.thought.errors, 0, 'coup réfléchi sans erreur')
 
+  // Une partie déjà analysée avec les réglages actuels est réutilisée.
+  equal(analyze.reusableAnalysis([result], game.url)?.id, game.url, 'analyse actuelle réutilisée')
+  equal(analyze.reusableAnalysis([{ ...result, analysisProfile: { ...result.analysisProfile, id: 'tempo-v1' } }], game.url), undefined, 'ancienne version réanalysée')
+  equal(analyze.reusableAnalysis([result], 'https://www.chess.com/game/autre'), undefined, 'nouvelle partie analysée')
+
   console.log(`${checks} assertions passed`)
 } finally {
   await server.close()
