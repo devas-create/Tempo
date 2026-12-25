@@ -34,7 +34,7 @@ try {
     ...makeWindow('recent', 21, -1000),
   ])
   equal(opening(lowButStable).status, 'stable', 'un score bas mais stable ne doit pas être qualifié de faiblesse sans calibration')
-  equal(lowButStable.trainingFocus.some((focus) => focus.key === 'opening'), false, 'un score bas stable ne doit pas déclencher une faiblesse artificielle')
+  equal(lowButStable.trainingFocus.find((focus) => focus.key === 'opening')?.kind, 'maintain', 'un score bas stable reste suivi sans être présenté comme une faiblesse')
 
   const improving = buildPlayerProfile([
     ...makeWindow('old', 1, -1000),
