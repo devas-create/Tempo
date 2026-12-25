@@ -204,8 +204,13 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
       const candidates = DIAGNOSTIC_THEME_IDS.filter(
         (id) => id !== 'hanging-piece' && id !== 'sacrifice' && !(id === 'mate' && lineData) && best.has(id) && !hadOtherWay(move, id),
       )
-      if (candidates.length > 0 && isValidPrincipalVariation(move.fen, move.bestUci, move.bestPv)) {
-        for (const id of candidates) result[id].missed += 1
+      // Combinaisons : le motif peut arriver plus loin dans la ligne (ex. déviation puis fourchette).
+      const later = laterThemes(move.fen, move.bestPv).filter(
+        (id) => !best.has(id) && !played.has(id) && !hadOtherWay(move, id),
+      )
+      const missedThemes = [...candidates, ...later]
+      if (missedThemes.length > 0 && isValidPrincipalVariation(move.fen, move.bestUci, move.bestPv)) {
+        for (const id of missedThemes) result[id].missed += 1
       }
     }
 
@@ -226,6 +231,36 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
 
   gameCache.set(game, result)
   return result
+}
+
+/** Motifs géométriques qu'on accepte de chercher au-delà du premier coup. */
+const LINE_THEMES: DiagnosticThemeId[] = ['fork', 'double-check', 'pin', 'discovered-attack', 'skewer']
+const LINE_MAX_OWN_MOVES = 3
+
+/**
+ * Motifs créés par mes 2e et 3e coups de la ligne Stockfish. Prudence : on ne continue que tant que
+ * mes coups précédents sont forçants (échec ou prise), sinon le motif peut n'avoir aucun lien avec l'occasion.
+ */
+function laterThemes(fen: string, pv?: string[]): DiagnosticThemeId[] {
+  const found = new Set<DiagnosticThemeId>()
+  if (!pv?.length) return []
+  try {
+    const position = new Chess(fen)
+    let forcing = true
+    for (let i = 0; i < pv.length && i / 2 < LINE_MAX_OWN_MOVES && forcing; i += 1) {
+      const uci = pv[i]
+      const mine = i % 2 === 0
+      if (mine && i > 0) {
+        const themes = themesCreatedBy(position.fen(), uci)
+        for (const id of LINE_THEMES) if (themes.has(id)) found.add(id)
+      }
+      const move = position.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
+      if (mine) forcing = Boolean(move.captured) || position.isCheck()
+    }
+  } catch {
+    return []
+  }
+  return [...found]
 }
 
 /** Le 2e coup valait presque autant sans ce motif : le motif n'était pas nécessaire, donc pas « manqué ». */
