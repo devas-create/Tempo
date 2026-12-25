@@ -46,6 +46,11 @@ export const DIAGNOSTIC_THEME_IDS: DiagnosticThemeId[] = [
  */
 export const MISSED_MIN_DROP_WP = 10
 
+// Garde-fous opérationnels conservateurs, pas un intervalle de confiance statistique.
+// Ils évitent de qualifier une tendance sur quelques coups ou une seule partie.
+export const MIN_THEME_OPPORTUNITIES = 8
+export const MIN_THEME_GAMES = 5
+
 export interface SkillDiagnostic {
   themeId: DiagnosticThemeId
   found: number
@@ -53,6 +58,7 @@ export interface SkillDiagnostic {
   opportunities: number
   gamesObserved: number
   gamesWithMisses: number
+  gamesWithOpportunities: number
   missedRate: number | null
   evidence: DiagnosticEvidence
 }
@@ -62,6 +68,7 @@ interface Counts {
   missed: number
   games: Set<string>
   missedGames: Set<string>
+  opportunityGames: Set<string>
 }
 
 /**
@@ -94,6 +101,7 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
       if (id === 'hanging-piece') continue
       item.found += found
       item.missed += missed
+      if (found + missed > 0) item.opportunityGames.add(game.id)
       if (hasDiagnosticCoverage(game)) item.games.add(game.id)
       if (missed > 0) item.missedGames.add(game.id)
     }
@@ -105,11 +113,12 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
     const missedRate = opportunities > 0 ? item.missed / opportunities : null
     // Une récurrence exige plusieurs parties distinctes et une part notable
     // des occasions détectées, pas seulement un nombre brut de coups.
-    const evidence: DiagnosticEvidence = item.missed >= 3 && item.missedGames.size >= 3 && missedRate !== null && missedRate >= 0.25
-      ? 'recurring'
-      : item.missed > 0
-        ? 'isolated'
-        : 'insufficient'
+    const enoughEvidence = opportunities >= MIN_THEME_OPPORTUNITIES && item.opportunityGames.size >= MIN_THEME_GAMES
+    const evidence: DiagnosticEvidence = !enoughEvidence
+      ? 'insufficient'
+      : item.missed >= 3 && item.missedGames.size >= 3 && missedRate !== null && missedRate >= 0.25
+        ? 'recurring'
+        : 'isolated'
     return {
       themeId,
       found: item.found,
@@ -117,6 +126,7 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
       opportunities,
       gamesObserved: item.games.size,
       gamesWithMisses: item.missedGames.size,
+      gamesWithOpportunities: item.opportunityGames.size,
       missedRate,
       evidence,
     }
