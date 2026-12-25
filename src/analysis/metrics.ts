@@ -1,4 +1,5 @@
 import { winPercent } from './winPercent'
+import { summarizeAnalysisCoverage, type AnalysisCoverage } from './analysisCoverage'
 import type { AnalyzedGame, MoveRecord } from '../data/games'
 import type { ErrorCategory } from '../chess/parse'
 import { detectTacticalThemes, type TacticalThemeReport } from './tacticalThemes'
@@ -88,6 +89,7 @@ export interface PlayerMetrics {
   tacticalThemes: TacticalThemeReport
   skillDiagnostics: SkillDiagnostic[]
   trainingRecommendations: TrainingRecommendation[]
+  analysisCoverage: AnalysisCoverage
 }
 
 interface PlayerMove {
@@ -115,6 +117,7 @@ export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
     tacticalThemes: detectTacticalThemes(withMoves),
     skillDiagnostics,
     trainingRecommendations: buildTrainingRecommendations(skillDiagnostics),
+    analysisCoverage: summarizeAnalysisCoverage(games),
   }
 }
 
