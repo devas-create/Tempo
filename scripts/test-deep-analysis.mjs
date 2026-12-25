@@ -63,6 +63,11 @@ try {
   const result = await analyze.analyzeGame(engine, game, 'white', () => {})
   equal(result.engineKind, 'asm', 'the game stores the active engine backend')
   equal(result.engineName, 'Stockfish test build', 'the game stores the UCI engine identity')
+  equal(result.analysisProfile.id, 'tempo-v1', 'the game stores a versioned analysis profile')
+  equal(result.analysisProfile.baseDepth, 12, 'the profile records the base depth')
+  equal(result.analysisProfile.deepDepth, 18, 'the profile records the deep-analysis depth')
+  equal(result.analysisProfile.skillLevel, 20, 'the profile records the engine skill level')
+  equal(result.analysisProfile.multiPv, 1, 'the profile records the MultiPV setting')
 
   // Seules les deux positions du moment clé (avant et après Qxf7+) ont été ré-analysées.
   equal(deepCalls.length, 2, 'deux évaluations profondes : avant et après le coup clé')
