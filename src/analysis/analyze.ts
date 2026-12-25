@@ -38,6 +38,9 @@ export async function analyzeGame(
   onPly: (ply: number, plyCount: number) => void,
 ): Promise<AnalyzedGame> {
   const parsed: ParsedGame = parsePgn(game.pgn)
+  // The PGN headers and Chess.com API payload must describe the same players and colors.
+  // Otherwise the imported moves could be attributed to the wrong person in the report.
+  validatePlayerHeaders(parsed, game)
   // An unfinished PGN has no trustworthy game result; reject it before spending engine time.
   const result = resultOf(parsed, myColor)
   const n = parsed.fens.length
@@ -181,6 +184,18 @@ function toRating(value: string | undefined): number | undefined {
 
 function opponentOf(game: ChessComGame, myColor: 'white' | 'black'): string {
   return myColor === 'white' ? game.black.username : game.white.username
+}
+
+function validatePlayerHeaders(parsed: ParsedGame, game: ChessComGame): void {
+  const normalize = (value: string | undefined) => value?.trim().toLocaleLowerCase('en-US') ?? ''
+  const pgnWhite = normalize(parsed.headers['White'])
+  const pgnBlack = normalize(parsed.headers['Black'])
+  const apiWhite = normalize(game.white?.username)
+  const apiBlack = normalize(game.black?.username)
+  if (!pgnWhite || !pgnBlack || !apiWhite || !apiBlack
+    || pgnWhite !== apiWhite || pgnBlack !== apiBlack) {
+    throw new Error('PGN player headers do not match the Chess.com game record')
+  }
 }
 
 function resultOf(parsed: ParsedGame, myColor: 'white' | 'black'): 'win' | 'loss' | 'draw' {
