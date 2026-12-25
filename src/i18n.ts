@@ -224,6 +224,8 @@ export const messages = {
     'bilan.coverage.engineSub': "Évaluation, meilleur coup et position enregistrés.",
     'bilan.coverage.depth': "Profondeur réelle de Stockfish",
     'bilan.coverage.depthSub': "{n} coups avec profondeur connue · moyenne {avg} (de {min} à {max})",
+    'bilan.coverage.engineBuild': "Moteur utilisé",
+    'bilan.coverage.engineBuildSub': "{unknown} parties anciennes sans métadonnées · {names}",
 
     'bilan.chart.title': 'Ton classement',
     'bilan.chart.sub': 'Après chaque partie analysée',
