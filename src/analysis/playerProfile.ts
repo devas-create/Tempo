@@ -37,7 +37,7 @@ const CHANGE_THRESHOLD = 5
 /**
  * Produit des axes de suivi à partir des évolutions observées.
  * Une baisse est à vérifier, pas une preuve de faiblesse ; une progression
- * mérite d'être consolidée. Les domaines stables ne sont pas artificiellement classés.
+ * mérite d'être consolidée ; les mesures stables restent visibles comme axes de suivi.
  */
 export function buildTrainingFocus(skills: PlayerSkillProfile[]): PlayerTrainingFocus[] {
   const focus: PlayerTrainingFocus[] = []
@@ -59,6 +59,13 @@ export function buildTrainingFocus(skills: PlayerSkillProfile[]): PlayerTraining
       key: skill.key,
       kind: 'consolidate',
       reason: 'La mesure progresse ; consolider et vérifier que cette évolution se maintient.',
+    })
+  }
+  for (const skill of ordered('stable', (a, b) => a.key.localeCompare(b.key))) {
+    focus.push({
+      key: skill.key,
+      kind: 'maintain',
+      reason: 'Mesure stable sur les deux périodes ; conserver cet axe dans le suivi sans le qualifier de point fort.',
     })
   }
   return focus
