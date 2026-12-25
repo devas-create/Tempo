@@ -18,6 +18,26 @@ try {
   const analyze = await server.ssrLoadModule('/src/analysis/analyze.ts')
   const parse = await server.ssrLoadModule('/src/chess/parse.ts')
 
+  // 1. Une gaffe profonde est ré-analysée : meilleur coup, évaluations et catégorie recalculés.
+  const pgn = [
+    '[Event "Test"]',
+    '[White "Moi"]',
+    '[Black "Adversaire"]',
+    '[Result "0-1"]',
+    '[WhiteElo "1500"]',
+    '[BlackElo "1500"]',
+    '',
+    '1. e4 e5 2. Qh5 Nc6 3. Qxf7+ Kxf7 0-1',
+  ].join('\n')
+  const game = {
+    url: 'https://www.chess.com/game/test-deep',
+    pgn,
+    end_time: 1767000000,
+    time_class: 'rapid',
+    white: { username: 'Moi', result: 'lose' },
+    black: { username: 'Adversaire', result: 'win' },
+  }
+
   // An unfinished or missing PGN result must never be silently recorded as a win/loss.
   const unfinishedPgn = [
     '[Event "Unfinished test"]',
@@ -26,7 +46,7 @@ try {
     '[Result "*"]',
     '',
     '1. e4 e5 *',
-  ].join('\\n')
+  ].join('\n')
   let unfinishedEngineCalls = 0
   const untouchedEngine = {
     async evalPosition() {
@@ -51,25 +71,6 @@ try {
   )
   checks += 1
 
-  // 1. Une gaffe profonde est ré-analysée : meilleur coup, évaluations et catégorie recalculés.
-  const pgn = [
-    '[Event "Test"]',
-    '[White "Moi"]',
-    '[Black "Adversaire"]',
-    '[Result "0-1"]',
-    '[WhiteElo "1500"]',
-    '[BlackElo "1500"]',
-    '',
-    '1. e4 e5 2. Qh5 Nc6 3. Qxf7+ Kxf7 0-1',
-  ].join('\n')
-  const game = {
-    url: 'https://www.chess.com/game/test-deep',
-    pgn,
-    end_time: 1767000000,
-    time_class: 'rapid',
-    white: { username: 'Moi', result: 'lose' },
-    black: { username: 'Adversaire', result: 'win' },
-  }
   const parsed = parse.parsePgn(pgn)
   // Profondeur 12 : tout est égal SAUF la position après Qxf7+ (la dame est perdue).
   // Les scores sont du point de vue du camp au trait, comme Stockfish.
