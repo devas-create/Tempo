@@ -44,7 +44,8 @@ export function Bilan() {
   const counts = useMemo(() => categoryCounts(games), [games])
   const series = useMemo(() => ratingSeries(games), [games])
   const plan = playerProfile.trainingFocus.slice(0, 3)
-  const priority = plan[0]
+  // Une mesure stable n'est pas une priorité : sans recul ni progrès, pas de carte.
+  const priority = plan[0]?.kind === 'maintain' ? undefined : plan[0]
   // Un exemple concret de la priorité, pris dans les parties : la plus grosse erreur du domaine concerné.
   const priorityExample = useMemo(() => {
     if (!priority) return null
