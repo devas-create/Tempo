@@ -35,9 +35,9 @@ const MIN_POSITIONS = 20
 const CHANGE_THRESHOLD = 5
 
 /**
- * Produit un plan complet à partir du profil comparé.
- * Toutes les faiblesses persistantes restent visibles ; aucune limite arbitraire
- * ne masque les autres domaines. Les axes sont ordonnés par action pédagogique.
+ * Produit des axes de suivi à partir des évolutions observées.
+ * Une baisse est à vérifier, pas une preuve de faiblesse ; une progression
+ * mérite d'être consolidée. Les domaines stables ne sont pas artificiellement classés.
  */
 export function buildTrainingFocus(skills: PlayerSkillProfile[]): PlayerTrainingFocus[] {
   const focus: PlayerTrainingFocus[] = []
