@@ -222,6 +222,9 @@ export const messages = {
     'bilan.coverage.rate': "{n} des coups importés ont une évaluation exploitable.",
     'bilan.coverage.engine': "Coups avec choix du moteur",
     'bilan.coverage.engineSub': "Évaluation, meilleur coup et position enregistrés.",
+    'bilan.coverage.depth': "Profondeur réelle de Stockfish",
+    'bilan.coverage.depthSub': "{n} coups avec profondeur connue · moyenne {avg} (de {min} à {max})",
+
     'bilan.chart.title': 'Ton classement',
     'bilan.chart.sub': 'Après chaque partie analysée',
     'bilan.chart.needMore': 'Analyse au moins deux parties notées pour voir la courbe.',
@@ -766,6 +769,9 @@ export const messages = {
     'bilan.coverage.rate': '{n} of imported moves have a usable evaluation.',
     'bilan.coverage.engine': 'Moves with an engine choice',
     'bilan.coverage.engineSub': 'Evaluation, best move and position are stored.',
+    'bilan.coverage.depth': 'Actual Stockfish depth',
+    'bilan.coverage.depthSub': '{n} moves with known depth · average {avg} (range {min}–{max})',
+
     'bilan.chart.title': 'Your rating',
     'bilan.chart.sub': 'After each analyzed game',
     'bilan.chart.needMore': 'Analyze at least two rated games to see the curve.',

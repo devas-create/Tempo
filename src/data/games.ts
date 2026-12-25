@@ -13,6 +13,8 @@ export interface MoveRecord {
   // Mat forcé vu par Stockfish (en coups, point de vue du joueur à chaque fois). Absent sur les anciennes analyses.
   bestMate?: number | null // avant le coup : N > 0 = je peux mater en N ; null = pas de mat annoncé
   afterMate?: number | null // après le coup joué : N >= 0 = je garde un mat forcé (0 = mat donné) ; null = plus de mat
+  beforeDepth?: number // profondeur réellement atteinte pour évaluer la position avant mon coup
+  afterDepth?: number // profondeur réellement atteinte pour évaluer la position après mon coup
 }
 
 export interface AnalyzedPly {
@@ -31,6 +33,7 @@ export interface AnalyzedPly {
   bestPv?: string[]
   bestMate: number | null
   afterMate: number | null
+  depth?: number // profondeur réellement atteinte pour évaluer cette position
 }
 
 export interface MoveError {

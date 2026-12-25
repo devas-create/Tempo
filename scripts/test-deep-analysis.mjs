@@ -72,8 +72,9 @@ try {
   equal(errMove.bestPv.join(' '), 'd2d4 d7d5', 'la variante vient de l’évaluation profonde')
   equal(errMove.category, 'blunder', 'la gaffe reste classée avec les données profondes')
 
-  // La courbe et les coups non clés restent en profondeur 12.
-  equal(result.allCp[4], 0, 'la courbe du jeu reste en profondeur 12')
+  // La courbe reprend aussi les évaluations profondes des positions ré-analysées.
+  equal(result.allCp[4], 150, 'la courbe reprend l’évaluation profonde avant la gaffe')
+  equal(result.allCp[5], -600, 'la courbe reprend l’évaluation profonde après la gaffe')
   const quietMove = result.moves.find((move) => move.ply === 2)
   equal(quietMove.beforeCp, 0, 'un coup sans erreur n’est pas ré-analysé')
 
