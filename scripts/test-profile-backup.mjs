@@ -396,6 +396,26 @@ try {
   await assert.rejects(() => backup.restoreBackup({ ...validBackup, format: 'other' }), /Format de sauvegarde/)
   await assert.rejects(() => backup.restoreBackup({ ...validBackup, version: 2 }), /version incompatible/)
   await assert.rejects(() => backup.restoreBackup({ ...validBackup, games: [{ ...newGame, id: 42 }] }), /données.*invalides/)
+  await assert.rejects(() => backup.restoreBackup({
+    ...validBackup,
+    games: [{ ...newGame, moves: [{ ply: 1, san: 'e4', beforeCp: Number.NaN, afterCp: 0 }] }],
+  }), /données.*invalides/, 'une évaluation non finie doit invalider la sauvegarde')
+  await assert.rejects(() => backup.restoreBackup({
+    ...validBackup,
+    games: [{ ...newGame, allMoves: [{ ply: 1, color: 'white', san: 'e4', fen: 'fen', beforeCp: 0, afterCp: 0, lossCp: 0, dropWinPct: 0, category: 'unknown', bestMate: null, afterMate: null }] }],
+  }), /données.*invalides/, 'un diagnostic avec une catégorie inconnue doit être rejeté')
+  await assert.rejects(() => backup.restoreBackup({
+    ...validBackup,
+    games: [{ ...newGame, allCp: [0, 'not-a-score'] }],
+  }), /données.*invalides/, 'une courbe contenant une valeur non numérique doit être rejetée')
+  await assert.rejects(() => backup.restoreBackup({
+    ...validBackup,
+    games: [{ ...newGame, engineKind: 'unknown-engine' }],
+  }), /données.*invalides/, 'une identité moteur inconnue doit être rejetée')
+  await assert.rejects(() => backup.restoreBackup({
+    ...validBackup,
+    games: [{ ...newGame, analysisProfile: { id: 'broken', baseDepth: -1 } }],
+  }), /données.*invalides/, 'un profil Stockfish incomplet doit être rejeté')
   await assert.rejects(() => backup.restoreBackup({ ...validBackup, trainingAttempts: [{ ...newAttempt, outcome: 'unknown' }] }), /données.*invalides/)
   await assert.rejects(() => backup.restoreBackup({ ...validBackup, settings: { ...newSettings, lang: 'es' } }), /réglages.*invalides/)
   await assert.rejects(() => backup.restoreBackup({ ...validBackup, trainingAttempts: undefined }), /données attendues/)

@@ -53,16 +53,79 @@ export async function restoreBackup(value: unknown): Promise<void> {
   if (!Array.isArray(backup.games) || !Array.isArray(backup.trainingAttempts) || !backup.settings || typeof backup.settings !== 'object') {
     throw new Error('La sauvegarde ne contient pas toutes les données attendues.')
   }
-  const gamesValid = backup.games.every((game) => !!game
-    && typeof game.id === 'string'
+  const finite = (item: unknown): item is number => typeof item === 'number' && Number.isFinite(item)
+  const optionalFinite = (item: unknown): boolean => item === undefined || item === null || finite(item)
+  const optionalString = (item: unknown): boolean => item === undefined || typeof item === 'string'
+  const validMove = (move: unknown): boolean => {
+    if (!move || typeof move !== 'object') return false
+    const item = move as Record<string, unknown>
+    return Number.isSafeInteger(item.ply) && (item.ply as number) > 0
+      && typeof item.san === 'string' && item.san.length > 0
+      && finite(item.beforeCp) && finite(item.afterCp)
+      && optionalString(item.fen) && optionalString(item.bestUci)
+      && optionalString(item.playedUci)
+      && (item.bestPv === undefined || (Array.isArray(item.bestPv) && item.bestPv.every((uci) => typeof uci === 'string')))
+      && optionalFinite(item.bestMate) && optionalFinite(item.afterMate)
+      && optionalFinite(item.beforeDepth) && optionalFinite(item.afterDepth)
+  }
+  const validAnalyzedPly = (move: unknown): boolean => {
+    if (!move || typeof move !== 'object') return false
+    const item = move as Record<string, unknown>
+    return Number.isSafeInteger(item.ply) && (item.ply as number) > 0
+      && (item.color === 'white' || item.color === 'black')
+      && typeof item.san === 'string' && typeof item.fen === 'string'
+      && finite(item.beforeCp) && finite(item.afterCp)
+      && finite(item.lossCp) && finite(item.dropWinPct)
+      && (item.category === null || ['blunder', 'mistake', 'inaccuracy'].includes(String(item.category)))
+      && optionalString(item.playedUci) && optionalString(item.bestUci)
+      && optionalString(item.bestSan)
+      && (item.bestPv === undefined || (Array.isArray(item.bestPv) && item.bestPv.every((uci) => typeof uci === 'string')))
+      && optionalFinite(item.bestMate) && optionalFinite(item.afterMate)
+      && optionalFinite(item.depth)
+  }
+  const validError = (error: unknown): boolean => {
+    if (!error || typeof error !== 'object') return false
+    const item = error as Record<string, unknown>
+    return Number.isSafeInteger(item.ply) && (item.ply as number) > 0
+      && typeof item.san === 'string' && finite(item.lossCp)
+      && ['blunder', 'mistake', 'inaccuracy'].includes(String(item.category))
+      && optionalString(item.fen) && optionalString(item.bestUci)
+      && optionalString(item.bestSan) && optionalString(item.playedUci)
+  }
+  const validAnalysisProfile = (profile: unknown): boolean => {
+    if (profile === undefined) return true
+    if (!profile || typeof profile !== 'object') return false
+    const item = profile as Record<string, unknown>
+    return typeof item.id === 'string' && item.id.length > 0
+      && Number.isSafeInteger(item.baseDepth) && (item.baseDepth as number) > 0
+      && Number.isSafeInteger(item.deepDepth) && (item.deepDepth as number) > 0
+      && Number.isSafeInteger(item.skillLevel) && (item.skillLevel as number) >= 0
+      && Number.isSafeInteger(item.multiPv) && (item.multiPv as number) > 0
+      && Number.isSafeInteger(item.deepMaxPositions) && (item.deepMaxPositions as number) >= 0
+      && finite(item.deepMinDropWinPct) && (item.deepMinDropWinPct as number) >= 0
+  }
+  const validStringArray = (item: unknown): boolean => item === undefined
+    || (Array.isArray(item) && item.every((value) => typeof value === 'string'))
+  const validCpArray = (item: unknown): boolean => item === undefined
+    || (Array.isArray(item) && item.every(finite))
+  const gamesValid = backup.games.every((game) => !!game && typeof game === 'object'
+    && typeof game.id === 'string' && game.id.length > 0
     && typeof game.opponent === 'string'
     && (game.color === 'white' || game.color === 'black')
     && (game.result === 'win' || game.result === 'loss' || game.result === 'draw')
-    && typeof game.date === 'string'
+    && typeof game.date === 'string' && Number.isFinite(Date.parse(game.date))
     && typeof game.url === 'string'
-    && typeof game.timeClass === 'string'
-    && Array.isArray(game.errors)
-    && (game.moves === undefined || Array.isArray(game.moves)))
+    && typeof game.timeClass === 'string' && game.timeClass.length > 0
+    && Array.isArray(game.errors) && game.errors.every(validError)
+    && (game.moves === undefined || (Array.isArray(game.moves) && game.moves.every(validMove)))
+    && (game.allMoves === undefined || (Array.isArray(game.allMoves) && game.allMoves.every(validAnalyzedPly)))
+    && validStringArray(game.allSans)
+    && validStringArray(game.allFens)
+    && validCpArray(game.allCp)
+    && (game.engineKind === undefined || game.engineKind === 'wasm' || game.engineKind === 'asm')
+    && optionalString(game.engineName)
+    && validAnalysisProfile(game.analysisProfile)
+  )
   const botGames = backup.botGames ?? []
   const botGamesValid = Array.isArray(botGames) && botGames.every((game) => !!game
     && typeof game.id === 'string'
