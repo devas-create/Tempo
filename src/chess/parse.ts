@@ -7,6 +7,10 @@ export interface ParsedGame {
   turns: ('w' | 'b')[]
   sans: string[]
   headers: Record<string, string>
+  /** Temps de départ en secondes, et pendule restante après chaque demi-coup (commentaires %clk). */
+  baseSeconds?: number
+  increment: number
+  clocks: (number | undefined)[]
 }
 
 export function parsePgn(pgn: string): ParsedGame {
@@ -21,7 +25,21 @@ export function parsePgn(pgn: string): ParsedGame {
     fens.push(h.after)
     turns.push(sideToMove(h.after))
   }
-  return { fens, turns, sans, headers: chess.getHeaders() }
+  const headers = chess.getHeaders()
+  const comments = new Map(chess.getComments().map((c) => [c.fen, c.comment]))
+  const clocks = hist.map((h) => parseClock(comments.get(h.after)))
+  // « 600 » ou « 600+5 » ; les parties par correspondance (« 1/86400 ») sont ignorées.
+  const control = headers.TimeControl?.match(/^(\d+)(?:\+(\d+))?$/)
+  return {
+    fens, turns, sans, headers, clocks,
+    baseSeconds: control ? Number(control[1]) : undefined,
+    increment: Number(control?.[2] ?? 0),
+  }
+}
+
+function parseClock(comment: string | undefined): number | undefined {
+  const m = comment?.match(/\[%clk (\d+):(\d+):(\d+(?:\.\d+)?)\]/)
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : undefined
 }
 
 function sideToMove(fen: string): 'w' | 'b' {

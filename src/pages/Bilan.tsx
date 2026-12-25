@@ -9,6 +9,7 @@ import {
   ratingSeries,
 } from '../analysis/metrics'
 import { Radar, RatingChart, Sparkline } from '../components/Charts'
+import { TimeCard } from '../components/TimeCard'
 import { getSkillTheme } from '../analysis/skillTaxonomy'
 import { trainingDomainForExercise } from '../analysis/trainingPlan'
 import { buildPlayerProfile } from '../analysis/playerProfile'
@@ -261,6 +262,8 @@ export function Bilan() {
           </div>
         ))}
       </section>
+
+      <TimeCard games={games} lang={s.lang} />
 
       <section className="card" aria-labelledby="analysis-coverage-title">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

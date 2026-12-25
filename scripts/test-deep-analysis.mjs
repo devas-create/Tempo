@@ -189,6 +189,24 @@ try {
   await analyze.analyzeGame(calmEngine, { ...game, pgn: calmPgn }, 'white', () => {})
   equal(deepCalls.length, 0, 'aucune ré-analyse sans gaffe ni erreur')
 
+  // 4. Pendule : temps restant et temps passé lus dans le PGN.
+  const clockPgn = calmPgn
+    .replace('[Result "1-0"]', '[Result "1-0"]\n[TimeControl "600+5"]')
+    .replace('1. e4 e5 2. Nf3 Nc6', '1. e4 {[%clk 0:09:58]} e5 {[%clk 0:09:59]} 2. Nf3 {[%clk 0:09:33.5]} Nc6 {[%clk 0:09:50]}')
+  const timed = await analyze.analyzeGame(calmEngine, { ...game, pgn: clockPgn }, 'white', () => {})
+  equal(timed.moves[0].spentSeconds, 7, 'premier coup : départ moins pendule plus incrément')
+  equal(timed.moves[1].clockBefore, 598, 'pendule avant mon 2e coup')
+  equal(timed.moves[1].spentSeconds, 29.5, 'temps passé sur le 2e coup')
+
+  const timeStats = await server.ssrLoadModule('/src/analysis/timeStats.ts')
+  const sample = (ply, clockBefore, spentSeconds, afterCp) => ({ ply, san: 'x', beforeCp: 0, afterCp, baseSeconds: 600, clockBefore, spentSeconds })
+  const stats = timeStats.computeTimeStats([{ color: 'white', moves: [
+    sample(2, 600, 1, -900), sample(20, 40, 2, -900), sample(22, 300, 3, -900), sample(24, 300, 30, 0),
+  ] }])
+  equal(stats.pressed.errors, 1, 'erreur en manque de temps')
+  equal(stats.fast.moves, 1, 'les coups d’ouverture ne comptent pas comme joués trop vite')
+  equal(stats.thought.errors, 0, 'coup réfléchi sans erreur')
+
   console.log(`${checks} assertions passed`)
 } finally {
   await server.close()

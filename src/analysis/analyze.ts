@@ -138,6 +138,7 @@ export async function analyzeGame(
     afterDepth: move.afterDepth,
     playedUci: move.playedUci,
     ...seconds.get(move.ply),
+    ...clockOf(parsed, move.ply),
   }))
   const errors: MoveError[] = ownReviews.flatMap((move) =>
     move.category
@@ -177,6 +178,14 @@ export async function analyzeGame(
     allFens: parsed.fens,
     allCp,
   }
+}
+
+function clockOf(game: ParsedGame, ply: number) {
+  const after = game.clocks[ply]
+  // Pendule avant mon coup : celle laissée à mon coup précédent, ou le temps de départ.
+  const before = ply < 2 ? game.baseSeconds : game.clocks[ply - 2]
+  if (game.baseSeconds === undefined || after === undefined || before === undefined) return {}
+  return { baseSeconds: game.baseSeconds, clockBefore: before, spentSeconds: Math.max(0, before - after + game.increment) }
 }
 
 export function uciToSan(fen: string, uci?: string): string | undefined {

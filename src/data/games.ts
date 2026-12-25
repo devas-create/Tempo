@@ -18,6 +18,10 @@ export interface MoveRecord {
   // Moments clés seulement : 2e meilleur coup Stockfish et son écart avec le 1er (points de chances de gain).
   secondUci?: string
   secondGapWp?: number
+  // Pendule (en secondes), absent sur les anciennes analyses et les parties sans horodatage.
+  baseSeconds?: number
+  clockBefore?: number
+  spentSeconds?: number
 }
 
 export interface AnalyzedPly {
