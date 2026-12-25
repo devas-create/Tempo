@@ -47,6 +47,16 @@ export interface MoveError {
   playedUci?: string
 }
 
+export interface AnalysisProfile {
+  id: string
+  baseDepth: number
+  deepDepth: number
+  skillLevel: number
+  multiPv: number
+  deepMaxPositions: number
+  deepMinDropWinPct: number
+}
+
 export interface AnalyzedGame {
   id: string
   opponent: string
@@ -59,6 +69,8 @@ export interface AnalyzedGame {
   engineKind?: 'wasm' | 'asm'
   /** Identifiant UCI exact annoncé par Stockfish, utile pour comparer des analyses. */
   engineName?: string
+  /** Paramètres de calcul ; absents des parties analysées avant leur enregistrement. */
+  analysisProfile?: AnalysisProfile
   myRating?: number
   oppRating?: number
   moves?: MoveRecord[]
