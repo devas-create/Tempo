@@ -861,7 +861,7 @@ export const messages = {
     'style.defensive': 'Defensive',
     'style.solid': 'Solid',
     'statsGuide.style.title': 'Your playing style',
-    'statsGuide.style.body': 'Style is inferred from your decisions, not from game texture: the pressure put on the enemy king’s zone, read on each real position after your moves, plus checks and captures (aggressive); the volatility attributable to your own moves (tactical); quiet piece maneuvers and long games (positional); the accuracy kept while dominated and the positions saved — a player who is never dominated has no measurable defensive style (defensive); and the lightness of your mistakes without king attacks or blunders (solid). Each game weighs as much as any other, and White and Black are evaluated separately: if styles differ by color, the card says so. Five games minimum; a balanced profile is reported when no style dominates. A style is neither a quality nor a flaw, and it evolves with your games.',
+    'statsGuide.style.body': 'Tempo displays observed facts here, not a style label. Check and capture rates describe how often those actions occur; average win-chance loss describes the estimated impact of analyzed moves. These indicators are not enough to conclude that a player is aggressive, tactical, positional, defensive, or solid. Decisions without a usable engine evaluation are excluded from the engine average.',
     'statsGuide.rating.title': 'Descriptive profile scores',
     'statsGuide.rating.body': 'Tempo displays descriptive scores calculated differently for each area. They are not calibrated against one another and are neither an Elo rating nor a reliable ranking of skills.',
     'statsGuide.accuracy.title': 'Average accuracy',
