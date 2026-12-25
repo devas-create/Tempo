@@ -4,6 +4,8 @@ export interface EngineScore {
   best?: string
   /** Variante principale UCI fournie par Stockfish, depuis la position évaluée. */
   pv?: string[]
+  /** Profondeur réellement atteinte par la meilleure ligne retournée. */
+  depth?: number
   /** Lignes candidates renvoyées par MultiPV, classées par score moteur. */
   lines?: Array<{ cp: number; mate: number | null; best: string; pv: string[] }>
 }
@@ -118,7 +120,7 @@ export class StockfishEngine {
       })
     const primary = lines[0]
     if (!primary) throw new Error('engine returned no score')
-    return { ...primary, best: bestUci ?? primary.best, lines }
+    return { ...primary, depth: this.lastInfoLines.get(1)?.depth, best: bestUci ?? primary.best, lines }
   }
 
   terminate(): void {
