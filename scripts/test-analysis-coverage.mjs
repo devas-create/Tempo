@@ -38,5 +38,5 @@ try {
   assert.equal(report.byGame[2].expectedDecisions, 1, 'fallback allMoves ne compte que les coups du joueur')
   assert.equal(report.byGame[3].evaluationCoverage, null)
   assert.equal(summarizeAnalysisCoverage([]).evaluationCoverage, null)
-  console.log('18 assertions passed')
+  console.log('20 assertions passed')
 } finally { await server.close() }
