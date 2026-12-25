@@ -365,6 +365,10 @@ try {
   const evaluation = await server.ssrLoadModule('/src/analysis/detectorEval.ts')
   check(evaluation.detectedInPuzzle('3r3k/8/8/4N3/8/8/8/4K3 w - - 0 1', ['e5f7']).has('fork'), 'la fourchette du puzzle doit être vue')
 
+  // Promotion après un coup calme du pion.
+  equal(evaluation.detectedInPuzzle('7k/8/P7/8/8/8/8/4K3 w - - 0 1', ['a6a7', 'h8g7', 'a7a8q']).has('promotion'), true, 'la promotion au 2e coup doit être vue')
+  equal(evaluation.detectedInPuzzle('7k/8/P7/8/8/8/8/4K3 w - - 0 1', ['e1e2', 'h8g7', 'e2e3']).has('promotion'), false, 'sans promotion, rien')
+
   console.log(`Tactical regression checks: ${checks} assertions passed`)
 } finally {
   await server.close()

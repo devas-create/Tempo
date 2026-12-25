@@ -217,7 +217,7 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
         (id) => id !== 'hanging-piece' && id !== 'sacrifice' && !(id === 'mate' && lineData) && best.has(id) && !hadOtherWay(move, id),
       )
       // Combinaisons : le motif peut arriver plus loin dans la ligne (ex. déviation puis fourchette).
-      const later = laterThemes(move.fen, move.bestPv).filter(
+      const later = [...new Set([...laterThemes(move.fen, move.bestPv), ...laterPromotion(move.bestPv)])].filter(
         (id) => !best.has(id) && !played.has(id) && !hadOtherWay(move, id),
       )
       const missedThemes = [...candidates, ...later]
@@ -273,6 +273,15 @@ function laterThemes(fen: string, pv?: string[]): DiagnosticThemeId[] {
     return []
   }
   return [...found]
+}
+
+/**
+ * Une promotion arrive souvent après des coups calmes (le pion avance) : on la cherche dans mes 3 premiers
+ * coups de la ligne, sans exiger d'échec ni de prise. La légalité de la ligne est vérifiée par l'appelant.
+ */
+function laterPromotion(pv?: string[]): DiagnosticThemeId[] {
+  const mine = (pv ?? []).slice(0, LINE_MAX_OWN_MOVES * 2).filter((_, i) => i % 2 === 0)
+  return mine.some((uci) => uci.length === 5) ? ['promotion'] : []
 }
 
 /** Le 2e coup valait presque autant sans ce motif : le motif n'était pas nécessaire, donc pas « manqué ». */
