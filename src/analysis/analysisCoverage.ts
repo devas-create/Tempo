@@ -42,7 +42,8 @@ function isFiniteEvaluation(move: Decision): boolean {
 function depthFor(move: Decision): number | undefined {
   // Current player-only records store the depth before the played move.
   // Legacy allMoves entries store one depth for the analyzed position.
-  const depth = 'depth' in move ? move.depth : move.beforeDepth
+  const depth = (move as Pick<MoveRecord, 'beforeDepth'>).beforeDepth ??
+    (move as Pick<AnalyzedPly, 'depth'>).depth
   return typeof depth === 'number' && Number.isFinite(depth) && depth > 0 ? depth : undefined
 }
 
