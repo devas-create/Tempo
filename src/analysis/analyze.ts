@@ -182,8 +182,11 @@ function opponentOf(game: ChessComGame, myColor: 'white' | 'black'): string {
 }
 
 function resultOf(parsed: ParsedGame, myColor: 'white' | 'black'): 'win' | 'loss' | 'draw' {
-  const result = parsed.headers['Result'] ?? '*'
+  const result = parsed.headers['Result']
   if (result === '1/2-1/2') return 'draw'
+  if (result !== '1-0' && result !== '0-1') {
+    throw new Error(`PGN result is missing or unfinished: ${result ?? 'no Result header'}`)
+  }
   const whiteWon = result === '1-0'
   return whiteWon === (myColor === 'white') ? 'win' : 'loss'
 }
