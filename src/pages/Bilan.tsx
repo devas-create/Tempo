@@ -69,7 +69,7 @@ export function Bilan() {
     () => estimateRealLevel({ games, botGames: loadBotGames(), chesscomRapid: profile?.rapid ?? null }),
     [games, profile],
   )
-  // Profil de style : déduit des parties (échecs, prises, volatilité, longueur, remontées).
+  // Tendances descriptives : fréquence des échecs/prises et pertes de chances de gain observées.
   const styleProfile = useMemo(() => detectPlayerStyle(games), [games])
   const tacticName = (theme: string) => getSkillTheme(theme)?.label[s.lang] ?? PUZZLE_THEMES.find((item) => item.angle === theme)?.[s.lang] ?? theme
   const tacticRows = metrics.skillDiagnostics
@@ -215,48 +215,19 @@ export function Bilan() {
           </h2>
           <p className="muted" style={{ margin: '10px 0 8px', fontSize: 14 }}>
             {t('style.card.measures')
-              .replace('{pressure}', fmtPct(styleProfile.features.pressureRate))
               .replace('{checks}', fmtPct(styleProfile.features.checkRate))
               .replace('{captures}', fmtPct(styleProfile.features.captureRate))
-              .replace('{swing}', styleProfile.features.swing === null ? '—' : String(Math.round(styleProfile.features.swing)))}
+              .replace('{loss}', styleProfile.features.averageWinChanceLoss === null ? '—' : styleProfile.features.averageWinChanceLoss.toFixed(1).replace('.', ','))
+              .replace('{coverage}', `${styleProfile.engineDecisions}/${styleProfile.decisions}`)}
           </p>
-          {styleProfile.dominant ? (
-            <>
-              <p style={{ margin: 0, fontSize: 28, fontWeight: 700 }}>
-                {t(`style.${styleProfile.dominant}` as MsgKey)}
-                {styleProfile.secondary && (
-                  <span className="muted" style={{ fontSize: 15, fontWeight: 400 }}>
-                    {' '}· {t('style.card.secondary').replace('{style}', t(`style.${styleProfile.secondary}` as MsgKey))}
-                  </span>
-                )}
-              </p>
-              {styleProfile.byColor.white && styleProfile.byColor.black && styleProfile.byColor.white !== styleProfile.byColor.black && (
-                <p className="muted" style={{ margin: '2px 0 0', fontSize: 14 }}>
-                  {t('style.card.byColor')
-                    .replace('{white}', t(`style.${styleProfile.byColor.white}` as MsgKey))
-                    .replace('{black}', t(`style.${styleProfile.byColor.black}` as MsgKey))}
-                </p>
-              )}
-              <p className="muted" style={{ margin: '10px 0 8px', fontSize: 14 }}>
-                {t('style.card.about')}
-              </p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {styleProfile.styles
-                  .filter((style) => style.score !== null)
-                  .slice()
-                  .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
-                  .map((style) => (
-                    <span key={style.id} className="chip" style={style.id === styleProfile.dominant ? { borderColor: 'var(--accent)' } : undefined}>
-                      {t(`style.${style.id}` as MsgKey)} · {style.score}
-                    </span>
-                  ))}
-              </div>
-            </>
-          ) : (
-            <p className="muted" style={{ margin: '6px 0 0', fontSize: 15 }}>
-              {t('style.card.balanced')}
-            </p>
-          )}
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+            {t('style.card.about')}
+          </p>
+          <p className="muted" style={{ margin: '8px 0 0', fontSize: 12 }}>
+            {s.lang === 'fr'
+              ? `${styleProfile.games} parties exploitables · ${styleProfile.decisions} décisions observées. Les mesures moteur ne couvrent que ${styleProfile.engineDecisions} décisions.`
+              : `${styleProfile.games} usable games · ${styleProfile.decisions} observed decisions. Engine measures cover only ${styleProfile.engineDecisions} decisions.`}
+          </p>
           <Link className="navlink" to="/statistiques" style={{ fontSize: 14, marginTop: 8 }}>
             {t('statsGuide.title')}
           </Link>
