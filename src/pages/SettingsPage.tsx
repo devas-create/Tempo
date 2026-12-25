@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { coachLine } from '../coach'
 import { Board } from '../components/Board'
@@ -191,6 +192,7 @@ export function SettingsPage() {
         )}
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>{s.lang === 'fr' ? 'La restauration remplace les parties et la progression actuellement présentes sur cet appareil.' : 'Restoring replaces the games and progress currently stored on this device.'}</p>
       </section>
+      <Link className="navlink" to="/fiabilite">{s.lang === 'fr' ? 'Mesurer la fiabilité de la détection' : 'Measure detection reliability'}</Link>
     </main>
   )
 }
