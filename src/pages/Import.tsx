@@ -3,8 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { fetchRecentGames, type TimeClass } from '../chess/chesscom'
 import { StockfishEngine } from '../engine/stockfish'
-import { analyzeGame } from '../analysis/analyze'
-import { saveGamesAndWait, type AnalyzedGame } from '../data/games'
+import { analyzeGame, reusableAnalysis } from '../analysis/analyze'
+import { loadGames, saveGamesAndWait, type AnalyzedGame } from '../data/games'
 import type { MsgKey } from '../i18n'
 
 type Phase = 'idle' | 'fetching' | 'analyzing' | 'error'
@@ -58,6 +58,7 @@ export function Import() {
       if (cancelledRef.current) return
       const analyzed: AnalyzedGame[] = []
       const failed: AnalysisFailure[] = []
+      const stored = loadGames()
       for (let i = 0; i < games.length; i++) {
         const game = games[i]
         const opponent = game.white.username.toLowerCase() === name.toLowerCase()
@@ -65,6 +66,13 @@ export function Import() {
           : game.white.username
         const myColor = game.white.username.toLowerCase() === name.toLowerCase() ? 'white' : 'black'
         setProgress({ game: i + 1, total: games.length, ply: 0, plyCount: 0 })
+        const known = reusableAnalysis(stored, game.url)
+        if (known) {
+          analyzed.push(known)
+          setDone([...analyzed])
+          setProgress({ game: i + 1, total: games.length, ply: 1, plyCount: 1 })
+          continue
+        }
         try {
           const res = await analyzeGame(engine, game, myColor, (ply, plyCount) => {
             if (cancelledRef.current) return
@@ -154,7 +162,7 @@ export function Import() {
             ))}
           </span>
           <span className="seg" role="group" aria-label={t('import.countLabel')}>
-            {[5, 10, 20].map((n) => (
+            {[5, 10, 20, 50].map((n) => (
               <button type="button" key={n} aria-pressed={count === n} onClick={() => setCount(n)} style={{ padding: '12px 14px' }}>{n}</button>
             ))}
           </span>

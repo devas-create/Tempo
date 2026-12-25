@@ -34,6 +34,12 @@ export const ANALYSIS_PROFILE: AnalysisProfile = {
   deepMinDropWinPct: DEEP_MIN_DROP_WP,
 }
 
+/** Analyse déjà faite avec les réglages actuels : inutile de la recalculer. */
+export function reusableAnalysis(stored: AnalyzedGame[], url: string): AnalyzedGame | undefined {
+  if (!url) return undefined
+  return stored.find((game) => game.id === url && game.analysisProfile?.id === ANALYSIS_PROFILE.id)
+}
+
 export async function analyzeGame(
   engine: StockfishEngine,
   game: ChessComGame,

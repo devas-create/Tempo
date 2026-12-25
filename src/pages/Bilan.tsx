@@ -22,6 +22,9 @@ import { LICHESS_ANGLE, PUZZLE_THEMES } from '../analysis/puzzleSelection'
 import { loadTrainingAttempts } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
 
+/** Nombre de parties les plus récentes prises en compte dans les stats. */
+const RECENT_GAMES = 50
+
 function fmtPct(value: number | null): string {
   return value === null ? '—' : `${Math.round(value * 100)} %`
 }
@@ -39,9 +42,11 @@ export function Bilan() {
       .catch(() => setProfile(null))
   }, [s.pseudo])
 
-  const metrics = useMemo(() => computeMetrics(games), [games])
+  // Les stats portent sur les parties récentes, pour suivre ton niveau actuel ; la courbe d'Elo garde tout.
+  const recent = useMemo(() => games.slice(0, RECENT_GAMES), [games])
+  const metrics = useMemo(() => computeMetrics(recent), [recent])
   const playerProfile = useMemo(() => buildPlayerProfile(games), [games])
-  const counts = useMemo(() => categoryCounts(games), [games])
+  const counts = useMemo(() => categoryCounts(recent), [recent])
   const series = useMemo(() => ratingSeries(games), [games])
   const plan = playerProfile.trainingFocus.slice(0, 3)
   // Une mesure stable n'est pas une priorité : sans recul ni progrès, pas de carte.
@@ -185,7 +190,7 @@ export function Bilan() {
         </div>
       </section>
 
-      <FocusCard games={games} lang={s.lang} />
+      <FocusCard games={recent} lang={s.lang} />
 
       {realLevel.estimate !== null && (
         <section className="card" style={{ padding: '20px 22px' }}>
@@ -269,7 +274,7 @@ export function Bilan() {
         ))}
       </section>
 
-      <TimeCard games={games} lang={s.lang} />
+      <TimeCard games={recent} lang={s.lang} />
 
       <section className="card" aria-labelledby="analysis-coverage-title">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
