@@ -63,7 +63,7 @@ try {
   checks += 1
   equal(unfinishedEngineCalls, 0, 'unfinished games must be rejected before Stockfish analysis')
 
-  const missingResultPgn = '[Event "Missing result"]\\n\\n1. e4 e5 *'
+  const missingResultPgn = '[Event "Missing result"]\n\n1. e4 e5 *'
   await assert.rejects(
     () => analyze.analyzeGame(untouchedEngine, { ...game, pgn: missingResultPgn }, 'black', () => {}),
     /PGN result is missing or unfinished/,
