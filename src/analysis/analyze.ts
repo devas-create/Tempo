@@ -32,6 +32,7 @@ export async function analyzeGame(
   const bests: (string | undefined)[] = []
   const principalVariations: (string[] | undefined)[] = []
   const mates: (number | null)[] = []
+  const baseDepths: (number | undefined)[] = []
   for (let k = 0; k < n; k++) {
     onPly(k, n - 1)
     const score = await engine.evalPosition(parsed.fens[k], ANALYSIS_DEPTH)
@@ -39,6 +40,7 @@ export async function analyzeGame(
     bests.push(score.best)
     principalVariations.push(score.pv)
     mates.push(score.mate)
+    baseDepths.push(score.depth)
   }
 
   const buildPositions = (): MovePositionAnalysis[] =>
@@ -48,6 +50,7 @@ export async function analyzeGame(
       best: bests[index],
       pv: principalVariations[index],
       mate: mates[index],
+      depth: baseDepths[index],
     }))
 
   let positions = buildPositions()
@@ -70,6 +73,7 @@ export async function analyzeGame(
           best: before.best,
           pv: before.pv,
           mate: before.mate,
+          depth: before.depth,
         }
         positions[target.ply + 1] = {
           cp: toWhiteCp(after, parsed.turns[target.ply + 1]),
@@ -77,6 +81,7 @@ export async function analyzeGame(
           best: after.best,
           pv: after.pv,
           mate: after.mate,
+          depth: after.depth,
         }
       } catch {
         // Une ré-analyse bloquée ne doit pas faire échouer la partie : on garde la profondeur 12.
@@ -86,7 +91,9 @@ export async function analyzeGame(
     allMoves = buildMoveReviews(parsed.sans, parsed.fens, positions, MAX_STORED_PV_PLIES)
   }
 
-  const allCp = cps
+  // Garder la courbe alignée sur les positions réellement utilisées dans les fiches,
+  // y compris les positions ré-analysées à profondeur supérieure.
+  const allCp = positions.map((position) => position.cp)
   const ownReviews = allMoves.filter((move) => move.color === myColor)
   const moves: MoveRecord[] = ownReviews.map((move) => ({
     ply: move.ply,
@@ -98,6 +105,8 @@ export async function analyzeGame(
     bestPv: move.bestPv,
     bestMate: move.bestMate,
     afterMate: move.afterMate,
+    beforeDepth: move.beforeDepth,
+    afterDepth: move.afterDepth,
     playedUci: move.playedUci,
   }))
   const errors: MoveError[] = ownReviews.flatMap((move) =>
