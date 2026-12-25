@@ -18,6 +18,8 @@ export interface MoveReview {
   bestPv?: string[]
   bestMate: number | null
   afterMate: number | null
+  beforeDepth?: number
+  afterDepth?: number
 }
 
 /** Classe les erreurs selon la perte de chances de gain, pas selon les centipions bruts.
@@ -49,6 +51,7 @@ export interface MovePositionAnalysis {
   best?: string
   pv?: string[]
   mate: number | null // score Stockfish du point de vue du camp au trait
+  depth?: number // profondeur réellement atteinte par Stockfish
 }
 
 /** Construit une fiche fiable pour chaque demi-coup, quel que soit le camp du joueur. */
@@ -112,6 +115,8 @@ export function buildMoveReviews(
       bestPv: bestSan ? before.pv?.slice(0, maxPvPlies) : undefined,
       bestMate: before.mate,
       afterMate: after.mate === null ? null : -after.mate,
+      beforeDepth: before.depth,
+      afterDepth: after.depth,
     }
   })
 }
