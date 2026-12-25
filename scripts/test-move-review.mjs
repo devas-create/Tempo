@@ -32,9 +32,9 @@ try {
     fens.push(chess.fen())
   }
   const positions = [
-    { cp: 200, turn: 'w', best: 'e2e4', pv: ['e2e4', 'e7e5'], mate: null },
-    { cp: 200, turn: 'b', best: 'e7e5', pv: ['e7e5', 'g1f3'], mate: null },
-    { cp: 300, turn: 'w', best: 'g1f3', pv: ['g1f3'], mate: null },
+    { cp: 200, turn: 'w', best: 'e2e4', pv: ['e2e4', 'e7e5'], mate: null, depth: 12 },
+    { cp: 200, turn: 'b', best: 'e7e5', pv: ['e7e5', 'g1f3'], mate: null, depth: 12 },
+    { cp: 300, turn: 'w', best: 'g1f3', pv: ['g1f3'], mate: null, depth: 18 },
     { cp: -100, turn: 'b', mate: null },
   ]
   const reviews = buildMoveReviews(sans, fens, positions, 2)
@@ -47,6 +47,10 @@ try {
   equal(reviews[0].bestSan, 'e4', 'le meilleur coup doit être converti en SAN')
   equal(reviews[0].bestPv.length, 2, 'la variante doit respecter la limite de stockage')
   equal(reviews[0].bestUci, 'e2e4', 'le meilleur coup légal doit être conservé')
+  equal(reviews[0].beforeDepth, 12, 'la profondeur réelle avant le coup doit être conservée')
+  equal(reviews[0].afterDepth, 12, 'la profondeur réelle après le coup doit être conservée')
+  equal(reviews[1].beforeDepth, 12, 'la profondeur de la position suivante doit être conservée')
+  equal(reviews[2].beforeDepth, 18, 'une position ré-analysée doit exposer sa profondeur supérieure')
   check(reviews[1].lossCp > 0, 'la perte doit être calculée du point de vue du camp qui joue, ici les Noirs')
   equal(reviews[1].bestSan, 'e5', 'la meilleure réponse des Noirs doit être affichée correctement')
   equal(reviews[0].category, null, 'un coup qui conserve l’évaluation ne doit pas être une erreur')
