@@ -72,7 +72,7 @@ export function Bilan() {
   const styleProfile = useMemo(() => detectPlayerStyle(games), [games])
   const tacticName = (theme: string) => getSkillTheme(theme)?.label[s.lang] ?? PUZZLE_THEMES.find((item) => item.angle === theme)?.[s.lang] ?? theme
   const tacticRows = metrics.skillDiagnostics
-    .filter((item) => item.themeId !== 'hanging-piece' && item.opportunities > 0)
+    .filter((item) => item.themeId !== 'hanging-piece')
     .sort((a, b) => evidenceRank[a.evidence] - evidenceRank[b.evidence] || b.missed - a.missed || b.opportunities - a.opportunities)
   const translate = (key: string) => t(key as MsgKey)
   const focusLabel = (focus: (typeof plan)[number]) => s.lang === 'fr'
@@ -482,8 +482,8 @@ export function Bilan() {
                 </span>
                 <span className="muted" style={{ fontSize: 12 }}>
                   {s.lang === 'fr'
-                    ? `Détecté dans ${row.gamesObserved} partie(s) analysée(s) · occasions manquées dans ${row.gamesWithMisses} partie(s)`
-                    : `Scanned in ${row.gamesObserved} analyzed game(s) · missed opportunities in ${row.gamesWithMisses} game(s)`}
+                    ? `Couverture : ${row.gamesObserved} partie(s) · motif observé dans ${row.gamesWithOpportunities} partie(s) · manqué dans ${row.gamesWithMisses} partie(s)`
+                    : `Coverage: ${row.gamesObserved} analyzed game(s) · pattern seen in ${row.gamesWithOpportunities} game(s) · missed in ${row.gamesWithMisses} game(s)`}
                 </span>
                 <span className={`pill tactic-pill ${row.evidence}`}>
                   {t(row.evidence === 'recurring' ? 'bilan.tactics.recurring' : row.evidence === 'isolated' ? 'bilan.tactics.isolated' : 'bilan.tactics.ok')}
