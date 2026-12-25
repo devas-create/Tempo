@@ -5,7 +5,7 @@ import {
   detectForkAfterMove,
   detectNewlyHangingPiecesAfterMove,
 } from './tacticalThemes'
-import { detectPinsAfterMove } from './tacticalPins'
+import { detectPinsAfterMove, exploitsPin } from './tacticalPins'
 import {
   detectDiscoveredAttackAfterMove,
   detectMateAfterMove,
@@ -295,7 +295,7 @@ function themesCreatedBy(fen: string, uci: string): Set<DiagnosticThemeId> {
   const themes = new Set<DiagnosticThemeId>()
   if (detectForkAfterMove(fen, uci)) themes.add('fork')
   if (detectDoubleCheckAfterMove(fen, uci)) themes.add('double-check')
-  if (createsPin(fen, uci)) themes.add('pin')
+  if (createsPin(fen, uci) || exploitsPin(fen, uci)) themes.add('pin')
   if (detectMateAfterMove(fen, uci)) themes.add('mate')
   if (detectPromotionAfterMove(fen, uci)) themes.add('promotion')
   if (detectDiscoveredAttackAfterMove(fen, uci)) themes.add('discovered-attack')

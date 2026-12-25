@@ -369,6 +369,12 @@ try {
   equal(evaluation.detectedInPuzzle('7k/8/P7/8/8/8/8/4K3 w - - 0 1', ['a6a7', 'h8g7', 'a7a8q']).has('promotion'), true, 'la promotion au 2e coup doit être vue')
   equal(evaluation.detectedInPuzzle('7k/8/P7/8/8/8/8/4K3 w - - 0 1', ['e1e2', 'h8g7', 'e2e3']).has('promotion'), false, 'sans promotion, rien')
 
+  // Clouage exploité : le cavalier c6 est cloué par le fou b5 sur le roi e8.
+  const pinned = '4k3/8/2n5/1B6/3P4/8/8/4K3 w - - 0 1'
+  equal(pins.exploitsPin(pinned, 'd4d5'), true, 'attaquer la pièce clouée exploite le clouage')
+  equal(pins.exploitsPin(pinned, 'e1e2'), false, 'un coup sans rapport n’exploite rien')
+  equal(pins.exploitsPin(pinned, 'b5c6'), false, 'la pièce qui cloue ne compte pas comme exploitation')
+
   console.log(`Tactical regression checks: ${checks} assertions passed`)
 } finally {
   await server.close()
