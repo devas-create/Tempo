@@ -71,6 +71,26 @@ try {
   )
   checks += 1
 
+  // Chess.com metadata and PGN headers must agree before moves are attributed to a player.
+  let identityEngineCalls = 0
+  const identityEngine = {
+    async evalPosition() {
+      identityEngineCalls += 1
+      return { cp: 0, mate: null }
+    },
+    terminate() {},
+  }
+  await assert.rejects(
+    () => analyze.analyzeGame(identityEngine, {
+      ...game,
+      white: { ...game.white, username: 'DifferentPlayer' },
+    }, 'white', () => {}),
+    /PGN player headers do not match/,
+    'a PGN with player names that disagree with the Chess.com record must be rejected',
+  )
+  checks += 1
+  equal(identityEngineCalls, 0, 'identity mismatch must be rejected before Stockfish analysis')
+
   const parsed = parse.parsePgn(pgn)
   // Profondeur 12 : tout est égal SAUF la position après Qxf7+ (la dame est perdue).
   // Les scores sont du point de vue du camp au trait, comme Stockfish.
