@@ -143,6 +143,12 @@ try {
   })
   const getForkDiagnostic = (games) => diagnostics.detectSkillDiagnostics(games).find((item) => item.themeId === 'fork')
 
+  equal(getForkDiagnostic([makeGame('valid', 'a1b1')]).gamesObserved, 1, 'une partie avec données utilisables compte comme analysée même si elle ne présente qu’un seul motif')
+  const noPattern = makeGame('no-pattern', 'a1b1', ['a1b1', 'b6a6'], 'a1b1')
+  equal(getForkDiagnostic([noPattern]).gamesObserved, 1, 'une partie analysée sans motif détecté reste dans la couverture')
+  equal(getForkDiagnostic([{ ...makeGame('no-data', 'a1b1'), moves: [] }]).gamesObserved, 0, 'une partie sans décision exploitable ne gonfle pas la couverture')
+  const resultChanged = { ...makeGame('result-changed', 'a1b1'), result: 'win' }
+  equal(getForkDiagnostic([resultChanged]).missed, 1, 'le résultat final ne modifie pas les occasions détectées')
   equal(getForkDiagnostic([makeGame('valid', 'a1b1')]).missed, 1, 'une PV légale et alignée doit permettre de compter une occasion manquée')
   equal(getForkDiagnostic([makeGame('missing', 'a1b1', null)]).missed, 0, 'une PV absente ne doit jamais compter comme occasion manquée')
   equal(getForkDiagnostic([makeGame('wrong-first', 'a1b1', ['a1b1', 'b6a6'])]).missed, 0, 'une PV qui ne commence pas par le meilleur coup doit être rejetée')
