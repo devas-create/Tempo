@@ -285,6 +285,17 @@ export function Bilan() {
             <span className="mono strong">{metrics.analysisCoverage.engineDecisions}</span>
             <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>{t('bilan.coverage.engineSub')}</span>
           </div>
+          <div className="ranking-row">
+            <span className="ranking-name">{t('bilan.coverage.depth')}</span>
+            <span className="mono strong">{fmtPct(metrics.analysisCoverage.depthCoverage)}</span>
+            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+              {t('bilan.coverage.depthSub')
+                .replace('{n}', String(metrics.analysisCoverage.decisionsWithDepth))
+                .replace('{avg}', metrics.analysisCoverage.averageDepth === null ? '—' : metrics.analysisCoverage.averageDepth.toFixed(1))
+                .replace('{min}', String(metrics.analysisCoverage.minDepth ?? '—'))
+                .replace('{max}', String(metrics.analysisCoverage.maxDepth ?? '—'))}
+            </span>
+          </div>
         </div>
       </section>
 
