@@ -37,6 +37,40 @@ try {
     white: { username: 'Moi', result: 'lose' },
     black: { username: 'Adversaire', result: 'win' },
   }
+
+  // An unfinished or missing PGN result must never be silently recorded as a win/loss.
+  const unfinishedPgn = [
+    '[Event "Unfinished test"]',
+    '[White "Moi"]',
+    '[Black "Adversaire"]',
+    '[Result "*"]',
+    '',
+    '1. e4 e5 *',
+  ].join('\n')
+  let unfinishedEngineCalls = 0
+  const untouchedEngine = {
+    async evalPosition() {
+      unfinishedEngineCalls += 1
+      return { cp: 0, mate: null }
+    },
+    terminate() {},
+  }
+  await assert.rejects(
+    () => analyze.analyzeGame(untouchedEngine, { ...game, pgn: unfinishedPgn }, 'white', () => {}),
+    /PGN result is missing or unfinished/,
+    'an unfinished game must be rejected instead of receiving a fabricated result',
+  )
+  checks += 1
+  equal(unfinishedEngineCalls, 0, 'unfinished games must be rejected before Stockfish analysis')
+
+  const missingResultPgn = '[Event "Missing result"]\n\n1. e4 e5 *'
+  await assert.rejects(
+    () => analyze.analyzeGame(untouchedEngine, { ...game, pgn: missingResultPgn }, 'black', () => {}),
+    /PGN result is missing or unfinished/,
+    'a PGN without a final result must be rejected',
+  )
+  checks += 1
+
   const parsed = parse.parsePgn(pgn)
   // Profondeur 12 : tout est égal SAUF la position après Qxf7+ (la dame est perdue).
   // Les scores sont du point de vue du camp au trait, comme Stockfish.
