@@ -19,6 +19,8 @@ export interface AnalysisCoverage {
   gamesWithPlayerMoves: number
   gamesWithEvaluations: number
   gamesWithEngineChoices: number
+  engineKinds: { wasm: number; asm: number; unknown: number }
+  engineNames: Array<{ name: string; games: number }>
   expectedDecisions: number
   evaluatedDecisions: number
   engineDecisions: number
@@ -102,6 +104,15 @@ export function summarizeAnalysisCoverage(games: AnalyzedGame[]): AnalysisCovera
     gamesWithPlayerMoves: byGame.filter((item) => item.hasPlayerMoves).length,
     gamesWithEvaluations: byGame.filter((item) => item.evaluatedDecisions > 0).length,
     gamesWithEngineChoices: byGame.filter((item) => item.engineDecisions > 0).length,
+    engineKinds: {
+      wasm: games.filter((game) => game.engineKind === 'wasm').length,
+      asm: games.filter((game) => game.engineKind === 'asm').length,
+      unknown: games.filter((game) => game.engineKind !== 'wasm' && game.engineKind !== 'asm').length,
+    },
+    engineNames: [...games.reduce((counts, game) => {
+      if (game.engineName) counts.set(game.engineName, (counts.get(game.engineName) ?? 0) + 1)
+      return counts
+    }, new Map<string, number>())].map(([name, count]) => ({ name, games: count })).sort((a, b) => b.games - a.games || a.name.localeCompare(b.name)),
     expectedDecisions,
     evaluatedDecisions,
     engineDecisions: byGame.reduce((sum, item) => sum + item.engineDecisions, 0),
