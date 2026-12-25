@@ -262,6 +262,32 @@ export function Bilan() {
         ))}
       </section>
 
+      <section className="card" aria-labelledby="analysis-coverage-title">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <h2 id="analysis-coverage-title" className="section-title">{t('bilan.coverage.title')}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>{t('bilan.coverage.sub')}</span>
+        </div>
+        <div className="ranking" style={{ marginTop: 14 }}>
+          <div className="ranking-row">
+            <span className="ranking-name">{t('bilan.coverage.games')}</span>
+            <span className="mono strong">{metrics.analysisCoverage.gamesWithPlayerMoves}/{metrics.analysisCoverage.games}</span>
+            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>{t('bilan.coverage.gamesSub')}</span>
+          </div>
+          <div className="ranking-row">
+            <span className="ranking-name">{t('bilan.coverage.evaluations')}</span>
+            <span className="mono strong">{metrics.analysisCoverage.evaluatedDecisions}/{metrics.analysisCoverage.expectedDecisions}</span>
+            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+              {t('bilan.coverage.rate').replace('{n}', fmtPct(metrics.analysisCoverage.evaluationCoverage))}
+            </span>
+          </div>
+          <div className="ranking-row">
+            <span className="ranking-name">{t('bilan.coverage.engine')}</span>
+            <span className="mono strong">{metrics.analysisCoverage.engineDecisions}</span>
+            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>{t('bilan.coverage.engineSub')}</span>
+          </div>
+        </div>
+      </section>
+
       <section className="split">
         <div className="card chart-card">
           <div className="chart-head">
