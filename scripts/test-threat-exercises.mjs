@@ -14,14 +14,14 @@ try {
     errors: [], moves: [{ ply: 1, san: 'Nf3', beforeCp: 0, afterCp: 0, fen }],
   })
 
-  const clearThreat = '4r2k/8/8/8/8/8/3NQ3/K2R4 w - - 0 1'
+  const clearThreat = '7k/1b6/8/8/4Q3/8/8/K2R3N w - - 0 1'
   const drills = buildThreatExercises([game(clearThreat)])
   assert.equal(drills.length, 1, 'one undefended attacked queen should produce a drill')
   assert.equal(drills[0].targetSquare, 'e2')
   assert.ok(drills[0].options.length >= 3)
   assert.ok(drills[0].options.some((option) => option.square === 'e2'))
 
-  const ambiguous = '4r2k/8/8/8/8/8/3NQ3/K2Rr3 w - - 0 1'
+  const ambiguous = '3r3k/1b6/8/8/4Q3/8/8/K2R3N w - - 0 1'
   assert.equal(buildThreatExercises([game(ambiguous)]).length, 0, 'multiple undefended attacked pieces should be skipped')
 
   const inCheck = '4r2k/8/8/8/8/8/8/4K3 w - - 0 1'
