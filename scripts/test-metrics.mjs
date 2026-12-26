@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const server = await createServer({
+  configFile: false,
+  server: { middlewareMode: true },
+  appType: 'custom',
+})
+
+try {
+  const { computeMetrics, gameAccuracy, moveAccuracy } = await server.ssrLoadModule('/src/analysis/metrics.ts')
+  const { winPercent } = await server.ssrLoadModule('/src/analysis/winPercent.ts')
+
+  const move = (ply, beforeCp = 0, afterCp = beforeCp) => ({
+    ply,
+    san: 'e4',
+    beforeCp,
+    afterCp,
+  })
+  const game = (moves, errors = []) => ({
+    id: 'game',
+    opponent: 'Opponent',
+    color: 'white',
+    result: 'win',
+    date: '2026-12-01T00:00:00.000Z',
+    url: 'game',
+    timeClass: 'rapid',
+    moves,
+    errors,
+  })
+  const domain = (metrics, key) => metrics.domains.find((item) => item.key === key)
+
+  // Accuracy is derived from the loss in win probability, not raw centipawns.
+  const neutral = move(0, 0, 0)
+  assert.equal(moveAccuracy(winPercent(0), winPercent(0)), 100)
+  assert.equal(
+    gameAccuracy(game([neutral, move(2, 600, 400)])),
+    Math.round((100 + moveAccuracy(winPercent(600), winPercent(400))) / 2),
+  )
+
+  // Phase fallback for legacy records without FEN is based on the ply number.
+  const phaseMetrics = computeMetrics([game([move(0), move(10), move(25)])])
+  assert.equal(domain(phaseMetrics, 'opening').sampleSize, 1)
+  assert.equal(domain(phaseMetrics, 'middlegame').sampleSize, 1)
+  assert.equal(domain(phaseMetrics, 'endgame').sampleSize, 1)
+
+  // Current anti-blunder scale: 100 - 1000 * (blunders / observed player moves).
+  const twentyFiveMoves = Array.from({ length: 25 }, (_, index) => move(index * 2))
+  const blunderMetrics = computeMetrics([
+    game(twentyFiveMoves, [{ ply: 0, san: 'e4', lossCp: 500, category: 'blunder' }]),
+  ])
+  assert.equal(domain(blunderMetrics, 'antiblunder').sampleSize, 25)
+  assert.equal(domain(blunderMetrics, 'antiblunder').score, 60)
+
+  // Conversion counts winning positions, then checks whether the move lost 5+ win-probability points.
+  const conversionMoves = Array.from({ length: 25 }, (_, index) =>
+    move(index * 2, 600, index === 24 ? 400 : 600),
+  )
+  const conversionMetrics = computeMetrics([game(conversionMoves)])
+  assert.equal(domain(conversionMetrics, 'conversion').sampleSize, 25)
+  assert.equal(domain(conversionMetrics, 'conversion').score, 96)
+
+  // Recovery is the accuracy of the next player decision after a 10+ point loss.
+  const recoveryMetrics = computeMetrics([game([
+    move(0, 600, -100),
+    move(2, -100, -100),
+  ])])
+  assert.equal(domain(recoveryMetrics, 'recovery').sampleSize, 1)
+  assert.equal(domain(recoveryMetrics, 'recovery').score, 100)
+
+  // Tactics remains explicitly unmeasured rather than borrowing general accuracy.
+  assert.equal(domain(phaseMetrics, 'tactics').sampleSize, 0)
+
+  console.log('12 metric contract assertions passed')
+} finally {
+  await server.close()
+}
