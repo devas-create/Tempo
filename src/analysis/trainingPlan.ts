@@ -9,6 +9,7 @@ export function trainingDomainForExercise(category: string, fen?: string): Domai
   if (category === 'conversion') return 'conversion'
   if (category === 'recovery') return 'recovery'
   if (category === 'endgame') return 'endgame'
+  if (category === 'opening') return 'opening'
   if (!fen) return 'antiblunder'
 
   const fields = fen.split(' ')
