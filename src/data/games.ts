@@ -1,5 +1,6 @@
 import type { ErrorCategory } from '../chess/parse'
 import { getItem, setItem, setItemAndWait } from './storage'
+import { isAnalyzedGame } from './gameValidation'
 
 export interface MoveRecord {
   ply: number
@@ -101,7 +102,10 @@ export const GAMES_KEY = 'tempo.games'
 
 export function loadGames(): AnalyzedGame[] {
   const stored = getItem<unknown>(GAMES_KEY)
-  return Array.isArray(stored) ? (stored as AnalyzedGame[]).slice() : []
+  // Les entrées invalides (corrompues ou d'un format historique incomplet)
+  // sont mises en quarantaine : elles ne plantent pas l'app ni ne faussent
+  // les statistiques, au lieu d'être chargées telles quelles.
+  return Array.isArray(stored) ? stored.filter(isAnalyzedGame) : []
 }
 
 export function saveGames(games: AnalyzedGame[]): void {

@@ -129,7 +129,7 @@ export function Bilan() {
     },
     {
       label: 'bilan.stat.accuracy',
-      value: metrics.accuracy !== null ? `${metrics.accuracy} %` : '—',
+      value: metrics.accuracy !== null && Number.isFinite(metrics.accuracy) ? `${metrics.accuracy} %` : '—',
       sub: t('bilan.stat.accuracySub'),
     },
     {

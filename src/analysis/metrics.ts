@@ -61,10 +61,13 @@ function myPerspCp(move: MoveRecord, color: 'white' | 'black'): number {
   return color === 'white' ? move.beforeCp : -move.beforeCp
 }
 
-function myLossWp(move: MoveRecord, color: 'white' | 'black'): number {
-  const before = winPercent(color === 'white' ? move.beforeCp : -move.beforeCp)
-  const after = winPercent(color === 'white' ? move.afterCp : -move.afterCp)
-  return Math.max(0, before - after)
+/** Perte de chances de gain, ou null si l'évaluation stockée est invalide :
+ * une évaluation absente ne doit jamais compter comme un coup parfait. */
+function myLossWp(move: MoveRecord, color: 'white' | 'black'): number | null {
+  const beforeCp = color === 'white' ? move.beforeCp : -move.beforeCp
+  const afterCp = color === 'white' ? move.afterCp : -move.afterCp
+  if (!Number.isFinite(beforeCp) || !Number.isFinite(afterCp)) return null
+  return Math.max(0, winPercent(beforeCp) - winPercent(afterCp))
 }
 
 function mean(values: number[]): number | null {
@@ -76,7 +79,9 @@ function clamp(value: number, lo = 0, hi = 100): number {
 }
 
 export function gameAccuracy(game: AnalyzedGame): number | null {
-  const losses = (game.moves ?? []).map((m) => myLossWp(m, game.color))
+  const losses = (game.moves ?? [])
+    .map((m) => myLossWp(m, game.color))
+    .filter((drop): drop is number => drop !== null)
   const acc = mean(losses.map((drop) => accuracyFromDrop(drop)))
   return acc === null ? null : Math.round(acc)
 }
@@ -125,8 +130,13 @@ function domainOfMoves(
   moves: PlayerMove[],
   fallback: number | null,
 ): number {
-  if (!moves.length) return fallback ?? 50
-  const accs = moves.map(({ move, color }) => accuracyFromDrop(myLossWp(move, color)))
+  const accs = moves
+    .map(({ move, color }) => {
+      const loss = myLossWp(move, color)
+      return loss === null ? null : accuracyFromDrop(loss)
+    })
+    .filter((acc): acc is number => acc !== null)
+  if (accs.length === 0) return fallback ?? 50
   return Math.round(mean(accs)!)
 }
 
@@ -183,8 +193,14 @@ function computeDomains(
     ? clamp(((allMoves.length - Math.min(blunderPlies, allMoves.length)) / allMoves.length) * 100)
     : overall ?? 50
 
-  const winningMoves = allMoves.filter(({ move, color }) => winPercent(myPerspCp(move, color)) >= 80)
-  const keptWinning = winningMoves.filter(({ move, color }) => myLossWp(move, color) < 5)
+  const winningMoves = allMoves.filter(({ move, color }) => {
+    const cp = myPerspCp(move, color)
+    return Number.isFinite(cp) && winPercent(cp) >= 80
+  })
+  const keptWinning = winningMoves.filter(({ move, color }) => {
+    const loss = myLossWp(move, color)
+    return loss !== null && loss < 5
+  })
   const conversion = winningMoves.length
     ? Math.round((keptWinning.length / winningMoves.length) * 100)
     : overall ?? 50
@@ -195,12 +211,15 @@ function computeDomains(
     moves.forEach((move, i) => {
       if (i === 0) return
       const prevLoss = myLossWp(moves[i - 1], game.color)
-      if (prevLoss >= 10) afterBlunderMoves.push(accuracyFromDrop(myLossWp(move, game.color)))
+      const loss = myLossWp(move, game.color)
+      if (prevLoss !== null && prevLoss >= 10 && loss !== null) afterBlunderMoves.push(accuracyFromDrop(loss))
     })
   }
   const recovery = Math.round(mean(afterBlunderMoves) ?? overall ?? 50)
 
-  const drops = allMoves.map(({ move, color }) => myLossWp(move, color))
+  const drops = allMoves
+    .map(({ move, color }) => myLossWp(move, color))
+    .filter((drop): drop is number => drop !== null)
   const avg = mean(drops) ?? 0
   const variance = drops.length ? mean(drops.map((d) => (d - avg) ** 2))! : 0
   const consistency = clamp(100 - Math.sqrt(variance) * 6)
