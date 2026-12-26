@@ -87,15 +87,24 @@ export function buildSpacedReviewQueue(
   return due.sort((a, b) => a.dueAt - b.dueAt || a.exerciseId.localeCompare(b.exerciseId))
 }
 
-/** Keep due exercises in scheduler order (oldest due first), without changing the order of new sessions. */
-export function sortExercisesByDueReview<T extends { fen: string; bestUci: string }>(
+/** Orders any exercise collection by its scheduled due-review priority. */
+export function sortByDueReview<T>(
   exercises: T[],
+  getExerciseId: (exercise: T) => string,
   dueReviews: DueReview[],
 ): T[] {
   const rank = new Map(dueReviews.map((review, index) => [review.exerciseId, index]))
   return exercises.slice().sort((a, b) => {
-    const aRank = rank.get(exerciseReviewId(a.fen, a.bestUci)) ?? Number.MAX_SAFE_INTEGER
-    const bRank = rank.get(exerciseReviewId(b.fen, b.bestUci)) ?? Number.MAX_SAFE_INTEGER
+    const aRank = rank.get(getExerciseId(a)) ?? Number.MAX_SAFE_INTEGER
+    const bRank = rank.get(getExerciseId(b)) ?? Number.MAX_SAFE_INTEGER
     return aRank - bRank
   })
+}
+
+/** Sorts personal positions by due date while leaving unscheduled exercises afterwards. */
+export function sortExercisesByDueReview<T extends { fen: string; bestUci: string }>(
+  exercises: T[],
+  dueReviews: DueReview[],
+): T[] {
+  return sortByDueReview(exercises, (exercise) => exerciseReviewId(exercise.fen, exercise.bestUci), dueReviews)
 }
