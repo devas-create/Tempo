@@ -722,6 +722,7 @@ export const messages = {
     'x.learn.conversion': 'You already have a significant advantage. Find the move that preserves or increases it: check your opponent’s threats, favorable trades and king safety. Stockfish validates the suggested line.',
     'x.learn.recovery': 'You have just suffered a major evaluation loss. Do not try to win it back immediately: after your opponent’s reply, find the most solid move to preserve practical chances.',
     'x.learn.endgame': 'In the endgame, every tempo matters. Look for a move that activates your king or pieces, or advances a pawn without allowing counterplay. Compare the continuation suggested by Stockfish.',
+    'x.learn.calm': 'In this quiet position, several non-forcing moves have close engine evaluations. Find a natural move that improves your pieces: Tempo accepts every verified option, not just the first one.',
     'x.learn.review': 'Replay the position and compare your choice with Stockfish’s. Before moving, examine checks, captures and threats for both sides. This mistake is not linked here to one specific tactical pattern.',
 
     'import.title': 'Analyzing your games',
