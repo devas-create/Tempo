@@ -69,7 +69,7 @@ try {
   assert.equal(DEEP_MIN_DROP_WP, 20)
   assert.equal(DEEP_MAX_PLIES, 6)
 
-  console.log('Error classification contract: 22 assertions passed')
+  console.log('Error classification contract: 21 assertions passed')
 } finally {
   await server.close()
 }
