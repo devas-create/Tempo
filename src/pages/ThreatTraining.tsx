@@ -1,11 +1,19 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Board } from '../components/Board'
 import { useSettings } from '../SettingsProvider'
 import { buildThreatExercises, threatOptionLabel } from '../analysis/threatExercises'
-import { recordTrainingAttempt } from '../data/trainingProgress'
+import { loadTrainingAttempts, recordTrainingAttempt } from '../data/trainingProgress'
+import { buildSpacedReviewQueue, sortByDueReview } from '../analysis/spacedReview'
 
 export function ThreatTraining({ onBack }: { onBack: () => void }) {
-  const exercises = useMemo(buildThreatExercises, [])
+  const allExercises = useMemo(buildThreatExercises, [])
+  const attempts = useMemo(loadTrainingAttempts, [])
+  const dueReviews = useMemo(() => buildSpacedReviewQueue(
+    allExercises.map((exercise) => ({ exerciseId: `threat|${exercise.id}`, theme: 'opponent-threat' })),
+    attempts,
+  ), [allExercises, attempts])
+  const exercises = useMemo(() => sortByDueReview(allExercises, (exercise) => `threat|${exercise.id}`, dueReviews), [allExercises, dueReviews])
   const { s } = useSettings()
   const language = s.lang
   const [index, setIndex] = useState(0)
@@ -83,6 +91,7 @@ export function ThreatTraining({ onBack }: { onBack: () => void }) {
         <div className="chart-head">
           <h1 style={{ fontSize: 30 }}>{language === 'fr' ? 'Voir les menaces' : 'Spot the threat'}</h1>
           <span className="muted">{index + 1} / {exercises.length}</span>
+          {dueReviews.length > 0 && <span className="muted">{language === 'fr' ? `${dueReviews.length} révision(s) due(s) en premier` : `${dueReviews.length} due review(s) first`}</span>}
           <button className="btn ghost" onClick={onBack}>{language === 'fr' ? 'Quitter' : 'Leave'}</button>
         </div>
         <div role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={exercises.length} aria-valuenow={index} style={{ height: 8, borderRadius: 99, background: 'var(--raised)', overflow: 'hidden' }}>
@@ -95,6 +104,9 @@ export function ThreatTraining({ onBack }: { onBack: () => void }) {
           <p className="muted" style={{ margin: '10px 4px 0', fontSize: 14 }}>
             {language === 'fr' ? `Position de ta partie contre ${exercise.opponent}` : `Position from your game against ${exercise.opponent}`}
           </p>
+          <Link className="crumb" to={`/parties/${encodeURIComponent(exercise.sourceGameId)}`}>
+            {language === 'fr' ? `Revoir la partie · demi-coup ${exercise.sourcePly}` : `Review source game · ply ${exercise.sourcePly}`}
+          </Link>
         </div>
         <div className="side-col">
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

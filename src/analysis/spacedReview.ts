@@ -5,6 +5,11 @@ export interface ReviewableExercise {
   theme: string
 }
 
+export function exerciseReviewId(fen: string, bestUci: string): string {
+  // Preserve the existing key format so historical TrainingAttempt records remain valid.
+  return `${fen}|${bestUci}`
+}
+
 export interface DueReview {
   exerciseId: string
   theme: string
@@ -80,4 +85,26 @@ export function buildSpacedReviewQueue(
   }
 
   return due.sort((a, b) => a.dueAt - b.dueAt || a.exerciseId.localeCompare(b.exerciseId))
+}
+
+/** Orders any exercise collection by its scheduled due-review priority. */
+export function sortByDueReview<T>(
+  exercises: T[],
+  getExerciseId: (exercise: T) => string,
+  dueReviews: DueReview[],
+): T[] {
+  const rank = new Map(dueReviews.map((review, index) => [review.exerciseId, index]))
+  return exercises.slice().sort((a, b) => {
+    const aRank = rank.get(getExerciseId(a)) ?? Number.MAX_SAFE_INTEGER
+    const bRank = rank.get(getExerciseId(b)) ?? Number.MAX_SAFE_INTEGER
+    return aRank - bRank
+  })
+}
+
+/** Sorts personal positions by due date while leaving unscheduled exercises afterwards. */
+export function sortExercisesByDueReview<T extends { fen: string; bestUci: string }>(
+  exercises: T[],
+  dueReviews: DueReview[],
+): T[] {
+  return sortByDueReview(exercises, (exercise) => exerciseReviewId(exercise.fen, exercise.bestUci), dueReviews)
 }

@@ -10,6 +10,8 @@ export interface ThreatExercise {
   id: string
   fen: string
   opponent: string
+  sourceGameId: string
+  sourcePly: number
   targetSquare: string
   targetPiece: string
   options: ThreatOption[]
@@ -84,6 +86,8 @@ export function buildThreatExercises(games = loadGames()): ThreatExercise[] {
           id,
           fen: move.fen,
           opponent: game.opponent,
+          sourceGameId: game.id,
+          sourcePly: move.ply,
           targetSquare: target.square,
           targetPiece: target.type,
           options,

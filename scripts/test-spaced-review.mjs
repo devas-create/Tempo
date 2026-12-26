@@ -8,7 +8,7 @@ const server = await createServer({
 })
 
 try {
-  const { buildSpacedReviewQueue } = await server.ssrLoadModule('/src/analysis/spacedReview.ts')
+  const { buildSpacedReviewQueue, exerciseReviewId, sortExercisesByDueReview } = await server.ssrLoadModule('/src/analysis/spacedReview.ts')
   const DAY = 24 * 60 * 60 * 1000
   const now = 10 * DAY
   const exercise = (exerciseId) => ({ exerciseId, theme: 'fork' })
@@ -52,6 +52,17 @@ try {
   assert.equal(buildSpacedReviewQueue([exercise('fresh')], [], now).length, 0, 'never-attempted exercises are not reviews')
   assert.equal(buildSpacedReviewQueue([exercise('due'), exercise('due')], attempts, now).length, 1, 'duplicate exercise records are ignored')
   assert.equal(buildSpacedReviewQueue([exercise('due')], [attempt('due', 'independent', Number.NaN)], now).length, 0, 'invalid timestamps are ignored')
+
+  assert.equal(exerciseReviewId('fen-position', 'e2e4'), 'fen-position|e2e4', 'exercise identity keeps its historical storage format')
+  assert.equal(exerciseReviewId('fen-position', 'e2e4'), exerciseReviewId('fen-position', 'e2e4'), 'same position and solution remain stable across sessions')
+  const ranked = sortExercisesByDueReview(
+    [{ fen: 'later', bestUci: 'a1a2' }, { fen: 'earlier', bestUci: 'b1b2' }],
+    [
+      { exerciseId: 'earlier|b1b2', theme: 'fork', dueAt: now - 5 * DAY, intervalDays: 1, repetitions: 1, lastOutcome: 'independent' },
+      { exerciseId: 'later|a1a2', theme: 'pin', dueAt: now - DAY, intervalDays: 1, repetitions: 1, lastOutcome: 'independent' },
+    ],
+  )
+  assert.deepEqual(ranked.map((item) => item.fen), ['earlier', 'later'], 'review session follows oldest-due-first scheduler order')
 
   console.log('spaced review: all assertions passed')
 } finally {

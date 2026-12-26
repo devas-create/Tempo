@@ -18,6 +18,8 @@ try {
   const drills = buildThreatExercises([game(clearThreat)])
   assert.equal(drills.length, 1, 'one undefended attacked queen should produce a drill')
   assert.equal(drills[0].targetSquare, 'e4')
+  assert.equal(drills[0].sourceGameId, 'game-1', 'drill keeps its source game')
+  assert.equal(drills[0].sourcePly, 1, 'drill keeps its source half-move')
   assert.ok(drills[0].options.length >= 3)
   assert.ok(drills[0].options.some((option) => option.square === 'e4'))
 
