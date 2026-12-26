@@ -5,6 +5,7 @@ import type { ChessComGame } from '../chess/chesscom'
 import type { AnalysisProfile, AnalyzedGame, MoveError, MoveRecord } from '../data/games'
 import { buildMoveReviews, type MovePositionAnalysis } from './moveReview'
 import { winPercent } from './winPercent'
+import { findCalmMoveSet, isCalmPosition } from './calmPositions'
 
 export const ANALYSIS_DEPTH = 12
 // Une variante plus longue ne sert pas aux détecteurs et alourdit le stockage de chaque partie.
@@ -22,16 +23,24 @@ export const ANALYSIS_SKILL_LEVEL = 20
 export const ANALYSIS_MULTIPV = 1
 // Sur les moments clés, deux lignes disent si un seul coup marchait ou si plusieurs se valaient.
 export const DEEP_MULTIPV = 2
+/** Small, bounded second pass for positions with several plausible quiet moves. */
+export const CALM_ANALYSIS_DEPTH = 16
+export const CALM_MULTIPV = 3
+export const CALM_MAX_POSITIONS = 2
+export const CALM_MAX_GAP_CP = 30
 
 /** Version explicite des paramètres qui influencent les évaluations enregistrées. */
 export const ANALYSIS_PROFILE: AnalysisProfile = {
-  id: 'tempo-v2',
+  id: 'tempo-v3',
   baseDepth: ANALYSIS_DEPTH,
   deepDepth: DEEP_ANALYSIS_DEPTH,
   skillLevel: ANALYSIS_SKILL_LEVEL,
   multiPv: ANALYSIS_MULTIPV,
   deepMaxPositions: DEEP_MAX_PLIES,
   deepMinDropWinPct: DEEP_MIN_DROP_WP,
+  calmDepth: CALM_ANALYSIS_DEPTH,
+  calmMultiPv: CALM_MULTIPV,
+  calmMaxPositions: CALM_MAX_POSITIONS,
 }
 
 /** Analyse déjà faite avec les réglages actuels : inutile de la recalculer. */
@@ -126,6 +135,31 @@ export async function analyzeGame(
     allMoves = buildMoveReviews(parsed.sans, parsed.fens, positions, MAX_STORED_PV_PLIES)
   }
 
+  // MultiPV est limité à deux positions calmes par partie pour maîtriser le temps d'import.
+  // On ne cible que des positions non tactiques, sans échec, avec plusieurs coups légaux.
+  const calmMoves = new Map<number, { goodMoveUcis: string[]; calmMoveGapCp: number }>()
+  const calmTargets = allMoves
+    .filter((move) => move.color === myColor
+      && move.category === null
+      && move.bestMate === null
+      && Math.abs(move.beforeCp) <= 300
+      && (move.beforeDepth ?? 0) >= ANALYSIS_DEPTH
+      && isCalmPosition(move.fen))
+    .slice(0, CALM_MAX_POSITIONS)
+  for (const target of calmTargets) {
+    try {
+      onPly(target.ply, n - 1)
+      const score = await engine.evalPosition(target.fen, CALM_ANALYSIS_DEPTH, ANALYSIS_SKILL_LEVEL, CALM_MULTIPV)
+      const alternatives = findCalmMoveSet(target.fen, score.lines, score.depth, CALM_ANALYSIS_DEPTH, CALM_MAX_GAP_CP)
+      if (alternatives) calmMoves.set(target.ply, {
+        goodMoveUcis: alternatives.goodMoveUcis,
+        calmMoveGapCp: alternatives.gapCp,
+      })
+    } catch {
+      // Une analyse MultiPV facultative ne doit jamais faire échouer l'import.
+    }
+  }
+
   // Garder la courbe alignée sur les positions réellement utilisées dans les fiches,
   // y compris les positions ré-analysées à profondeur supérieure.
   const allCp = positions.map((position) => position.cp)
@@ -144,6 +178,7 @@ export async function analyzeGame(
     afterDepth: move.afterDepth,
     playedUci: move.playedUci,
     ...seconds.get(move.ply),
+    ...calmMoves.get(move.ply),
     ...clockOf(parsed, move.ply),
   }))
   const errors: MoveError[] = ownReviews.flatMap((move) =>
