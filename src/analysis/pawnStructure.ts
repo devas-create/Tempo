@@ -64,9 +64,6 @@ function inspectPawnStructure(fen: string, color: 'white' | 'black'): PositionSt
  */
 export function summarizePawnStructure(games: AnalyzedGame[]): PawnStructureProfile {
   let sampledPositions = 0
-  let doubledPositions = 0
-  let isolatedPositions = 0
-  let passedPositions = 0
   let doubledTotal = 0
   let isolatedTotal = 0
   let passedTotal = 0
@@ -100,9 +97,6 @@ export function summarizePawnStructure(games: AnalyzedGame[]): PawnStructureProf
     if (structures.some((item) => item.passedPawns > 0)) gamesWithPassedPawns += 1
     for (const item of structures) {
       sampledPositions += 1
-      if (item.doubledFiles > 0) doubledPositions += 1
-      if (item.isolatedPawns > 0) isolatedPositions += 1
-      if (item.passedPawns > 0) passedPositions += 1
       doubledTotal += item.doubledFiles
       isolatedTotal += item.isolatedPawns
       passedTotal += item.passedPawns
