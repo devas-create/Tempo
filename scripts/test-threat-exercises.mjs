@@ -17,7 +17,7 @@ try {
   const clearThreat = '7k/1b6/8/8/4Q3/8/8/K2R3N w - - 0 1'
   const drills = buildThreatExercises([game(clearThreat)])
   assert.equal(drills.length, 1, 'one undefended attacked queen should produce a drill')
-  assert.equal(drills[0].targetSquare, 'e2')
+  assert.equal(drills[0].targetSquare, 'e4')
   assert.ok(drills[0].options.length >= 3)
   assert.ok(drills[0].options.some((option) => option.square === 'e2'))
 
