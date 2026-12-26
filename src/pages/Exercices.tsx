@@ -15,6 +15,7 @@ import { buildTrainingFollowUp } from '../analysis/trainingFollowUp'
 import { buildSpacedReviewQueue } from '../analysis/spacedReview'
 import { loadTrainingAttempts, recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
 import { takePendingExercise } from '../data/pendingExercise'
+import { ThreatTraining } from './ThreatTraining'
 import type { MsgKey } from '../i18n'
 
 interface Exercise {
@@ -325,6 +326,7 @@ export function Exercices() {
   ), [allItems, trainingAttempts])
   const dueReviewIds = useMemo(() => new Set(dueReviews.map((item) => item.exerciseId)), [dueReviews])
   const [sessionMode, setSessionMode] = useState<'review' | 'new'>(() => dueReviews.length > 0 ? 'review' : 'new')
+  const [threatMode, setThreatMode] = useState(false)
   // Exercice envoyé depuis l'analyse d'une partie : séance ciblée sur ce coup.
   const [pending] = useState(() => takePendingExercise())
   const pendingExercise = useMemo<Exercise | null>(() => {
@@ -378,6 +380,8 @@ export function Exercices() {
   // Transfert vers les parties : « tu entraînes ce motif, en rates-tu moins depuis ? ».
   const followUp = useMemo(() => buildTrainingFollowUp(loadGames(), loadTrainingAttempts()), [i])
 
+  if (threatMode) return <ThreatTraining onBack={() => setThreatMode(false)} />
+
   if (!pendingExercise && allItems.length === 0) {
     return (
       <main className="page">
@@ -385,6 +389,7 @@ export function Exercices() {
         <div className="empty">
           <p className="muted" style={{ margin: 0 }}>{t('x.empty')}</p>
           <Link className="btn" to="/import">{t('import.start')}</Link>
+          <button className="btn ghost" onClick={() => setThreatMode(true)}>{s.lang === 'fr' ? 'Travailler les menaces adverses' : 'Train opponent threats'}</button>
         </div>
         <Link className="btn ghost" to="/puzzles" style={{ alignSelf: 'flex-start' }}>{t('p.link')}</Link>
       </main>
@@ -413,6 +418,7 @@ export function Exercices() {
           <div>
             <h1 style={{ fontSize: 30 }}>{t('x.sessionTitle')}</h1>
             <p className="muted" style={{ margin: '8px 0 0' }}>{t('x.sessionIntro')}</p>
+            <button className="btn ghost" style={{ marginTop: 12 }} onClick={() => setThreatMode(true)}>{s.lang === 'fr' ? 'Nouvelle séance : voir les menaces adverses' : 'New session: spot opponent threats'}</button>
           </div>
           <div className="tabrow" role="group" aria-label={s.lang === 'fr' ? 'Type de séance' : 'Session type'}>
             <button className={sessionMode === 'review' ? 'btn' : 'btn ghost'} disabled={dueReviews.length === 0} onClick={() => setSessionMode('review')}>
