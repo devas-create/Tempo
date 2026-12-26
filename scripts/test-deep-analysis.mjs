@@ -117,11 +117,14 @@ try {
   const result = await analyze.analyzeGame(engine, game, 'white', () => {})
   equal(result.engineKind, 'asm', 'the game stores the active engine backend')
   equal(result.engineName, 'Stockfish test build', 'the game stores the UCI engine identity')
-  equal(result.analysisProfile.id, 'tempo-v2', 'the game stores a versioned analysis profile')
+  equal(result.analysisProfile.id, 'tempo-v3', 'the game stores a versioned analysis profile')
   equal(result.analysisProfile.baseDepth, 12, 'the profile records the base depth')
   equal(result.analysisProfile.deepDepth, 18, 'the profile records the deep-analysis depth')
   equal(result.analysisProfile.skillLevel, 20, 'the profile records the engine skill level')
   equal(result.analysisProfile.multiPv, 1, 'the profile records the MultiPV setting')
+  equal(result.analysisProfile.calmDepth, 16, 'the profile records calm-position depth')
+  equal(result.analysisProfile.calmMultiPv, 3, 'the profile records calm-position MultiPV')
+  equal(result.analysisProfile.calmMaxPositions, 2, 'the profile bounds calm positions per game')
 
   // Seules les deux positions du moment clé (avant et après Qxf7+) ont été ré-analysées.
   equal(deepCalls.length, 2, 'deux évaluations profondes : avant et après le coup clé')
@@ -224,7 +227,7 @@ try {
 
   // Une partie déjà analysée avec les réglages actuels est réutilisée.
   equal(analyze.reusableAnalysis([result], game.url)?.id, game.url, 'analyse actuelle réutilisée')
-  equal(analyze.reusableAnalysis([{ ...result, analysisProfile: { ...result.analysisProfile, id: 'tempo-v1' } }], game.url), undefined, 'ancienne version réanalysée')
+  equal(analyze.reusableAnalysis([{ ...result, analysisProfile: { ...result.analysisProfile, id: 'tempo-v2' } }], game.url), undefined, 'ancienne version réanalysée')
   equal(analyze.reusableAnalysis([result], 'https://www.chess.com/game/autre'), undefined, 'nouvelle partie analysée')
 
   console.log(`${checks} assertions passed`)
