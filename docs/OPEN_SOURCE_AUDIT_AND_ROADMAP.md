@@ -33,7 +33,8 @@ Tempo is already more than a game analyser. Its current codebase includes:
 
 - Local Chess.com game import and Stockfish analysis in a browser worker.
 - Stored FEN, played move, engine best move/PV, evaluation before/after, and error categories.
-- Personal exercises generated from mistakes and missed tactical opportunities.
+- Personal exercises generated from mistakes and missed tactical opportunities, with prioritisation of repeated mistakes and direct feedback back to the source game and move.
+- Calm-position exercises where several moves are acceptable, teaching the difference between a critical decision and a flexible position.
 - A conservative "spot the opponent's threat" drill.
 - Tactical diagnostics and training recommendations with minimum-evidence guards.
 - Training attempts stored locally, basic spaced review intervals, and descriptive before/after training-transfer signals.
@@ -59,7 +60,7 @@ Useful ideas:
 
 License note: the project documents its application code as AGPL-3.0 and separately identifies bundled Stockfish binaries as GPL-3.0. Direct reuse may carry obligations that need to be evaluated against the intended way Tempo is distributed or offered as a service. Do not assume the worker boundary alone resolves every licensing question.
 
-Tempo overlap: personal blunder exercises, threat training, and spaced review already exist. The most valuable product gap is the "quiet position / multiple acceptable moves" exercise type, if it can be implemented with reliable engine evidence and clear acceptance thresholds.
+Tempo overlap: personal blunder exercises, threat training, spaced review, and the "quiet position / multiple acceptable moves" exercise type (calm positions) are now all implemented. No remaining product gap against this project's list; future work should go beyond copying its feature set.
 
 ### Kibitz — https://github.com/avienu/kibitz
 
@@ -103,9 +104,11 @@ Tempo overlap: Tempo is local-first and already has an opening summary, but no s
 
 No application license should be added to Tempo unless the owner explicitly chooses to grant reuse rights. Before borrowing code from another project, apply the checklist in "How to evaluate competitor code" and record the component, version, license, notices, changes, and obligations. If the license is unclear or incompatible with Tempo's intended future, do not copy the code; implement the general idea independently.
 
-### P1 — Improve the existing personal-review loop
+### P1 — Improve the existing personal-review loop — DONE
 
-Do not build another duplicate "mistakes to review" screen. Instead, audit the current exercise identity and review queue, then improve:
+Delivered: stable exercise identity (`exerciseReviewId`), prioritisation of repeated and overdue reviews, distinction between error types, and feedback linking each exercise back to its source game and move. The remaining step is the FSRS shadow comparison below, not more review-queue features.
+
+Original checklist, kept for reference:
 1. Stable identity for a position/exercise across regenerated sessions.
 2. Prioritisation of repeated mistakes and overdue reviews.
 3. Clear distinction between tactical errors, missed opportunities, and threat-awareness positions.
@@ -114,9 +117,11 @@ Do not build another duplicate "mistakes to review" screen. Instead, audit the c
 
 Keep the current fixed scheduler initially. Compare it with FSRS on a test fixture or shadow calculation before considering a migration.
 
-### P2 — Add quiet-position exercises
+### P2 — Add quiet-position exercises — DONE
 
-Prototype a conservative exercise mode from a player's own games:
+Delivered as calm-position exercises accepting multiple good moves. The conservative rules below remain the acceptance criteria for any future extension.
+
+Original prototype scope, kept for reference:
 - Find positions where the played move and multiple alternatives are all within a documented evaluation tolerance.
 - Ask whether the position requires a critical move or allows several reasonable moves.
 - Accept a set of moves, not one engine principal variation.
@@ -125,9 +130,13 @@ Prototype a conservative exercise mode from a player's own games:
 
 Only ship if false positives can be bounded with tests and representative fixtures.
 
-### P3 — Evidence-linked positional explanations
+### P3 — Evidence-linked positional explanations — IN PROGRESS
 
-Extend deterministic explanations with a small set of verifiable features (e.g. open file, outpost, bishop pair, weak king, passed pawn, pawn structure). Every claim must link to the source position and be labelled as a heuristic where appropriate. Avoid free-form AI explanations until evidence coverage is strong.
+The descriptive pawn-structure profile is delivered. Next: extend deterministic explanations with a small set of verifiable features (e.g. open file, outpost, bishop pair, weak king, passed pawn). Every claim must link to the source position and be labelled as a heuristic where appropriate. Avoid free-form AI explanations until evidence coverage is strong.
+
+### P3-bis — Compare FSRS with the current scheduler — NEXT
+
+A ts-fsrs (MIT) shadow scheduler can replay the existing `TrainingAttempt` history and compare FSRS due dates with the fixed-interval queue on test fixtures, without migrating any data. Only after reviewing those comparison results should a migration be considered, with old attempts preserved.
 
 ### P4 — Opening repertoire and measured weekly plan
 
@@ -149,4 +158,4 @@ Later, consider:
 
 Tempo remains publicly hosted for development convenience for now, without granting an open-source license to Tempo's own application code. Competitor code may be reused selectively only after a component-level license and obligations check. Product ideas can be studied and independently implemented where copying code is not permitted.
 
-The next coding task should be a narrow improvement to the current personal exercise/review pipeline, not a brand-new generic trainer. After that, prototype quiet-position drills as the next differentiating feature.
+The personal exercise/review pipeline and quiet-position drills are now delivered. The next coding tasks are the FSRS shadow comparison (P3-bis) and evidence-linked positional explanations (P3), not a brand-new generic trainer.
