@@ -24,7 +24,7 @@ try {
   const ambiguous = '4r2k/8/8/8/8/8/3NQ3/K2Rr3 w - - 0 1'
   assert.equal(buildThreatExercises([game(ambiguous)]).length, 0, 'multiple undefended attacked pieces should be skipped')
 
-  const inCheck = '4r2k/8/8/8/8/8/4Q3/K7 w - - 0 1'
+  const inCheck = '4r2k/8/8/8/8/8/8/4K3 w - - 0 1'
   assert.equal(buildThreatExercises([game(inCheck)]).length, 0, 'positions where the player is in check are excluded')
 
   assert.equal(buildThreatExercises([game(clearThreat), game(clearThreat)]).length, 1, 'duplicate positions are removed')
