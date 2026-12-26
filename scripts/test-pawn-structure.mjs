@@ -14,7 +14,7 @@ try {
     url: id, timeClass: 'rapid', moves: [{ ply: 0, san: 'e4', beforeCp: 0, afterCp: 0, fen }], errors: [],
   })
 
-  // White doubled pawns on the e-file, an isolated a-pawn, and a passed h-pawn.
+  // Two separated white pawns: both are isolated and passed; neither is doubled.
   const doubledIsolatedPassed = '4k3/8/8/P7/8/8/4P3/4K3 w - - 0 1'
   const profile = summarizePawnStructure([game(doubledIsolatedPassed)])
   assert.equal(profile.gamesObserved, 1)
