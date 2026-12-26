@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Chess } from 'chess.js'
 import { useSettings } from '../SettingsProvider'
@@ -14,6 +14,7 @@ import { rankTrainingThemes, trainingDomainForExercise } from '../analysis/train
 import { buildTrainingFollowUp } from '../analysis/trainingFollowUp'
 import { buildSpacedReviewQueue, exerciseReviewId, sortExercisesByDueReview } from '../analysis/spacedReview'
 import { buildRepertoire } from '../analysis/repertoire'
+import { buildWeeklyPlan } from '../analysis/weeklyPlan'
 import { loadTrainingAttempts, recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
 import { takePendingExercise } from '../data/pendingExercise'
 import { ThreatTraining } from './ThreatTraining'
@@ -405,6 +406,12 @@ export function Exercices() {
     trainingAttempts,
   ), [allItems, trainingAttempts])
   const dueReviewIds = useMemo(() => new Set(dueReviews.map((item) => item.exerciseId)), [dueReviews])
+  const weeklyPlan = useMemo(() => buildWeeklyPlan({
+    exercises: allItems.map((item) => ({ exerciseId: exerciseReviewId(item.fen, item.bestUci), theme: item.category })),
+    attempts: trainingAttempts,
+    themes: allItems.map((item) => item.category),
+    recommendations: buildTrainingRecommendations(detectSkillDiagnostics(loadGames())),
+  }), [allItems, trainingAttempts])
   const [sessionMode, setSessionMode] = useState<'review' | 'new'>(() => dueReviews.length > 0 ? 'review' : 'new')
   const [threatMode, setThreatMode] = useState(false)
   // Exercice envoyé depuis l'analyse d'une partie : séance ciblée sur ce coup.
@@ -451,6 +458,10 @@ export function Exercices() {
     return sessionLength === 'all' ? pool : pool.slice(0, Number(sessionLength))
   }, [allItems, selectedTheme, sessionLength, pendingExercise, sessionMode, dueReviewIds, dueReviews])
   const [i, setI] = useState(0)
+  const exerciseStartedAt = useRef(Date.now())
+  useEffect(() => {
+    exerciseStartedAt.current = Date.now()
+  }, [i, started])
   const [boardFen, setBoardFen] = useState(items[0]?.fen ?? '')
   const [status, setStatus] = useState<Status>('idle')
   const [firstTry, setFirstTry] = useState(true)
@@ -492,6 +503,7 @@ export function Exercices() {
       domain: trainingDomainForExercise(ex.category, ex.fen),
       outcome,
       hintUsed: hint,
+      durationMs: Date.now() - exerciseStartedAt.current,
     })
   }
   const reset = (n: number) => { setI(n); setBoardFen(items[n]?.fen ?? ''); setStatus('idle'); setHint(false); setFirstTry(true); setExploring(false); setExplorationHistory([]); setExplorationStartFen('') }
@@ -533,6 +545,22 @@ export function Exercices() {
             </select>
           </label>
           <p className="muted" style={{ margin: 0 }}>{t('x.sessionAvailable').replace('{n}', String(items.length))}</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 14, borderRadius: 10, background: 'var(--bg)', border: '1px solid var(--line)' }}>
+            <b>{s.lang === 'fr' ? 'Plan de la semaine' : 'Weekly plan'}</b>
+            <span className="muted" style={{ fontSize: 14 }}>
+              {s.lang === 'fr'
+                ? `${weeklyPlan.dueThisWeek} révisions dues cette semaine · ~${weeklyPlan.minutesPerWeek} min · ${weeklyPlan.sessionsPerWeek} séance(s)`
+                : `${weeklyPlan.dueThisWeek} reviews due this week · ~${weeklyPlan.minutesPerWeek} min · ${weeklyPlan.sessionsPerWeek} session(s)`}
+            </span>
+            <span className="muted" style={{ fontSize: 13 }}>
+              {s.lang === 'fr' ? 'Correction' : 'Correction'} : {weeklyPlan.buckets.correction} min · Consolidation : {weeklyPlan.buckets.consolidation} min · {s.lang === 'fr' ? 'Entretien' : 'Maintenance'} : {weeklyPlan.buckets.entretien} min
+            </span>
+            <span className="muted" style={{ fontSize: 13 }}>
+              {weeklyPlan.measured
+                ? (s.lang === 'fr' ? 'Temps mesuré sur tes tentatives récentes.' : 'Time measured from your recent attempts.')
+                : (s.lang === 'fr' ? 'Temps estimé : chronomètre tes prochaines séances pour affiner.' : 'Estimated time: time your next sessions to refine it.')}
+            </span>
+          </div>
           <button className="btn" disabled={items.length === 0} onClick={() => { setI(0); setBoardFen(items[0]?.fen ?? ''); setStatus('idle'); setHint(false); setFirstTry(true); setScore(0); setStarted(true) }}>{t('x.sessionStart')}</button>
         </section>
         <Link className="btn ghost" to="/bilan" style={{ alignSelf: 'flex-start' }}>{t('x.quit')}</Link>
