@@ -44,13 +44,21 @@ try {
   assert.equal(domain(phaseMetrics, 'middlegame').sampleSize, 1)
   assert.equal(domain(phaseMetrics, 'endgame').sampleSize, 1)
 
-  // Current anti-blunder scale: 100 - 1000 * (blunders / observed player moves).
+  // Blunder-free move rate: one distinct blunder among 25 observed moves = 96%.
   const twentyFiveMoves = Array.from({ length: 25 }, (_, index) => move(index * 2))
   const blunderMetrics = computeMetrics([
-    game(twentyFiveMoves, [{ ply: 0, san: 'e4', lossCp: 500, category: 'blunder' }]),
+    game(twentyFiveMoves, [
+      { ply: 0, san: 'e4', lossCp: 500, category: 'blunder' },
+      { ply: 0, san: 'e4', lossCp: 500, category: 'blunder' },
+    ]),
   ])
   assert.equal(domain(blunderMetrics, 'antiblunder').sampleSize, 25)
-  assert.equal(domain(blunderMetrics, 'antiblunder').score, 60)
+  assert.equal(domain(blunderMetrics, 'antiblunder').score, 96)
+  const oneInTen = computeMetrics([game(
+    Array.from({ length: 10 }, (_, index) => move(index * 2)),
+    [{ ply: 0, san: 'e4', lossCp: 500, category: 'blunder' }],
+  )])
+  assert.equal(domain(oneInTen, 'antiblunder').score, 90)
 
   // Conversion counts winning positions, then checks whether the move lost 5+ win-probability points.
   const conversionMoves = Array.from({ length: 25 }, (_, index) =>
