@@ -12,7 +12,7 @@ import { buildTrainingRecommendations } from '../analysis/trainingRecommendation
 import { buildPlayerProfile } from '../analysis/playerProfile'
 import { rankTrainingThemes, trainingDomainForExercise } from '../analysis/trainingPlan'
 import { buildTrainingFollowUp } from '../analysis/trainingFollowUp'
-import { buildSpacedReviewQueue } from '../analysis/spacedReview'
+import { buildSpacedReviewQueue, exerciseReviewId, sortExercisesByDueReview } from '../analysis/spacedReview'
 import { loadTrainingAttempts, recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
 import { takePendingExercise } from '../data/pendingExercise'
 import { ThreatTraining } from './ThreatTraining'
@@ -27,6 +27,9 @@ interface Exercise {
   opponent: string
   category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check' | 'hanging-piece' | 'conversion' | 'recovery' | 'endgame'
   loss: number
+  /** Original game and half-move, used to reopen the source position. */
+  sourceGameId?: string
+  sourcePly?: number
 }
 
 function hasValidTrainingLine(move: MoveRecord): boolean {
@@ -52,6 +55,8 @@ function build(): Exercise[] {
       out.push({
         fen: e.fen, best: e.bestSan, bestUci: e.bestUci, played: e.san, playedUci: e.playedUci,
         opponent: g.opponent,
+        sourceGameId: g.id,
+        sourcePly: e.ply,
         category: e.category,
         loss: e.lossCp,
       })
@@ -91,6 +96,8 @@ function build(): Exercise[] {
           played: move.san,
           playedUci,
           opponent: g.opponent,
+        sourceGameId: g.id,
+        sourcePly: move.ply,
           category: 'fork',
           loss: realLoss,
         })
@@ -133,6 +140,8 @@ function build(): Exercise[] {
           played: move.san,
           playedUci,
           opponent: g.opponent,
+        sourceGameId: g.id,
+        sourcePly: move.ply,
           category: 'double-check',
           loss: realLoss,
         })
@@ -167,6 +176,8 @@ function build(): Exercise[] {
           played: move.san,
           playedUci: move.playedUci,
           opponent: g.opponent,
+        sourceGameId: g.id,
+        sourcePly: move.ply,
           category: 'hanging-piece',
           loss: realLoss,
         })
@@ -206,6 +217,8 @@ function build(): Exercise[] {
           played: move.san,
           playedUci,
           opponent: g.opponent,
+        sourceGameId: g.id,
+        sourcePly: move.ply,
           category: 'endgame',
           loss: realLoss,
         })
@@ -229,7 +242,9 @@ function build(): Exercise[] {
         if (!solution || !played) continue
         const playedUci = played.from + played.to + (played.promotion ?? '')
         if (playedUci === move.bestUci) continue
-        out.push({ fen: move.fen, best: solution.san, bestUci: move.bestUci!, played: move.san, playedUci, opponent: g.opponent, category: 'conversion', loss: Math.max(0, before - after) })
+        out.push({ fen: move.fen, best: solution.san, bestUci: move.bestUci!, played: move.san, playedUci, opponent: g.opponent,
+        sourceGameId: g.id,
+        sourcePly: move.ply, category: 'conversion', loss: Math.max(0, before - after) })
       } catch {
         // Ignorer les positions historiques incohérentes.
       }
@@ -255,7 +270,9 @@ function build(): Exercise[] {
         if (!solution || !played) continue
         const playedUci = played.from + played.to + (played.promotion ?? '')
         if (playedUci === move.bestUci) continue
-        out.push({ fen: move.fen, best: solution.san, bestUci: move.bestUci!, played: move.san, playedUci, opponent: g.opponent, category: 'recovery', loss: 0 })
+        out.push({ fen: move.fen, best: solution.san, bestUci: move.bestUci!, played: move.san, playedUci, opponent: g.opponent,
+        sourceGameId: g.id,
+        sourcePly: move.ply, category: 'recovery', loss: 0 })
       } catch {
         // Ignorer les positions historiques incohérentes.
       }
@@ -321,7 +338,7 @@ export function Exercices() {
   const allItems = useMemo(build, [])
   const trainingAttempts = useMemo(loadTrainingAttempts, [])
   const dueReviews = useMemo(() => buildSpacedReviewQueue(
-    allItems.map((item) => ({ exerciseId: item.fen + '|' + item.bestUci, theme: item.category })),
+    allItems.map((item) => ({ exerciseId: exerciseReviewId(item.fen, item.bestUci), theme: item.category })),
     trainingAttempts,
   ), [allItems, trainingAttempts])
   const dueReviewIds = useMemo(() => new Set(dueReviews.map((item) => item.exerciseId)), [dueReviews])
@@ -347,6 +364,8 @@ export function Exercices() {
         played: played.san,
         playedUci: played.from + played.to + (played.promotion ?? ''),
         opponent: pending.opponent,
+        sourceGameId: pending.gameId,
+        sourcePly: pending.ply,
         category: pending.category,
         loss: pending.loss,
       }
@@ -361,10 +380,13 @@ export function Exercices() {
     if (pendingExercise) return [pendingExercise]
     const matching = selectedTheme === 'all' ? allItems : allItems.filter((item) => item.category === selectedTheme)
     const pool = sessionMode === 'review'
-      ? matching.filter((item) => dueReviewIds.has(item.fen + '|' + item.bestUci))
+      ? sortExercisesByDueReview(
+          matching.filter((item) => dueReviewIds.has(exerciseReviewId(item.fen, item.bestUci))),
+          dueReviews,
+        )
       : matching
     return sessionLength === 'all' ? pool : pool.slice(0, Number(sessionLength))
-  }, [allItems, selectedTheme, sessionLength, pendingExercise, sessionMode, dueReviewIds])
+  }, [allItems, selectedTheme, sessionLength, pendingExercise, sessionMode, dueReviewIds, dueReviews])
   const [i, setI] = useState(0)
   const [boardFen, setBoardFen] = useState(items[0]?.fen ?? '')
   const [status, setStatus] = useState<Status>('idle')
@@ -402,7 +424,7 @@ export function Exercices() {
         ? 'independent'
         : 'assisted'
     void recordTrainingAttempt({
-      exerciseId: ex.fen + '|' + ex.bestUci,
+      exerciseId: exerciseReviewId(ex.fen, ex.bestUci),
       theme: ex.category,
       domain: trainingDomainForExercise(ex.category, ex.fen),
       outcome,
@@ -609,6 +631,12 @@ export function Exercices() {
               {t('x.originText').replace('{opp}', ex.opponent).replace('{n}', String(ex.fen.split(' ')[5] ?? '1'))}{' '}
               <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : ex.category === 'conversion' ? t('x.theme.conversion') : ex.category === 'recovery' ? t('x.theme.recovery') : ex.category === 'endgame' ? t('x.theme.endgame') : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
             </p>
+            {ex.sourceGameId && (
+              <Link className="crumb" to={`/parties/${encodeURIComponent(ex.sourceGameId)}`}>
+                {s.lang === 'fr' ? 'Revoir la partie d’origine' : 'Review the source game'}
+                {ex.sourcePly ? ` · ${s.lang === 'fr' ? 'demi-coup' : 'ply'} ${ex.sourcePly}` : ''}
+              </Link>
+            )}
           </div>
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '20px 24px' }}>
             <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.learn.title')}</h3>
