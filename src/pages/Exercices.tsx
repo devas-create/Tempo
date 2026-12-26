@@ -12,6 +12,7 @@ import { buildTrainingRecommendations } from '../analysis/trainingRecommendation
 import { buildPlayerProfile } from '../analysis/playerProfile'
 import { rankTrainingThemes, trainingDomainForExercise } from '../analysis/trainingPlan'
 import { buildTrainingFollowUp } from '../analysis/trainingFollowUp'
+import { buildSpacedReviewQueue } from '../analysis/spacedReview'
 import { loadTrainingAttempts, recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
 import { takePendingExercise } from '../data/pendingExercise'
 import type { MsgKey } from '../i18n'
@@ -315,8 +316,15 @@ const THEME_KEYS: Record<string, MsgKey> = {
 }
 
 export function Exercices() {
-  const { t } = useSettings()
+  const { t, s } = useSettings()
   const allItems = useMemo(build, [])
+  const trainingAttempts = useMemo(loadTrainingAttempts, [])
+  const dueReviews = useMemo(() => buildSpacedReviewQueue(
+    allItems.map((item) => ({ exerciseId: item.fen + '|' + item.bestUci, theme: item.category })),
+    trainingAttempts,
+  ), [allItems, trainingAttempts])
+  const dueReviewIds = useMemo(() => new Set(dueReviews.map((item) => item.exerciseId)), [dueReviews])
+  const [sessionMode, setSessionMode] = useState<'review' | 'new'>(() => dueReviews.length > 0 ? 'review' : 'new')
   // Exercice envoyé depuis l'analyse d'une partie : séance ciblée sur ce coup.
   const [pending] = useState(() => takePendingExercise())
   const pendingExercise = useMemo<Exercise | null>(() => {
@@ -350,8 +358,11 @@ export function Exercices() {
   const items = useMemo(() => {
     if (pendingExercise) return [pendingExercise]
     const matching = selectedTheme === 'all' ? allItems : allItems.filter((item) => item.category === selectedTheme)
-    return sessionLength === 'all' ? matching : matching.slice(0, Number(sessionLength))
-  }, [allItems, selectedTheme, sessionLength, pendingExercise])
+    const pool = sessionMode === 'review'
+      ? matching.filter((item) => dueReviewIds.has(item.fen + '|' + item.bestUci))
+      : matching
+    return sessionLength === 'all' ? pool : pool.slice(0, Number(sessionLength))
+  }, [allItems, selectedTheme, sessionLength, pendingExercise, sessionMode, dueReviewIds])
   const [i, setI] = useState(0)
   const [boardFen, setBoardFen] = useState(items[0]?.fen ?? '')
   const [status, setStatus] = useState<Status>('idle')
@@ -385,7 +396,7 @@ export function Exercices() {
       : firstTry && !hint
         ? 'independent'
         : 'assisted'
-    recordTrainingAttempt({
+    void recordTrainingAttempt({
       exerciseId: ex.fen + '|' + ex.bestUci,
       theme: ex.category,
       domain: trainingDomainForExercise(ex.category, ex.fen),
@@ -403,6 +414,17 @@ export function Exercices() {
             <h1 style={{ fontSize: 30 }}>{t('x.sessionTitle')}</h1>
             <p className="muted" style={{ margin: '8px 0 0' }}>{t('x.sessionIntro')}</p>
           </div>
+          <div className="tabrow" role="group" aria-label={s.lang === 'fr' ? 'Type de séance' : 'Session type'}>
+            <button className={sessionMode === 'review' ? 'btn' : 'btn ghost'} disabled={dueReviews.length === 0} onClick={() => setSessionMode('review')}>
+              {s.lang === 'fr' ? `Révisions dues (${dueReviews.length})` : `Due reviews (${dueReviews.length})`}
+            </button>
+            <button className={sessionMode === 'new' ? 'btn' : 'btn ghost'} onClick={() => setSessionMode('new')}>
+              {s.lang === 'fr' ? 'Tous les exercices' : 'All exercises'}
+            </button>
+          </div>
+          {sessionMode === 'review' && dueReviews.length === 0 && (
+            <p className="muted" style={{ margin: 0 }}>{s.lang === 'fr' ? 'Aucune révision à faire pour le moment.' : 'No reviews are due right now.'}</p>
+          )}
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontWeight: 600 }}>
             {t('x.sessionTheme')}
             <select value={selectedTheme} onChange={(event) => setSelectedTheme(event.target.value as 'all' | Exercise['category'])} style={{ background: 'var(--bg)', color: 'var(--ink)', border: '1px solid var(--line)', borderRadius: 10, padding: '12px 14px', font: 'inherit' }}>
