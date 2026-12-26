@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { Chess } from 'chess.js'
 import { Board } from '../components/Board'
 import { useSettings } from '../SettingsProvider'
 import { buildThreatExercises, threatOptionLabel } from '../analysis/threatExercises'
