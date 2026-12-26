@@ -36,7 +36,6 @@ export function findCalmMoveSet(
   if (!isCalmPosition(fen) || !Number.isFinite(depth) || (depth ?? 0) < minDepth || !lines || lines.length < 2) {
     return undefined
   }
-  const chess = new Chess(fen)
   const first = lines[0]
   if (!Number.isFinite(first.cp) || first.mate !== null || !first.best || first.pv[0] !== first.best) return undefined
 
