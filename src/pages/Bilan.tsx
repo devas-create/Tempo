@@ -17,6 +17,7 @@ import { buildPlayerProfile } from '../analysis/playerProfile'
 import { computeTacticalRatings } from '../analysis/tacticalRating'
 import { estimateRealLevel } from '../analysis/realLevel'
 import { detectPlayerStyle } from '../analysis/playerStyle'
+import { summarizePawnStructure } from '../analysis/pawnStructure'
 import { loadBotGames } from '../data/botGames'
 import { LICHESS_ANGLE, PUZZLE_THEMES } from '../analysis/puzzleSelection'
 import { loadTrainingAttempts } from '../data/trainingProgress'
@@ -80,6 +81,7 @@ export function Bilan() {
   )
   // Tendances descriptives : fréquence des échecs/prises et pertes de chances de gain observées.
   const styleProfile = useMemo(() => detectPlayerStyle(games), [games])
+  const pawnStructure = useMemo(() => summarizePawnStructure(recent), [recent])
   const tacticName = (theme: string) => getSkillTheme(theme)?.label[s.lang] ?? PUZZLE_THEMES.find((item) => item.angle === theme)?.[s.lang] ?? theme
   const tacticRows = metrics.skillDiagnostics
     .filter((item) => item.themeId !== 'hanging-piece')
@@ -517,6 +519,56 @@ export function Bilan() {
         <span className="muted" style={{ fontSize: 13 }}>
           {t('bilan.plan.refresh')}
         </span>
+      </section>
+
+      <section className="card">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <h2 className="section-title">{s.lang === 'fr' ? 'Structure de pions observée' : 'Observed pawn structure'}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>
+            {s.lang === 'fr'
+              ? `Repères descriptifs sur ${pawnStructure.sampledPositions} positions échantillonnées dans ${pawnStructure.gamesObserved} parties analysées. Ils ne classent pas une structure comme bonne ou mauvaise.`
+              : `Descriptive signals from ${pawnStructure.sampledPositions} sampled positions across ${pawnStructure.gamesObserved} analyzed games. These do not label a structure as good or bad.`}
+          </span>
+        </div>
+        {pawnStructure.sampledPositions === 0 ? (
+          <p className="muted" style={{ marginBottom: 0 }}>
+            {s.lang === 'fr' ? 'Aucune position avec FEN exploitable pour le moment.' : 'No usable FEN positions yet.'}
+          </p>
+        ) : (
+          <div className="ranking" style={{ marginTop: 14 }}>
+            {[
+              {
+                key: 'doubled',
+                label: s.lang === 'fr' ? 'Pions doublés' : 'Doubled pawns',
+                games: pawnStructure.gamesWithDoubledPawns,
+                average: pawnStructure.averageDoubledFiles,
+                unit: s.lang === 'fr' ? 'file(s) en moyenne' : 'files on average',
+              },
+              {
+                key: 'isolated',
+                label: s.lang === 'fr' ? 'Pions isolés' : 'Isolated pawns',
+                games: pawnStructure.gamesWithIsolatedPawns,
+                average: pawnStructure.averageIsolatedPawns,
+                unit: s.lang === 'fr' ? 'pion(s) en moyenne' : 'pawns on average',
+              },
+              {
+                key: 'passed',
+                label: s.lang === 'fr' ? 'Pions passés' : 'Passed pawns',
+                games: pawnStructure.gamesWithPassedPawns,
+                average: pawnStructure.averagePassedPawns,
+                unit: s.lang === 'fr' ? 'pion(s) en moyenne' : 'pawns on average',
+              },
+            ].map((item) => (
+              <div key={item.key} className="ranking-row">
+                <span className="ranking-name">{item.label}</span>
+                <span className="mono strong">{item.games}/{pawnStructure.gamesObserved}</span>
+                <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                  {item.average === null ? '—' : item.average.toFixed(1)} {item.unit} · {s.lang === 'fr' ? 'parties avec au moins une occurrence' : 'games with at least one occurrence'}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="card tactics-card">
