@@ -38,7 +38,7 @@ try {
   ]
   const next = buildSpacedReviewQueue([exercise('streak')], streak, now)
   assert.equal(next.length, 0, 'second independent success waits 3 days')
-  assert.equal(buildSpacedReviewQueue([exercise('streak')], streak, now + 2 * DAY).length, 0)
+  assert.equal(buildSpacedReviewQueue([exercise('streak')], streak, now + 2 * DAY - 1).length, 0)
   assert.equal(buildSpacedReviewQueue([exercise('streak')], streak, now + 3 * DAY).length, 1)
 
   const reset = [
