@@ -172,9 +172,16 @@ function computeDomains(
   const middlegame = domainOfMoves(middlegameMoves, overall)
   const endgame = domainOfMoves(endgameMoves, overall)
 
-  const ownMoves = allMoves.length || 1
-  const blunders = allGames.reduce((n, g) => n + g.errors.filter((e) => e.category === 'blunder').length, 0)
-  const antiblunder = clamp(100 - (blunders / ownMoves) * 40 * 25)
+  // Taux de coups sans gaffe : indicateur descriptif, pas une note de compétence.
+  // On compte les demi-coups distincts pour éviter qu'une erreur dupliquée
+  // dans les données ne pénalise plusieurs fois la même décision.
+  const blunderPlies = allGames.reduce((count, game) => {
+    const plies = new Set(game.errors.filter((error) => error.category === 'blunder').map((error) => error.ply))
+    return count + plies.size
+  }, 0)
+  const antiblunder = allMoves.length
+    ? clamp(((allMoves.length - Math.min(blunderPlies, allMoves.length)) / allMoves.length) * 100)
+    : overall ?? 50
 
   const winningMoves = allMoves.filter(({ move, color }) => winPercent(myPerspCp(move, color)) >= 80)
   const keptWinning = winningMoves.filter(({ move, color }) => myLossWp(move, color) < 5)

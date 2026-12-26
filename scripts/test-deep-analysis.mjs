@@ -148,6 +148,21 @@ try {
   // L’erreur est bien enregistrée avec les données profondes.
   equal(result.errors.filter((error) => error.ply === 4).length, 1, 'la gaffe figure dans les erreurs')
 
+  // 1b. Les erreurs enregistrées doivent être strictement celles du joueur analysé.
+  // La même partie est ensuite analysée côté Noir : la gaffe blanche reste visible
+  // dans allMoves, mais ne doit jamais entrer dans black.errors ni ses statistiques.
+  const blackResult = await analyze.analyzeGame(engine, game, 'black', () => {})
+  check(blackResult.allMoves.some((move) => move.ply === 4 && move.color === 'white' && move.category === 'blunder'),
+    'la vue complète conserve la gaffe de l’adversaire')
+  check(!blackResult.moves.some((move) => move.ply === 4),
+    'les coups du joueur Noir ne doivent pas contenir le coup blanc')
+  check(!blackResult.errors.some((error) => error.ply === 4),
+    'la gaffe blanche ne doit pas être enregistrée comme une erreur du joueur Noir')
+  check(result.errors.some((error) => error.ply === 4 && result.moves.some((move) => move.ply === error.ply)),
+    'une erreur du joueur doit correspondre à un de ses coups enregistrés')
+  check(blackResult.errors.every((error) => blackResult.moves.some((move) => move.ply === error.ply)),
+    'chaque erreur noire doit correspondre à un coup noir observé')
+
   // 2. Une ré-analyse qui échoue retombe sur la profondeur 12 sans faire échouer la partie.
   const failingEngine = {
     async evalPosition(fen, depth) {
