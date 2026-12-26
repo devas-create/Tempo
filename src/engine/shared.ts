@@ -10,8 +10,7 @@ let latestLiveEvalRequest = 0
 export function getEngine(): Promise<StockfishEngine> {
   if (!ready) {
     const e = new StockfishEngine()
-    let pending: Promise<StockfishEngine>
-    pending = e.init().then(() => {
+    const pending: Promise<StockfishEngine> = e.init().then(() => {
       engine = e
       return e
     }).catch((error) => {

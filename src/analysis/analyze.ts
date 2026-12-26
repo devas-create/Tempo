@@ -89,7 +89,7 @@ export async function analyzeGame(
       depth: baseDepths[index],
     }))
 
-  let positions = buildPositions()
+  const positions = buildPositions()
   let allMoves = buildMoveReviews(parsed.sans, parsed.fens, positions, MAX_STORED_PV_PLIES)
 
   const deepTargets = allMoves
