@@ -58,5 +58,6 @@ export function findCalmMoveSet(
       // Ignore malformed or illegal engine candidates.
     }
   }
+  if (goodMoveUcis[0] !== first.best) return undefined
   return goodMoveUcis.length >= 2 ? { goodMoveUcis, gapCp: Math.max(0, first.cp - Math.min(...lines.filter((line) => goodMoveUcis.includes(line.best)).map((line) => line.cp))) } : undefined
 }
