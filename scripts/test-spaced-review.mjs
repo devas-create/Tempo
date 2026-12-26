@@ -44,7 +44,7 @@ try {
   const reset = [
     attempt('reset', 'independent', now - 5 * DAY),
     attempt('reset', 'independent', now - 4 * DAY),
-    attempt('reset', 'assisted', now - DAY),
+    attempt('reset', 'assisted', now - DAY + 1),
   ]
   assert.equal(buildSpacedReviewQueue([exercise('reset')], reset, now).length, 0, 'assisted attempt resets streak and schedules one day')
   assert.equal(buildSpacedReviewQueue([exercise('reset')], reset, now + 1).length, 1)
