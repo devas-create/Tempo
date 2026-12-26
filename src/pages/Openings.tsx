@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { loadGames } from '../data/games'
 import { buildOpeningReport, type OpeningReport } from '../analysis/openings'
+import { buildRepertoire } from '../analysis/repertoire'
 
 export function Openings() {
   const { s, t } = useSettings()
@@ -11,6 +12,7 @@ export function Openings() {
     () => buildOpeningReport(loadGames().filter((game) => game.allSans?.length || game.moves?.length)),
     [],
   )
+  const repertoire = useMemo(() => buildRepertoire(loadGames()), [])
 
   const list: OpeningReport[] = sort === 'played'
     ? reports
@@ -77,6 +79,31 @@ export function Openings() {
             ))}
           </div>
         </>
+      )}
+
+      {repertoire.length > 0 && (
+        <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div>
+            <h2 style={{ fontSize: 24, margin: 0 }}>{t('op.repertoire.title')}</h2>
+            <p className="muted" style={{ maxWidth: 680 }}>{t('op.repertoire.intro')}</p>
+          </div>
+          <div className="grid3">
+            {repertoire.map((line) => (
+              <div key={line.key} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <h3 style={{ fontSize: 16, margin: 0 }}>{line.sans.join(' ')}</h3>
+                <span className="muted" style={{ fontSize: 14 }}>
+                  {t(line.color === 'white' ? 'op.repertoire.white' : 'op.repertoire.black')} · {line.games} {t('op.games')} · <b style={{ color: 'var(--ink)' }}>{line.wins}</b> {t('op.wins')} · {line.draws} {t('op.draws')} · {line.losses} {t('op.losses')}
+                </span>
+                <Link
+                  to="/exercices"
+                  style={{ marginTop: 'auto', fontWeight: 600, color: 'var(--accent)', fontSize: 14 }}
+                >
+                  {t('op.repertoire.review')}
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </main>
   )

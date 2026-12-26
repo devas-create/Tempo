@@ -13,6 +13,7 @@ import { buildPlayerProfile } from '../analysis/playerProfile'
 import { rankTrainingThemes, trainingDomainForExercise } from '../analysis/trainingPlan'
 import { buildTrainingFollowUp } from '../analysis/trainingFollowUp'
 import { buildSpacedReviewQueue, exerciseReviewId, sortExercisesByDueReview } from '../analysis/spacedReview'
+import { buildRepertoire } from '../analysis/repertoire'
 import { loadTrainingAttempts, recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
 import { takePendingExercise } from '../data/pendingExercise'
 import { ThreatTraining } from './ThreatTraining'
@@ -25,7 +26,7 @@ interface Exercise {
   played: string
   playedUci: string
   opponent: string
-  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check' | 'hanging-piece' | 'conversion' | 'recovery' | 'endgame' | 'calm-position'
+  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check' | 'hanging-piece' | 'conversion' | 'recovery' | 'endgame' | 'calm-position' | 'opening'
   loss: number
   acceptedUcis?: string[]
   /** Original game and half-move, used to reopen the source position. */
@@ -335,6 +336,23 @@ function build(): Exercise[] {
     trainingProgress,
   )
   const themePriority = new Map(themeOrder.map((item, index) => [item.theme, index] as const))
+  // Répertoire : une fiche par ligne d'ouverture rejouée au moins deux fois,
+  // à la position de divergence avec le meilleur coup Stockfish de la partie source.
+  // Le dedup ci-dessous garde la priorité aux exercices d'erreurs et tactiques.
+  for (const line of buildRepertoire(games)) {
+    out.push({
+      fen: line.fen,
+      best: line.bestSan,
+      bestUci: line.bestUci,
+      played: line.playedSan,
+      playedUci: line.playedUci,
+      opponent: line.opponent,
+      sourceGameId: line.sourceGameId,
+      sourcePly: line.sourcePly,
+      category: 'opening',
+      loss: line.loss,
+    })
+  }
   return out
     .filter((item, index, all) => all.findIndex((other) => other.fen === item.fen && other.bestUci === item.bestUci) === index)
     .sort((a, b) => {
@@ -358,6 +376,7 @@ const LEARNING_KEYS: Record<Exercise['category'], MsgKey> = {
   recovery: 'x.learn.recovery',
   endgame: 'x.learn.endgame',
   'calm-position': 'x.learn.calm',
+  opening: 'x.learn.opening',
   blunder: 'x.learn.review',
   mistake: 'x.learn.review',
   inaccuracy: 'x.learn.review',
@@ -371,6 +390,7 @@ const THEME_KEYS: Record<string, MsgKey> = {
   recovery: 'x.theme.recovery',
   endgame: 'x.theme.endgame',
   'calm-position': 'x.theme.calm',
+  opening: 'x.theme.opening',
   blunder: 'a.blunder',
   mistake: 'a.mistake',
   inaccuracy: 'a.inaccuracy',
@@ -683,7 +703,7 @@ export function Exercices() {
             <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.origin')}</h3>
             <p style={{ margin: 0, fontSize: 15 }}>
               {t('x.originText').replace('{opp}', ex.opponent).replace('{n}', String(ex.fen.split(' ')[5] ?? '1'))}{' '}
-              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : ex.category === 'conversion' ? t('x.theme.conversion') : ex.category === 'recovery' ? t('x.theme.recovery') : ex.category === 'endgame' ? t('x.theme.endgame') : ex.category === 'calm-position' ? t('x.theme.calm') : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
+              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : ex.category === 'conversion' ? t('x.theme.conversion') : ex.category === 'recovery' ? t('x.theme.recovery') : ex.category === 'endgame' ? t('x.theme.endgame') : ex.category === 'calm-position' ? t('x.theme.calm') : ex.category === 'opening' ? t('x.theme.opening') : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
             </p>
             {ex.sourceGameId && (
               <Link
