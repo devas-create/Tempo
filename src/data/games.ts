@@ -18,6 +18,9 @@ export interface MoveRecord {
   // Moments clés seulement : 2e meilleur coup Stockfish et son écart avec le 1er (points de chances de gain).
   secondUci?: string
   secondGapWp?: number
+  /** Engine-verified quiet alternatives within the calm-position score window. */
+  goodMoveUcis?: string[]
+  calmMoveGapCp?: number
   // Pendule (en secondes), absent sur les anciennes analyses et les parties sans horodatage.
   baseSeconds?: number
   clockBefore?: number
@@ -62,6 +65,9 @@ export interface AnalysisProfile {
   multiPv: number
   deepMaxPositions: number
   deepMinDropWinPct: number
+  calmDepth: number
+  calmMultiPv: number
+  calmMaxPositions: number
 }
 
 export interface AnalyzedGame {
