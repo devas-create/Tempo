@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 
-const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: 'custom' })
+const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: 'custom', optimizeDeps: { noDiscovery: true } })
 try {
   const { isCalmPosition, findCalmMoveSet } = await server.ssrLoadModule('/src/analysis/calmPositions.ts')
   const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
