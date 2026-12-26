@@ -1,4 +1,4 @@
-import { Chess, type Square } from 'chess.js'
+import { Chess } from 'chess.js'
 import { loadGames } from '../data/games'
 
 export interface ThreatOption {
@@ -22,20 +22,6 @@ const PIECE_NAMES: Record<string, { fr: string; en: string }> = {
   b: { fr: 'Fou', en: 'Bishop' },
   r: { fr: 'Tour', en: 'Rook' },
   q: { fr: 'Dame', en: 'Queen' },
-}
-
-function legalCaptureExists(fen: string, from: string, target: string, enemy: 'w' | 'b'): boolean {
-  try {
-    const fields = fen.split(' ')
-    fields[1] = enemy
-    // En passant belongs to the original side to move; it is irrelevant to this hypothetical reply.
-    fields[3] = '-'
-    const position = new Chess(fields.join(' '))
-    return position.moves({ square: from as Square, verbose: true })
-      .some((move) => move.to === target && !!move.captured)
-  } catch {
-    return false
-  }
 }
 
 /**
