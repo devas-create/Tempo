@@ -161,6 +161,7 @@ export const messages = {
     'x.theme.conversion': 'Conversion des gains',
     'x.theme.recovery': 'Récupération après erreur',
     'x.theme.endgame': 'Technique de finale',
+    'x.theme.calm': 'Plusieurs bons coups',
     'x.learn.title': 'Ce que tu entraînes',
     'x.learn.fork': 'Une fourchette crée deux menaces avec une seule pièce. Cherche les pièces importantes ou sans défense que ce coup attaque en même temps.',
     'x.learn.doubleCheck': 'Un échec double attaque le roi avec deux pièces à la fois. Repère la pièce qui se déplace et celle qui donne l’échec à travers la ligne libérée : le roi doit répondre à cette double attaque.',
@@ -168,6 +169,7 @@ export const messages = {
     'x.learn.conversion': 'Tu as déjà un avantage important. Cherche le coup qui le conserve ou l’augmente : vérifie les menaces adverses, les échanges favorables et la sécurité de ton roi. La variante proposée est validée par Stockfish.',
     'x.learn.recovery': 'Tu viens de subir une grosse perte d’évaluation. Ne cherche pas à te refaire immédiatement : après la réponse adverse, trouve le coup le plus solide pour maintenir des chances pratiques.',
     'x.learn.endgame': 'En finale, chaque tempo compte. Cherche le coup qui améliore ton roi, active tes pièces ou fait avancer un pion sans laisser de contre-jeu. Compare la suite proposée par Stockfish.',
+    'x.learn.calm': 'Dans cette position calme, plusieurs coups silencieux sont proches en évaluation et validés par Stockfish. Cherche un coup naturel qui améliore tes pièces : Tempo accepte toutes les réponses vérifiées, pas seulement la première.',
     'x.learn.review': 'Rejoue la position et compare ton choix à celui de Stockfish. Avant de déplacer, examine les échecs, les prises et les menaces des deux camps. Cette erreur n’est pas associée ici à un motif tactique précis.',
 
     'import.title': 'On analyse tes parties',
@@ -712,6 +714,7 @@ export const messages = {
     'x.theme.conversion': 'Converting advantages',
     'x.theme.recovery': 'Recovery after a mistake',
     'x.theme.endgame': 'Endgame technique',
+    'x.theme.calm': 'Several good moves',
     'x.learn.title': 'What this trains',
     'x.learn.fork': 'A fork creates two threats with one piece. Look for valuable or undefended pieces that the move attacks at the same time.',
     'x.learn.doubleCheck': 'A double check attacks the king with two pieces at once. Notice the moving piece and the line opened for the second check: the king must answer the double attack.',
@@ -719,6 +722,7 @@ export const messages = {
     'x.learn.conversion': 'You already have a significant advantage. Find the move that preserves or increases it: check your opponent’s threats, favorable trades and king safety. Stockfish validates the suggested line.',
     'x.learn.recovery': 'You have just suffered a major evaluation loss. Do not try to win it back immediately: after your opponent’s reply, find the most solid move to preserve practical chances.',
     'x.learn.endgame': 'In the endgame, every tempo matters. Look for a move that activates your king or pieces, or advances a pawn without allowing counterplay. Compare the continuation suggested by Stockfish.',
+    'x.learn.calm': 'In this quiet position, several non-forcing moves have close engine evaluations. Find a natural move that improves your pieces: Tempo accepts every verified option, not just the first one.',
     'x.learn.review': 'Replay the position and compare your choice with Stockfish’s. Before moving, examine checks, captures and threats for both sides. This mistake is not linked here to one specific tactical pattern.',
 
     'import.title': 'Analyzing your games',

@@ -25,8 +25,9 @@ interface Exercise {
   played: string
   playedUci: string
   opponent: string
-  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check' | 'hanging-piece' | 'conversion' | 'recovery' | 'endgame'
+  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check' | 'hanging-piece' | 'conversion' | 'recovery' | 'endgame' | 'calm-position'
   loss: number
+  acceptedUcis?: string[]
   /** Original game and half-move, used to reopen the source position. */
   sourceGameId?: string
   sourcePly?: number
@@ -279,6 +280,39 @@ function build(): Exercise[] {
     }
   }
 
+  // Positions calmes : plusieurs coups silencieux validés par MultiPV sont acceptés.
+  // Le but est de reconnaître une bonne décision, pas de deviner une unique réponse.
+  for (const g of games) {
+    for (const move of g.moves ?? []) {
+      if (!move.fen || !move.bestUci || !move.goodMoveUcis || move.goodMoveUcis.length < 2) continue
+      try {
+        const acceptedUcis = [...new Set(move.goodMoveUcis)]
+        if (!acceptedUcis.includes(move.bestUci)) continue
+        const solution = new Chess(move.fen).move({
+          from: move.bestUci.slice(0, 2),
+          to: move.bestUci.slice(2, 4),
+          promotion: move.bestUci[4],
+        })
+        if (!solution) continue
+        out.push({
+          fen: move.fen,
+          best: solution.san,
+          bestUci: move.bestUci,
+          played: move.san,
+          playedUci: move.playedUci ?? move.bestUci,
+          acceptedUcis,
+          opponent: g.opponent,
+          sourceGameId: g.id,
+          sourcePly: move.ply,
+          category: 'calm-position',
+          loss: move.calmMoveGapCp ?? 0,
+        })
+      } catch {
+        // Une position ou une variante historique invalide est ignorée.
+      }
+    }
+  }
+
   // Construire une séance à partir des faiblesses réellement observées.
   // Les thèmes récurrents passent avant les signaux isolés ; à priorité égale,
   // les positions qui ont coûté le plus cher sont proposées en premier.
@@ -316,6 +350,7 @@ const LEARNING_KEYS: Record<Exercise['category'], MsgKey> = {
   conversion: 'x.learn.conversion',
   recovery: 'x.learn.recovery',
   endgame: 'x.learn.endgame',
+  'calm-position': 'x.learn.calm',
   blunder: 'x.learn.review',
   mistake: 'x.learn.review',
   inaccuracy: 'x.learn.review',
@@ -328,6 +363,7 @@ const THEME_KEYS: Record<string, MsgKey> = {
   conversion: 'x.theme.conversion',
   recovery: 'x.theme.recovery',
   endgame: 'x.theme.endgame',
+  'calm-position': 'x.theme.calm',
   blunder: 'a.blunder',
   mistake: 'a.mistake',
   inaccuracy: 'a.inaccuracy',
@@ -520,8 +556,8 @@ export function Exercices() {
     const uci = from + to + (promotion ?? '')
     setBoardFen(after.fen())
     setLastSan(san)
-    if (uci === ex.bestUci) {
-      setStatus('good')
+    if (uci === ex.bestUci || ex.acceptedUcis?.includes(uci)) {
+      setStatus(uci === ex.bestUci ? 'good' : 'alt')
       if (firstTry) setScore((x) => x + 1)
       return true
     }
@@ -629,7 +665,7 @@ export function Exercices() {
             <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.origin')}</h3>
             <p style={{ margin: 0, fontSize: 15 }}>
               {t('x.originText').replace('{opp}', ex.opponent).replace('{n}', String(ex.fen.split(' ')[5] ?? '1'))}{' '}
-              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : ex.category === 'conversion' ? t('x.theme.conversion') : ex.category === 'recovery' ? t('x.theme.recovery') : ex.category === 'endgame' ? t('x.theme.endgame') : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
+              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : ex.category === 'conversion' ? t('x.theme.conversion') : ex.category === 'recovery' ? t('x.theme.recovery') : ex.category === 'endgame' ? t('x.theme.endgame') : ex.category === 'calm-position' ? t('x.theme.calm') : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
             </p>
             {ex.sourceGameId && (
               <Link className="crumb" to={`/parties/${encodeURIComponent(ex.sourceGameId)}`}>
