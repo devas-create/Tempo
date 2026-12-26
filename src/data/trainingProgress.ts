@@ -14,6 +14,8 @@ export interface TrainingAttempt {
   puzzleRating?: number
   /** Domaine du profil ciblé, enregistré pour mesurer le transfert vers les parties. */
   domain?: DomainKey
+  /** Temps passé sur l'exercice en millisecondes. Absent des anciennes tentatives. */
+  durationMs?: number
 }
 
 export interface ThemeProgress {
@@ -44,6 +46,7 @@ function isAttempt(value: unknown): value is TrainingAttempt {
     && Number.isFinite(item.completedAt)
     && (item.puzzleRating === undefined || (typeof item.puzzleRating === 'number' && Number.isFinite(item.puzzleRating)))
     && (item.domain === undefined || ['opening', 'middlegame', 'endgame', 'tactics', 'antiblunder', 'conversion', 'recovery', 'consistency'].includes(item.domain))
+    && (item.durationMs === undefined || (typeof item.durationMs === 'number' && Number.isFinite(item.durationMs) && item.durationMs >= 0))
 }
 
 /** Lit uniquement les résultats d'entraînement valides, conservés localement. */
