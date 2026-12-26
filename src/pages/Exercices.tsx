@@ -47,6 +47,13 @@ function hasValidTrainingLine(move: MoveRecord): boolean {
   }
 }
 
+function formatOverdue(overdueMs: number, t: (key: MsgKey) => string): string {
+  if (overdueMs >= 24 * 60 * 60 * 1000) {
+    return t('x.reviewOverdueDays').replace('{n}', String(Math.floor(overdueMs / (24 * 60 * 60 * 1000))))
+  }
+  return t('x.reviewOverdueHours').replace('{n}', String(Math.max(1, Math.floor(overdueMs / (60 * 60 * 1000)))))
+}
+
 function build(): Exercise[] {
   const out: Exercise[] = []
   const games = loadGames()
@@ -530,6 +537,10 @@ export function Exercices() {
   const ex = items[i]
   const flip = ex.fen.split(' ')[1] === 'b'
   const solved = status === 'good' || status === 'alt' || status === 'solution'
+  // Contexte de review : pourquoi cet exercice est dans la file (retard + série en cours).
+  const currentReview = sessionMode === 'review'
+    ? new Map(dueReviews.map((review) => [review.exerciseId, review])).get(exerciseReviewId(ex.fen, ex.bestUci))
+    : undefined
 
   const onMove = (from: string, to: string, promotion?: string) => {
     if (status !== 'idle') {
@@ -623,6 +634,13 @@ export function Exercices() {
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <h2 style={{ fontSize: 20 }}>{t('x.q2')}</h2>
             <p className="muted" style={{ margin: 0 }}>{t('x.play')}</p>
+            {currentReview && (
+              <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                {t('x.reviewContext')
+                  .replace('{overdue}', formatOverdue(Date.now() - currentReview.dueAt, t))
+                  .replace('{n}', String(currentReview.repetitions))}
+              </p>
+            )}
             {status === 'idle' && (
               <button className="btn ghost" onClick={() => setHint(true)} style={{ alignSelf: 'flex-start' }}>{t('x.hint')}</button>
             )}
@@ -668,9 +686,11 @@ export function Exercices() {
               <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : ex.category === 'conversion' ? t('x.theme.conversion') : ex.category === 'recovery' ? t('x.theme.recovery') : ex.category === 'endgame' ? t('x.theme.endgame') : ex.category === 'calm-position' ? t('x.theme.calm') : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
             </p>
             {ex.sourceGameId && (
-              <Link className="crumb" to={`/parties/${encodeURIComponent(ex.sourceGameId)}`}>
-                {s.lang === 'fr' ? 'Revoir la partie d’origine' : 'Review the source game'}
-                {ex.sourcePly ? ` · ${s.lang === 'fr' ? 'demi-coup' : 'ply'} ${ex.sourcePly}` : ''}
+              <Link
+                className="crumb"
+                to={`/parties/${encodeURIComponent(ex.sourceGameId)}${typeof ex.sourcePly === 'number' ? `?coup=${ex.sourcePly}` : ''}`}
+              >
+                {s.lang === 'fr' ? 'Revoir la position dans la partie d’origine' : 'Revisit this position in the source game'}
               </Link>
             )}
           </div>
