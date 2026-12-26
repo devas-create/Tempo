@@ -53,9 +53,11 @@ politique pédagogique, pas une erreur de calcul.
 1. FSRS avec le mapping **aidé → Hard** est le meilleur candidat : il adapte
    les intervalles à la mémoire démontrée au lieu d'une série fixe.
 2. Ne pas migrer le scheduler actif sur la base de simulations synthétiques.
-   Prochaine étape : rejouer **les historiques réels** (export JSON de
-   `tempo.training-progress`) dans `replayFsrsCard` et comparer les échéances
-   exercise par exercise avant activation.
+   Prochaine étape : rejouer **les historiques réels** avant activation :
+   `node scripts/replay-fsrs-real.mjs <export-tempo.json>` accepte un export de
+   sauvegarde Tempo (champ `trainingAttempts`) ou un tableau d'attempts brut,
+   et compare les échéances exercise par exercise en local, sans envoyer de
+   données.
 3. Si la migration est validée sur données réelles, elle ne demande **aucune
    migration de données** : l'historique `TrainingAttempt` est append-only, les
    cartes FSRS se reconstruisent par rejeu. Seule la fonction de file d'attente
