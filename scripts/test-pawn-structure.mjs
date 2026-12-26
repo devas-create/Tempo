@@ -15,7 +15,7 @@ try {
   })
 
   // White doubled pawns on the e-file, an isolated a-pawn, and a passed h-pawn.
-  const doubledIsolatedPassed = 'rnbqkbnr/pppp1ppp/8/8/4P3/P7/1PP1PPPP/RNBQKBNR w KQkq - 0 1'
+  const doubledIsolatedPassed = '4k3/8/8/P7/8/8/4P3/4K3 w - - 0 1'
   const profile = summarizePawnStructure([game(doubledIsolatedPassed)])
   assert.equal(profile.gamesObserved, 1)
   assert.equal(profile.gamesWithDoubledPawns, 0)
@@ -23,15 +23,15 @@ try {
   assert.equal(profile.gamesWithPassedPawns, 1)
 
   // Two white pawns on one file are counted as a doubled file.
-  const doubled = 'rnbqkbnr/pppppppp/8/8/8/4P3/4P3/RNBQKBNR w KQkq - 0 1'
+  const doubled = '4k3/8/8/8/8/4P3/4P3/4K3 w - - 0 1'
   const doubledProfile = summarizePawnStructure([game(doubled)])
   assert.equal(doubledProfile.gamesWithDoubledPawns, 1)
   assert.equal(doubledProfile.averageDoubledFiles, 1)
 
   // Black's passed-pawn direction is reversed.
-  const blackPassed = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1'
+  const blackPassed = '4k3/8/8/8/p7/8/8/4K3 b - - 0 1'
   const blackProfile = summarizePawnStructure([game(blackPassed, 'black')])
-  assert.equal(blackProfile.gamesWithPassedPawns, 0)
+  assert.equal(blackProfile.gamesWithPassedPawns, 1)
 
   assert.equal(summarizePawnStructure([]).sampledPositions, 0)
   console.log('Pawn structure profile assertions passed')
