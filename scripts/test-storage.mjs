@@ -47,6 +47,7 @@ const server = await createServer({
   configFile: false,
   server: { middlewareMode: true },
   appType: 'custom',
+  optimizeDeps: { noDiscovery: true },
 })
 
 let checks = 0

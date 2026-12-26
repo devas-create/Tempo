@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 
-const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: 'custom' })
+const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: 'custom', optimizeDeps: { noDiscovery: true } })
 try {
   const { summarizeAnalysisCoverage } = await server.ssrLoadModule('/src/analysis/analysisCoverage.ts')
   const base = (id, moves, allMoves) => ({ id, opponent: 'Opponent', color: 'white', result: 'win', date: '2026-12-01T00:00:00.000Z', url: id, timeClass: 'rapid', moves, allMoves, errors: [] })

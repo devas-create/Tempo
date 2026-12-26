@@ -9,6 +9,7 @@ const server = await createServer({
   configFile: false,
   server: { middlewareMode: true },
   appType: 'custom',
+  optimizeDeps: { noDiscovery: true },
 })
 
 const DAY = 24 * 60 * 60 * 1000

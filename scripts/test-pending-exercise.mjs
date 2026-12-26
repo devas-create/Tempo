@@ -15,6 +15,7 @@ const server = await createServer({
   logLevel: 'error',
   server: { middlewareMode: true, hmr: false },
   appType: 'custom',
+  optimizeDeps: { noDiscovery: true },
 })
 
 const { savePendingExercise, takePendingExercise } = await server.ssrLoadModule('/src/data/pendingExercise.ts')

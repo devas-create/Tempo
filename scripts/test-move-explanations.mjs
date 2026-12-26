@@ -9,6 +9,7 @@ const server = await createServer({
   logLevel: 'error',
   server: { middlewareMode: true, hmr: false },
   appType: 'custom',
+  optimizeDeps: { noDiscovery: true },
 })
 
 const { explainMove, explainMoveDetailed } = await server.ssrLoadModule('/src/analysis/moveExplanations.ts')
