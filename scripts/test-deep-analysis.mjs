@@ -180,7 +180,7 @@ try {
   equal(fallbackMove.afterCp, -900, 'en cas d’échec du moteur, l’après du coup reste en profondeur 12')
   equal(fallbackMove.category, 'blunder', 'la gaffe reste détectée en profondeur 12')
 
-  // 3. Une partie sans moment clé ne déclenche aucune ré-analyse.
+  // 3. Une partie sans moment clé ne déclenche aucune ré-analyse profonde.
   deepCalls.length = 0
   const calmPgn = [
     '[Event "Test"]',
@@ -205,7 +205,7 @@ try {
     terminate() {},
   }
   await analyze.analyzeGame(calmEngine, { ...game, pgn: calmPgn }, 'white', () => {})
-  equal(deepCalls.length, 0, 'aucune ré-analyse sans gaffe ni erreur')
+  equal(deepCalls.length, 0, 'aucune ré-analyse profonde sans gaffe ni erreur')
 
   // 4. Pendule : temps restant et temps passé lus dans le PGN.
   const clockPgn = calmPgn
