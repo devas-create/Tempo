@@ -1,6 +1,6 @@
 import { winPercent } from './winPercent'
 import { summarizeAnalysisCoverage, type AnalysisCoverage } from './analysisCoverage'
-import type { AnalyzedGame, MoveRecord } from '../data/games'
+import type { AnalyzedGame, AnalyzedPly, MoveRecord } from '../data/games'
 import type { ErrorCategory } from '../chess/parse'
 import { detectTacticalThemes, type TacticalThemeReport } from './tacticalThemes'
 import { detectSkillDiagnostics, type SkillDiagnostic } from './skillDiagnostics'
@@ -89,6 +89,27 @@ export function gameAccuracy(game: AnalyzedGame): number | null {
   return acc === null ? null : Math.round(acc)
 }
 
+/** Perte de chances de gain d'un demi-coup analysé pour les deux camps (point de vue Blancs stocké). */
+function plyLossWp(ply: AnalyzedPly): number | null {
+  if (!Number.isFinite(ply.beforeCp) || !Number.isFinite(ply.afterCp)) return null
+  const sign = ply.color === 'white' ? 1 : -1
+  return Math.max(0, winPercent(ply.beforeCp * sign) - winPercent(ply.afterCp * sign))
+}
+
+/**
+ * Précision de l'adversaire, calculée sur les demi-coups des deux camps quand
+ * l'analyse les contient. null pour les parties sans cette analyse (anciennes
+ * imports) : absence de donnée, pas une note.
+ */
+export function opponentAccuracy(game: AnalyzedGame): number | null {
+  const losses = (game.allMoves ?? [])
+    .filter((ply) => ply.color !== game.color)
+    .map(plyLossWp)
+    .filter((drop): drop is number => drop !== null)
+  const acc = mean(losses.map((drop) => accuracyFromDrop(drop)))
+  return acc === null ? null : Math.round(acc)
+}
+
 export interface PlayerMetrics {
   accuracy: number | null
   opponentAccuracy: number | null
@@ -110,6 +131,8 @@ export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
 
   const accuracies = withMoves.map((g) => gameAccuracy(g)).filter((a): a is number => a !== null)
   const accuracy = accuracies.length ? Math.round(mean(accuracies)!) : null
+  const opponentAccuracies = withMoves.map((g) => opponentAccuracy(g)).filter((a): a is number => a !== null)
+  const opponentAccuracyMean = opponentAccuracies.length ? Math.round(mean(opponentAccuracies)!) : null
 
   // Les parties importées sans coups analysés ne doivent pas diluer les statistiques.
   const blunders = withMoves.reduce((n, g) => n + g.errors.filter((e) => e.category === 'blunder').length, 0)
@@ -119,7 +142,7 @@ export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
 
   return {
     accuracy,
-    opponentAccuracy: null,
+    opponentAccuracy: opponentAccuracyMean,
     blundersPerGame,
     domains: computeDomains(withMoves, withMoves),
     tacticalThemes: detectTacticalThemes(withMoves),

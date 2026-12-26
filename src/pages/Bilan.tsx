@@ -134,6 +134,11 @@ export function Bilan() {
       sub: t('bilan.stat.accuracySub'),
     },
     {
+      label: 'bilan.stat.opponentAccuracy',
+      value: metrics.opponentAccuracy !== null && Number.isFinite(metrics.opponentAccuracy) ? `${metrics.opponentAccuracy} %` : '—',
+      sub: t('bilan.stat.opponentAccuracySub'),
+    },
+    {
       label: 'bilan.stat.blunders',
       value: String(metrics.blundersPerGame).replace('.', ','),
       sub: t('bilan.stat.blundersSub').replace('{n}', String(counts.mistake)),
