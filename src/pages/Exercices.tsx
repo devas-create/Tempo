@@ -363,6 +363,7 @@ const THEME_KEYS: Record<string, MsgKey> = {
   conversion: 'x.theme.conversion',
   recovery: 'x.theme.recovery',
   endgame: 'x.theme.endgame',
+  'calm-position': 'x.theme.calm',
   blunder: 'a.blunder',
   mistake: 'a.mistake',
   inaccuracy: 'a.inaccuracy',
