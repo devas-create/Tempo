@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react'
 import { Chess } from 'chess.js'
 import { Board } from '../components/Board'
+import { useSettings } from '../SettingsProvider'
 import { buildThreatExercises, threatOptionLabel } from '../analysis/threatExercises'
 import { recordTrainingAttempt } from '../data/trainingProgress'
 
 export function ThreatTraining({ onBack }: { onBack: () => void }) {
   const exercises = useMemo(buildThreatExercises, [])
-  const { lang } = useMemo(() => ({ lang: document.documentElement.lang === 'fr' ? 'fr' : 'en' }), [])
-  const language = lang as 'fr' | 'en'
+  const { s } = useSettings()
+  const language = s.lang
   const [index, setIndex] = useState(0)
   const [selected, setSelected] = useState('')
   const [status, setStatus] = useState<'idle' | 'wrong' | 'correct' | 'solution'>('idle')
