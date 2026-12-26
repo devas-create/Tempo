@@ -140,6 +140,7 @@ export async function analyzeGame(
   const calmMoves = new Map<number, { goodMoveUcis: string[]; calmMoveGapCp: number }>()
   const calmTargets = allMoves
     .filter((move) => move.color === myColor
+      && move.ply >= 12
       && move.category === null
       && move.bestMate === null
       && Math.abs(move.beforeCp) <= 300
