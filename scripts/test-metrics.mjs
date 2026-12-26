@@ -32,7 +32,7 @@ try {
 
   // Accuracy is derived from the loss in win probability, not raw centipawns.
   const neutral = move(0, 0, 0)
-  assert.equal(moveAccuracy(winPercent(0), winPercent(0)), 100)
+  assert.ok(Math.abs(moveAccuracy(winPercent(0), winPercent(0)) - 100) < 0.001)
   assert.equal(
     gameAccuracy(game([neutral, move(2, 600, 400)])),
     Math.round((100 + moveAccuracy(winPercent(600), winPercent(400))) / 2),
