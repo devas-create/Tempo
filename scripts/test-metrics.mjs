@@ -8,7 +8,7 @@ const server = await createServer({
 })
 
 try {
-  const { computeMetrics, gameAccuracy, moveAccuracy } = await server.ssrLoadModule('/src/analysis/metrics.ts')
+  const { computeMetrics, gameAccuracy, moveAccuracy, opponentAccuracy } = await server.ssrLoadModule('/src/analysis/metrics.ts')
   const { winPercent } = await server.ssrLoadModule('/src/analysis/winPercent.ts')
 
   const move = (ply, beforeCp = 0, afterCp = beforeCp) => ({
@@ -87,6 +87,29 @@ try {
   }
   const noEndgame = computeMetrics([game([move(0, 600, 600), move(2, 600, 600)])])
   assert.equal(domain(noEndgame, 'endgame').score, null, 'a phase without moves does not inherit a fake score')
+
+  // Opponent accuracy uses both-camp analysis when available, null otherwise.
+  const analyzedPly = (ply, color, beforeCp, afterCp) => ({
+    ply, color, san: 'e4', fen: 'fen', beforeCp, afterCp, lossCp: 0, dropWinPct: 0, category: null, bestMate: null, afterMate: null,
+  })
+  const legacyGame = game([move(0, 0, 0)])
+  assert.equal(opponentAccuracy(legacyGame), null, 'without both-camp analysis there is no opponent accuracy')
+  const bothCampGame = {
+    ...game([move(0, 0, 0)]),
+    allMoves: [
+      analyzedPly(0, 'white', 0, 0),
+      analyzedPly(1, 'black', 0, 400),
+    ],
+  }
+  const oppAcc = opponentAccuracy(bothCampGame)
+  assert.ok(oppAcc !== null && oppAcc < 100, 'opponent accuracy reflects the opponent blunder')
+  assert.equal(
+    opponentAccuracy({ ...bothCampGame, allMoves: [analyzedPly(0, 'white', 0, 0)] }),
+    null,
+    'without opponent plies there is no opponent accuracy',
+  )
+  assert.equal(computeMetrics([legacyGame]).opponentAccuracy, null)
+  assert.ok(Number.isFinite(computeMetrics([bothCampGame]).opponentAccuracy))
 
   console.log('metric contract assertions passed')
 } finally {
