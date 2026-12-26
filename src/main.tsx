@@ -1,24 +1,26 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createHashRouter, RouterProvider } from 'react-router-dom'
 import { SettingsProvider } from './SettingsProvider'
 import { initStorage } from './data/storage'
 import { Layout } from './components/Layout'
 import { Home } from './pages/Home'
-import { Import } from './pages/Import'
-import { Bilan } from './pages/Bilan'
-import { Parties } from './pages/Parties'
-import { Play } from './pages/Play'
-import { Exercices } from './pages/Exercices'
-import { Puzzles } from './pages/Puzzles'
-import { Openings } from './pages/Openings'
-import { Concepts } from './pages/Concepts'
-import { Concept } from './pages/Concept'
-import { Analyse } from './pages/Analyse'
-import { Reliability } from './pages/Reliability'
-import { SettingsPage } from './pages/SettingsPage'
-import { StatisticsGuide } from './pages/StatisticsGuide'
 import './index.css'
+
+// Each page is loaded on demand so the initial bundle stays small.
+const Import = lazy(() => import('./pages/Import').then((m) => ({ default: m.Import })))
+const Bilan = lazy(() => import('./pages/Bilan').then((m) => ({ default: m.Bilan })))
+const Parties = lazy(() => import('./pages/Parties').then((m) => ({ default: m.Parties })))
+const Play = lazy(() => import('./pages/Play').then((m) => ({ default: m.Play })))
+const Exercices = lazy(() => import('./pages/Exercices').then((m) => ({ default: m.Exercices })))
+const Puzzles = lazy(() => import('./pages/Puzzles').then((m) => ({ default: m.Puzzles })))
+const Openings = lazy(() => import('./pages/Openings').then((m) => ({ default: m.Openings })))
+const Concepts = lazy(() => import('./pages/Concepts').then((m) => ({ default: m.Concepts })))
+const Concept = lazy(() => import('./pages/Concept').then((m) => ({ default: m.Concept })))
+const Analyse = lazy(() => import('./pages/Analyse').then((m) => ({ default: m.Analyse })))
+const Reliability = lazy(() => import('./pages/Reliability').then((m) => ({ default: m.Reliability })))
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const StatisticsGuide = lazy(() => import('./pages/StatisticsGuide').then((m) => ({ default: m.StatisticsGuide })))
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -55,7 +57,9 @@ initStorage().then(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <SettingsProvider>
-        <RouterProvider router={router} />
+        <Suspense fallback={<div style={{ padding: 24 }}>Chargement…</div>}>
+          <RouterProvider router={router} />
+        </Suspense>
       </SettingsProvider>
     </StrictMode>,
   )
