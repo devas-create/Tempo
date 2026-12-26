@@ -144,6 +144,8 @@ export function Radar({
   t: (key: string) => string
   valueLabel?: (d: DomainScore) => string
 }) {
+  // Un domaine sans observation exploitable (score null) n'a pas de point à tracer.
+  const scoredDomains = domains.filter((d): d is DomainScore & { score: number } => d.score !== null)
   // Viewbox plus large que haute et rayon modeste : les libellés disposent de gouttières
   // latérales (~23 % chacune) et ne sortent jamais de l'écran, même à 320 px.
   const size = 400
@@ -151,7 +153,7 @@ export function Radar({
   const cx = size / 2
   const cy = height / 2
   const radius = 88
-  const n = domains.length
+  const n = scoredDomains.length
   const angle = (i: number) => (Math.PI * 2 * i) / n - Math.PI / 2
 
   const rings = [0.25, 0.5, 0.75, 1]
@@ -159,23 +161,23 @@ export function Radar({
       const r = radius * f
       return (
         'M' +
-        domains
+        scoredDomains
           .map((_, i) => `${(cx + r * Math.cos(angle(i))).toFixed(1)} ${(cy + r * Math.sin(angle(i))).toFixed(1)}`)
           .join(' L') +
         ' Z'
       )
     })
     .join(' ')
-  const spokes = domains
+  const spokes = scoredDomains
     .map((_, i) => `M${cx} ${cy} L${(cx + radius * Math.cos(angle(i))).toFixed(1)} ${(cy + radius * Math.sin(angle(i))).toFixed(1)}`)
     .join(' ')
-  const points = domains
+  const points = scoredDomains
     .map((d, i) => {
       const r = (Math.max(4, d.score) / 100) * radius
       return `${(cx + r * Math.cos(angle(i))).toFixed(1)},${(cy + r * Math.sin(angle(i))).toFixed(1)}`
     })
     .join(' ')
-  const dots = domains
+  const dots = scoredDomains
     .map((d, i) => {
       const r = (Math.max(4, d.score) / 100) * radius
       return `M${(cx + r * Math.cos(angle(i))).toFixed(1)} ${(cy + r * Math.sin(angle(i))).toFixed(1)} L${(cx + r * Math.cos(angle(i)) + 0.01).toFixed(1)} ${(cy + r * Math.sin(angle(i))).toFixed(1)}`
@@ -192,7 +194,7 @@ export function Radar({
           <polygon points={points} style={{ fill: 'var(--accent)', fillOpacity: 0.22, stroke: 'var(--accent)', strokeWidth: 2, strokeLinejoin: 'round' }} />
           <path d={dots} fill="none" style={{ stroke: 'var(--accent)', strokeWidth: 9, strokeLinecap: 'round' }} />
         </svg>
-        {domains.map((d, i) => {
+        {scoredDomains.map((d, i) => {
           const r = radius + 16
           const x = cx + r * Math.cos(angle(i))
           const y = cy + r * Math.sin(angle(i))

@@ -7,6 +7,7 @@ import {
   categoryCounts,
   computeMetrics,
   ratingSeries,
+  type DomainScore,
 } from '../analysis/metrics'
 import { Radar, RatingChart, Sparkline } from '../components/Charts'
 import { TimeCard } from '../components/TimeCard'
@@ -69,7 +70,7 @@ export function Bilan() {
   }, [priority, games])
   // La stabilité des pertes décrit une dispersion, pas une compétence : on la
   // conserve dans les métriques internes mais on ne l'affiche pas comme un axe de niveau.
-  const observedDomains = metrics.domains.filter((domain) => domain.sampleSize > 0 && domain.key !== 'consistency')
+  const observedDomains = metrics.domains.filter((domain): domain is DomainScore & { score: number } => domain.sampleSize > 0 && domain.score !== null && domain.key !== 'consistency')
   // Motifs réellement observés, les faiblesses d'abord (récurrentes, puis isolées), puis par nombre d'occasions manquées.
   const evidenceRank = { recurring: 0, isolated: 1, insufficient: 2 } as const
   const tactical = useMemo(() => computeTacticalRatings(loadTrainingAttempts()), [])

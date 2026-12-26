@@ -78,8 +78,17 @@ try {
 
   // Tactics remains explicitly unmeasured rather than borrowing general accuracy.
   assert.equal(domain(phaseMetrics, 'tactics').sampleSize, 0)
+  assert.equal(domain(phaseMetrics, 'tactics').score, null)
 
-  console.log('12 metric contract assertions passed')
+  // Domains without exploitable observations are null, never a fake fallback score.
+  const emptyMetrics = computeMetrics([])
+  for (const key of ['opening', 'middlegame', 'endgame', 'tactics', 'antiblunder', 'conversion', 'recovery', 'consistency']) {
+    assert.equal(domain(emptyMetrics, key).score, null, `${key} without data must have a null score`)
+  }
+  const noEndgame = computeMetrics([game([move(0, 600, 600), move(2, 600, 600)])])
+  assert.equal(domain(noEndgame, 'endgame').score, null, 'a phase without moves does not inherit a fake score')
+
+  console.log('metric contract assertions passed')
 } finally {
   await server.close()
 }

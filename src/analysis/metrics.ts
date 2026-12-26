@@ -18,7 +18,8 @@ export type DomainKey =
 
 export interface DomainScore {
   key: DomainKey
-  score: number
+  /** null quand le domaine n'a aucune observation exploitable : absence de donnée, pas un score. */
+  score: number | null
   sampleSize: number
 }
 
@@ -32,14 +33,16 @@ export interface SkillRating {
 // Estimation interne Tempo : on ancre les domaines sur le classement rapide réel,
 // puis on ajuste selon les écarts de qualité observés. Ce n'est pas un Elo officiel.
 export function estimateSkillRatings(domains: DomainScore[], anchorRating: number): SkillRating[] {
-  const observed = domains.filter((domain) => domain.sampleSize > 0)
-  const baseline = mean(observed.map((domain) => domain.score)) ?? 50
+  const observed = domains.filter((domain) => domain.sampleSize > 0 && domain.score !== null)
+  const baseline = mean(observed.map((domain) => domain.score as number)) ?? 50
   return domains.map((domain) => {
-    const delta = Math.round((domain.score - baseline) * 8)
+    const score = domain.score
+    const hasData = domain.sampleSize > 0 && score !== null
+    const delta = hasData ? Math.round((score - baseline) * 8) : null
     return {
       key: domain.key,
-      rating: domain.sampleSize > 0 ? Math.max(400, Math.min(3000, anchorRating + delta)) : null,
-      delta: domain.sampleSize > 0 ? delta : null,
+      rating: hasData ? Math.max(400, Math.min(3000, anchorRating + (delta ?? 0))) : null,
+      delta,
       sampleSize: domain.sampleSize,
     }
   })
@@ -118,7 +121,7 @@ export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
     accuracy,
     opponentAccuracy: null,
     blundersPerGame,
-    domains: computeDomains(withMoves, withMoves, accuracy),
+    domains: computeDomains(withMoves, withMoves),
     tacticalThemes: detectTacticalThemes(withMoves),
     skillDiagnostics,
     trainingRecommendations: buildTrainingRecommendations(skillDiagnostics),
@@ -126,24 +129,20 @@ export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
   }
 }
 
-function domainOfMoves(
-  moves: PlayerMove[],
-  fallback: number | null,
-): number {
+function domainOfMoves(moves: PlayerMove[]): number | null {
   const accs = moves
     .map(({ move, color }) => {
       const loss = myLossWp(move, color)
       return loss === null ? null : accuracyFromDrop(loss)
     })
     .filter((acc): acc is number => acc !== null)
-  if (accs.length === 0) return fallback ?? 50
+  if (accs.length === 0) return null
   return Math.round(mean(accs)!)
 }
 
 function computeDomains(
   withMoves: AnalyzedGame[],
   allGames: AnalyzedGame[],
-  overall: number | null,
 ): DomainScore[] {
   // Conserver la couleur de chaque partie : le point de vue du joueur change
   // lorsqu'il alterne entre les Blancs et les Noirs.
@@ -178,9 +177,9 @@ function computeDomains(
   const openingMoves = inPhase((move) => phaseOf(move) === 'opening')
   const middlegameMoves = inPhase((move) => phaseOf(move) === 'middlegame')
   const endgameMoves = inPhase((move) => phaseOf(move) === 'endgame')
-  const opening = domainOfMoves(openingMoves, overall)
-  const middlegame = domainOfMoves(middlegameMoves, overall)
-  const endgame = domainOfMoves(endgameMoves, overall)
+  const opening = domainOfMoves(openingMoves)
+  const middlegame = domainOfMoves(middlegameMoves)
+  const endgame = domainOfMoves(endgameMoves)
 
   // Taux de coups sans gaffe : indicateur descriptif, pas une note de compétence.
   // On compte les demi-coups distincts pour éviter qu'une erreur dupliquée
@@ -191,7 +190,7 @@ function computeDomains(
   }, 0)
   const antiblunder = allMoves.length
     ? clamp(((allMoves.length - Math.min(blunderPlies, allMoves.length)) / allMoves.length) * 100)
-    : overall ?? 50
+    : null
 
   const winningMoves = allMoves.filter(({ move, color }) => {
     const cp = myPerspCp(move, color)
@@ -203,7 +202,7 @@ function computeDomains(
   })
   const conversion = winningMoves.length
     ? Math.round((keptWinning.length / winningMoves.length) * 100)
-    : overall ?? 50
+    : null
 
   const afterBlunderMoves: number[] = []
   for (const game of withMoves) {
@@ -215,28 +214,27 @@ function computeDomains(
       if (prevLoss !== null && prevLoss >= 10 && loss !== null) afterBlunderMoves.push(accuracyFromDrop(loss))
     })
   }
-  const recovery = Math.round(mean(afterBlunderMoves) ?? overall ?? 50)
+  const recoveryMean = mean(afterBlunderMoves)
+  const recovery = recoveryMean === null ? null : Math.round(recoveryMean)
 
   const drops = allMoves
     .map(({ move, color }) => myLossWp(move, color))
     .filter((drop): drop is number => drop !== null)
   const avg = mean(drops) ?? 0
   const variance = drops.length ? mean(drops.map((d) => (d - avg) ** 2))! : 0
-  const consistency = clamp(100 - Math.sqrt(variance) * 6)
+  const consistency = drops.length ? clamp(100 - Math.sqrt(variance) * 6) : null
 
   // La précision générale ne détecte pas les motifs tactiques : aucune donnée
   // tactique n'est publiée tant qu'un détecteur dédié n'existe pas.
-  const tactics = 50
-
-  const scores: Record<DomainKey, number> = {
-    opening: Math.round(opening),
-    middlegame: Math.round(middlegame),
-    endgame: Math.round(endgame),
-    tactics: Math.round(tactics),
-    antiblunder: Math.round(antiblunder),
-    conversion: Math.round(conversion),
+  const scores: Record<DomainKey, number | null> = {
+    opening,
+    middlegame,
+    endgame,
+    tactics: null,
+    antiblunder: antiblunder === null ? null : Math.round(antiblunder),
+    conversion,
     recovery,
-    consistency: Math.round(consistency),
+    consistency: consistency === null ? null : Math.round(consistency),
   }
 
   const sampleSizes: Record<DomainKey, number> = {
@@ -258,7 +256,11 @@ function computeDomains(
 export const MIN_DOMAIN_SAMPLE_SIZE = 20
 
 export function worstDomains(domains: DomainScore[], count: number): DomainScore[] {
-  return domains.filter((domain) => domain.sampleSize >= MIN_DOMAIN_SAMPLE_SIZE).slice().sort((a, b) => a.score - b.score).slice(0, count)
+  return domains
+    .filter((domain) => domain.sampleSize >= MIN_DOMAIN_SAMPLE_SIZE && domain.score !== null)
+    .slice()
+    .sort((a, b) => (a.score ?? 0) - (b.score ?? 0))
+    .slice(0, count)
 }
 
 export function categoryCounts(games: AnalyzedGame[]): Record<ErrorCategory, number> {
