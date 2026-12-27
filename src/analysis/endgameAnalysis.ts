@@ -61,7 +61,7 @@ export function classifyEndgame(fen: string): EndgameClassification | null {
     const hasMinor = total.n + total.b > 0
     if (total.q > 0 && total.r === 0 && !hasMinor) return { type: 'queen-endgame', white, black }
     if (total.q === 0 && total.r > 0 && !hasMinor) return { type: 'rook-endgame', white, black }
-    if (total.q === 0 && total.r === 0 && total.n === 0 && total.b === 0) return { type: 'pawn-endgame', white, black }
+    if (total.p > 0 && total.q === 0 && total.r === 0 && total.n === 0 && total.b === 0) return { type: 'pawn-endgame', white, black }
     if (total.q === 0 && total.r === 0 && total.n === 0 && total.b > 0) return { type: 'bishop-endgame', white, black }
     if (total.q === 0 && total.r === 0 && total.b === 0 && total.n > 0) return { type: 'knight-endgame', white, black }
     if (total.q === 0 && total.r === 0 && hasMinor) return { type: 'minor-endgame', white, black }
