@@ -87,6 +87,7 @@ export function Stats() {
   const [attempt, setAttempt] = useState(0)
   const [cadence, setCadence] = useState<(typeof CADENCES)[number]>('all')
   const [ratedOnly, setRatedOnly] = useState(false)
+  const [selectedEvidence, setSelectedEvidence] = useState<{ segment: string; key: string } | null>(null)
 
   useEffect(() => {
     if (!s.pseudo) return
@@ -142,9 +143,32 @@ export function Stats() {
       ))}
     </>
   )
+  const evidenceGames = (segment: string, key: string) => {
+    const ordered = (facts ?? []).filter(include)
+    const previous = new Map<string, string>()
+    const live = (facts ?? []).filter((fact) => fact.timeClass !== 'daily').slice().sort((a, b) => a.endTime - b.endTime)
+    live.forEach((fact, index) => {
+      const before = live[index - 1]
+      previous.set(fact.url, before && fact.endTime - before.endTime <= 3600 ? before.outcome : 'start')
+    })
+    return ordered.filter((fact) => {
+      if (segment === 'color') return fact.color === key
+      if (segment === 'opponent') {
+        if (!fact.myRating || !fact.oppRating) return false
+        const gap = fact.oppRating - fact.myRating
+        return (gap > 100 ? 'stronger' : gap < -100 ? 'weaker' : 'even') === key
+      }
+      if (segment === 'openingWhite' || segment === 'openingBlack') return fact.color === (segment === 'openingWhite' ? 'white' : 'black') && fact.opening === key
+      if (segment === 'previous') return previous.get(fact.url) === key
+      if (segment === 'hour') return String(Math.floor(new Date(fact.endTime * 1000).getHours() / 6)) === key
+      if (segment === 'weekday') return String(new Date(fact.endTime * 1000).getDay()) === key
+      return false
+    }).sort((a, b) => b.endTime - a.endTime)
+  }
+
   const share = (part: number, whole: number) => (whole ? `${pct(part / whole)} (${part} / ${whole})` : '—')
 
-  const table = (title: string, rows: Row[]) => rows.length > 0 && (
+  const table = (title: string, rows: Row[], segment: string, prefix = '') => rows.length > 0 && (
     <section className="card" style={{ padding: 20, overflowX: 'auto' }}>
       <h2 style={{ fontSize: 18, marginTop: 0 }}>{title}</h2>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
@@ -158,7 +182,12 @@ export function Stats() {
         <tbody>
           {rows.map((item) => (
             <tr key={item.key} style={{ borderTop: '1px solid var(--line)', opacity: item.games < SMALL_SAMPLE ? 0.55 : 1 }}>
-              <th style={{ textAlign: 'left', padding: '8px 0' }}>{label(item.key)}</th>
+              <th style={{ textAlign: 'left', padding: '8px 0' }}>
+                <button className="btn ghost" style={{ padding: '3px 6px', minHeight: 0 }} aria-pressed={selectedEvidence?.segment === segment && selectedEvidence.key === item.key.replace(prefix, '')}
+                  onClick={() => setSelectedEvidence((current) => current?.segment === segment && current.key === item.key.replace(prefix, '') ? null : { segment, key: item.key.replace(prefix, '') })}>
+                  {label(item.key)}
+                </button>
+              </th>
               {[item.games, `${item.wins} / ${item.draws} / ${item.losses}`, pct(item.score), pct(item.expected)].map((cell, i) => (
                 <td key={i} className={i === 1 ? 'mono stats-record' : 'mono'} style={{ textAlign: 'right', paddingLeft: 8, whiteSpace: 'nowrap' }}>{cell}</td>
               ))}
@@ -166,6 +195,22 @@ export function Stats() {
           ))}
         </tbody>
       </table>
+      {selectedEvidence?.segment === segment && (
+        <div style={{ borderTop: '1px solid var(--line)', marginTop: 12, paddingTop: 12 }}>
+          <h3 style={{ fontSize: 15, margin: '0 0 8px' }}>{tx.evidence} · {label(prefix + selectedEvidence.key)}</h3>
+          {evidenceGames(segment, selectedEvidence.key).length === 0 ? <p className="muted">{tx.noEvidence}</p> : evidenceGames(segment, selectedEvidence.key).map((fact) => {
+            const game = games.find((item) => item.url === fact.url)
+            const opponent = game ? (fact.color === 'white' ? game.black.username : game.white.username) : ''
+            const analyzedGame = analysed.list.find((item) => item.id === fact.url)
+            const content = <>{new Date(fact.endTime * 1000).toLocaleDateString(s.lang === 'fr' ? 'fr-FR' : 'en-GB')} {tx.against} {opponent || '—'} · {label(fact.outcome)}</>
+            return <p key={fact.url} style={{ margin: '6px 0' }}>
+              {analyzedGame
+                ? <Link to={`/parties/${encodeURIComponent(fact.url)}`}>{content} · {tx.analysedGame}</Link>
+                : <a href={fact.url} target="_blank" rel="noreferrer">{content} · {tx.openGame}</a>}
+            </p>
+          })}
+        </div>
+      )}
     </section>
   )
   const prefixed = (rows: Row[], prefix: string) => rows.map((item) => ({ ...item, key: prefix + item.key }))
@@ -249,10 +294,10 @@ export function Stats() {
                   )}
                 </section>
               )}
-              {table(tx.color, stats.color)}
-              {table(tx.opponent, stats.opponent)}
-              {table(tx.openingWhite, stats.openings.white)}
-              {table(tx.openingBlack, stats.openings.black)}
+              {table(tx.color, stats.color, 'color')}
+              {table(tx.opponent, stats.opponent, 'opponent')}
+              {table(tx.openingWhite, stats.openings.white, 'openingWhite')}
+              {table(tx.openingBlack, stats.openings.black, 'openingBlack')}
               <section className="card" style={{ padding: 20 }}>
                 <h2 style={{ fontSize: 18, marginTop: 0 }}>{tx.endings}</h2>
                 {outcomes.filter((outcome) => stats.endings[outcome].length > 0).map((outcome) => (
@@ -265,9 +310,9 @@ export function Stats() {
                   <p key={outcome}><b>{tx[outcome]}</b> : <span className="mono">{pct(stats.clock[outcome].share)}</span> <span className="muted">({stats.clock[outcome].games} {tx.games})</span></p>
                 ))}
               </section>
-              {table(tx.previous, stats.previous)}
-              {table(tx.hour, prefixed(stats.hour, 'hour-'))}
-              {table(tx.weekday, prefixed(stats.weekday, 'day-'))}
+              {table(tx.previous, stats.previous, 'previous')}
+              {table(tx.hour, prefixed(stats.hour, 'hour-'), 'hour', 'hour-')}
+              {table(tx.weekday, prefixed(stats.weekday, 'day-'), 'weekday', 'day-')}
             </>
           )}
         </>
