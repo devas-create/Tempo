@@ -6,6 +6,7 @@ import { buildEndgameFieldCandidates, isValidFieldRationale, mergeFieldReviewCan
 import { createBlindReviewPacket, importBlindReviewResponse } from '../analysis/endgameBlindReviewExchange'
 import { isEligibleForFieldMetrics, resolveFieldReviewConsensus, type FieldAdjudication } from '../analysis/endgameReviewConsensus'
 import { calculateEndgameFieldMetrics } from '../analysis/endgameFieldMetrics'
+import { calculateEndgameFieldErrorAudit } from '../analysis/endgameFieldErrorAudit'
 import { loadGames } from '../data/games'
 import { loadEndgameFieldReview, saveEndgameFieldReview } from '../data/endgameFieldReview'
 
@@ -41,6 +42,7 @@ export function EndgameFieldReview() {
   const reviewed = items.filter((item) => item.reviewStatus === 'reviewed').length
   const gamesWithAnalysis = loadGames().filter((game) => Array.isArray(game.allMoves) && game.allMoves.length > 0).length
   const fieldMetrics = calculateEndgameFieldMetrics(items)
+  const fieldErrorAudit = calculateEndgameFieldErrorAudit(items)
   const formatRate = (value: number | null) => value === null ? '—' : `${(value * 100).toFixed(1)} %`
 
   const generate = async () => {
@@ -220,6 +222,46 @@ export function EndgameFieldReview() {
           </div>
         ))}
         <p className="muted" style={{ fontSize: 12, margin: 0 }}>{fr ? 'Ces résultats décrivent uniquement le corpus local actuellement validé. Ils ne sont pas représentatifs de toutes les parties Chess.com tant que l’échantillon n’est pas assez large et diversifié.' : 'These results describe only the currently validated local corpus. They are not representative of all Chess.com games until the sample is sufficiently large and diverse.'}</p>
+      </section>
+
+      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div>
+          <b>{fr ? 'Analyse des erreurs des détecteurs' : 'Detector error analysis'}</b>
+          <p className="muted" style={{ margin: '4px 0 0' }}>{fr ? 'Les faux positifs et faux négatifs validés sont ventilés par thème, composition matérielle et camp au trait. Ouvre un groupe pour revoir les positions concrètes.' : 'Validated false positives and false negatives are grouped by theme, material profile and side to move. Open a group to inspect concrete positions.'}</p>
+        </div>
+        {fieldErrorAudit.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>{fr ? 'Aucune erreur validée à analyser pour le moment. Il faut des références indépendantes admissibles.' : 'No validated errors to analyse yet. Eligible independent references are required.'}</p>
+        ) : fieldErrorAudit.map((group) => {
+          const profileLabels = {
+            'bare-kings': fr ? 'Rois seuls' : 'Bare kings',
+            'pawn-only': fr ? 'Pions uniquement' : 'Pawns only',
+            'rook-only': fr ? 'Tours sans pièces mineures' : 'Rooks, no minor pieces',
+            'bishop-only': fr ? 'Fous sans autres pièces' : 'Bishops only',
+            'knight-only': fr ? 'Cavaliers sans autres pièces' : 'Knights only',
+            'queen-present': fr ? 'Dame présente' : 'Queen present',
+            'rook-and-minor': fr ? 'Tour et pièce mineure' : 'Rook and minor piece',
+            'bishop-and-knight': fr ? 'Fous et cavaliers' : 'Bishops and knights',
+            'other-mixed': fr ? 'Matériel mixte' : 'Mixed material',
+          }
+          return (
+            <details key={group.theme + group.errorKind + group.positionProfile + group.sideToMove} style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+              <summary style={{ cursor: 'pointer' }}>
+                <b>{THEME_LABELS[group.theme][s.lang]}</b> · {group.errorKind === 'false-positive' ? (fr ? 'Faux positifs' : 'False positives') : (fr ? 'Faux négatifs' : 'False negatives')} · {profileLabels[group.positionProfile]} · {group.sideToMove === 'white' ? (fr ? 'Blancs au trait' : 'White to move') : (fr ? 'Noirs au trait' : 'Black to move')} · <b>{group.count}</b>
+              </summary>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 0 0 16px' }}>
+                {group.examples.map((example) => (
+                  <div key={example.id} style={{ borderLeft: '2px solid var(--border)', paddingLeft: 10 }}>
+                    <div className="muted" style={{ fontSize: 12 }}>{example.id}</div>
+                    {example.playedSan && <div>{fr ? 'Joué' : 'Played'}: <b>{example.playedSan}</b>{example.bestSan ? ` · ${fr ? 'Meilleur' : 'Best'}: ${example.bestSan}` : ''}</div>}
+                    {typeof example.lossCp === 'number' && <div className="muted">{fr ? 'Perte estimée' : 'Estimated loss'}: {example.lossCp} cp</div>}
+                    <div className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>FEN: {example.fen}</div>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )
+        })}
+        <p className="muted" style={{ fontSize: 12, margin: 0 }}>{fr ? 'Cette ventilation aide à cibler les cas à inspecter ; elle ne démontre pas la cause de l’erreur. Les groupes reposent uniquement sur les annotations validées locales et peuvent être petits ou biaisés.' : 'This breakdown helps target cases for inspection; it does not establish why an error occurred. Groups use only locally validated annotations and may be small or biased.'}</p>
       </section>
 
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
