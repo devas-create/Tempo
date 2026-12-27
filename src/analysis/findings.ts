@@ -18,20 +18,28 @@ export const MIN_Z = 2.5
 export const MAX_FINDINGS = 6
 
 /**
- * Compare « score moins attendu » d'un groupe à celui de tout le reste : on tient ainsi
- * compte de la force des adversaires. La variance d'un résultat est majorée par 0,25.
+ * Compare le score moins attendu uniquement sur les parties où les deux classements
+ * sont connus. Les scores réel et attendu utilisent ainsi exactement le même échantillon.
+ * La variance d'un résultat est majorée par 0,25.
  */
 function segmentFinding(total: Row, segment: string, item: Row): (Extract<Finding, { kind: 'segment' }> & { z: number }) | null {
-  const rest = total.games - item.games
-  if (item.games < MIN_SEGMENT_GAMES || rest < MIN_SEGMENT_GAMES || item.expected === null || total.expected === null) return null
-  const own = item.score - item.expected
-  const others = ((total.score - total.expected) * total.games - own * item.games) / rest
+  const rest = total.expectedGames - item.expectedGames
+  if (
+    item.expectedGames < MIN_SEGMENT_GAMES
+    || rest < MIN_SEGMENT_GAMES
+    || item.expected === null
+    || item.ratedScore === null
+    || total.expected === null
+    || total.ratedScore === null
+  ) return null
+  const own = item.ratedScore - item.expected
+  const others = ((total.ratedScore - total.expected) * total.expectedGames - own * item.expectedGames) / rest
   const gap = own - others
-  const z = gap / Math.sqrt(0.25 / item.games + 0.25 / rest)
+  const z = gap / Math.sqrt(0.25 / item.expectedGames + 0.25 / rest)
   if (Math.abs(z) < MIN_Z) return null
   return {
     kind: 'segment', tone: gap < 0 ? 'weak' : 'strong', segment, key: item.key,
-    games: item.games, score: item.score, reference: Math.min(1, Math.max(0, item.expected + others)), gap, z,
+    games: item.expectedGames, score: item.ratedScore, reference: Math.min(1, Math.max(0, item.expected + others)), gap, z,
   }
 }
 
