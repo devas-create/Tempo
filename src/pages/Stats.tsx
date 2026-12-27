@@ -33,6 +33,7 @@ const TEXT = {
     converted: 'Avantages convertis', saved: 'Positions perdantes sauvées', wasted: 'Avantages gâchés à revoir', rescued: 'Sauvetages', against: 'contre',
     deepHelp: 'Gagnante : au moins 80 % de chances de gain selon Stockfish, sur deux positions de suite.',
     endings: 'Comment finissent tes parties', clock: 'Temps restant au 20e coup', win: 'Victoires', draw: 'Nulles', loss: 'Défaites',
+    evidence: 'Parties sources', analysedGame: 'Analyse Tempo', openGame: 'Ouvrir sur Chess.com', noEvidence: 'Aucune partie source pour cette catégorie.',
   },
   en: {
     title: 'My stats', sub: 'Your whole Chess.com history.',
@@ -56,6 +57,7 @@ const TEXT = {
     converted: 'Advantages converted', saved: 'Lost positions saved', wasted: 'Wasted advantages to review', rescued: 'Rescues', against: 'vs',
     deepHelp: 'Winning: at least 80% winning chances according to Stockfish, on two positions in a row.',
     endings: 'How your games end', clock: 'Time left at move 20', win: 'Wins', draw: 'Draws', loss: 'Losses',
+    evidence: 'Source games', analysedGame: 'Tempo analysis', openGame: 'Open on Chess.com', noEvidence: 'No source games for this category.',
   },
 }
 
