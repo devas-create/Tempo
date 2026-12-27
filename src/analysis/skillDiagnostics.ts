@@ -228,7 +228,9 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
   for (const move of game.moves ?? []) {
     if (!move.fen || !move.bestUci) continue
     const playedUci = move.playedUci ?? sanToUci(move)
-    if (!playedUci) continue
+    // Ne jamais produire de diagnostic à partir d'un coup joué ou recommandé
+    // qui ne peut pas être rejoué légalement depuis la position enregistrée.
+    if (!playedUci || !isLegalMove(move.fen, move.bestUci) || !isLegalMove(move.fen, playedUci)) continue
 
     const played = themesCreatedBy(move.fen, playedUci)
     const costly = dropWp(move, game.color) >= MISSED_MIN_DROP_WP
