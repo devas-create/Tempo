@@ -79,6 +79,10 @@ try {
   assert.equal(isEndgameFieldCandidate({ ...reviewed, independentVotes: [independentVote], fieldConsensus: consensus }), true)
   const validAdjudication = { reviewerId: 'arbiter-c', label: 'negative', rationale: 'The exact position disproves the motif for this side to move.' }
   assert.equal(isEndgameFieldCandidate({ ...reviewed, independentVotes: [independentVote], fieldConsensus: consensus, fieldAdjudication: validAdjudication }), true)
+  const auditExport = toExportableFieldRecords([{ ...reviewed, independentVotes: [independentVote], fieldConsensus: consensus, fieldAdjudication: validAdjudication }])[0]
+  assert.equal(auditExport.independentVotes[0].reviewerId, 'reviewer-b')
+  assert.equal(auditExport.fieldAdjudication.reviewerId, 'arbiter-c')
+  assert.equal(auditExport.fieldConsensus.reviewStatus, 'adjudicated')
   assert.equal(isEndgameFieldCandidate({ ...reviewed, independentVotes: [independentVote], fieldAdjudication: { ...validAdjudication, reviewerId: independentVote.reviewerId } }), false)
   assert.equal(isEndgameFieldCandidate({ ...reviewed, independentVotes: [independentVote, independentVote] }), false)
   assert.equal(isEndgameFieldCandidate({ ...reviewed, independentVotes: [{ ...independentVote, reviewerId: 'bad id' }] }), false)
