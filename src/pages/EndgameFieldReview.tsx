@@ -308,6 +308,8 @@ export function EndgameFieldReview() {
             'king-centralization': fr ? 'Centralisation relative des rois' : 'Relative king centralization',
             'side-to-move-king-mobility': fr ? 'Coups légaux du roi au trait' : 'Legal moves for side-to-move king',
             'direct-opposition': fr ? 'Opposition directe' : 'Direct opposition',
+            'bishop-pair': fr ? 'Paire de fous' : 'Bishop pair',
+            'single-bishop-color-relation': fr ? 'Couleur des fous (un chacun)' : 'Bishop color relation (one each)',
           }
           const valueLabels = {
             'white-closer': fr ? 'Roi blanc plus proche du centre' : 'White king closer to center',
