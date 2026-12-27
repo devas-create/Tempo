@@ -54,6 +54,10 @@ const themeCopy: Record<DiagnosticThemeId, {
     title: 'Oser les sacrifices',
     practiceGoal: 'Quand le roi adverse est exposé, regarde les coups qui offrent une pièce : compte ce que tu gagnes derrière (mat, dame, attaque décisive) avant de dire non.',
   },
+  overload: {
+    title: 'Détecter les pièces surchargées',
+    practiceGoal: 'Quand une pièce défend plusieurs cibles attaquées, cherche le coup qui la détourne ou qui crée une menace supplémentaire.',
+  },
   'trapped-piece': {
     title: 'Empêcher les pièces enfermées',
     practiceGoal: 'Avant de jouer, vérifie les pièces adverses proches du bord : attaquées et sans case de fuite sûre, elles peuvent être piégées.',

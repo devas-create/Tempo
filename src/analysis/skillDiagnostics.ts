@@ -14,6 +14,7 @@ import {
 } from './tacticalPatterns'
 import { detectSacrificeInLine, hasLineData, mateOpportunity } from './linePatterns'
 import { detectTrappedPieceAfterMove } from './tacticalTrapped'
+import { detectOverloadedAfterMove } from './tacticalOverload'
 import { winPercent } from './winPercent'
 import { MAX_STORED_PV_PLIES } from './analyze'
 
@@ -28,6 +29,7 @@ export type DiagnosticThemeId =
   | 'skewer'
   | 'sacrifice'
   | 'trapped-piece'
+  | 'overload'
 export type DiagnosticEvidence = 'insufficient' | 'isolated' | 'recurring'
 
 export const DIAGNOSTIC_THEME_IDS: DiagnosticThemeId[] = [
@@ -41,6 +43,7 @@ export const DIAGNOSTIC_THEME_IDS: DiagnosticThemeId[] = [
   'skewer',
   'sacrifice',
   'trapped-piece',
+  'overload',
 ]
 
 /**
@@ -305,6 +308,7 @@ function themesCreatedBy(fen: string, uci: string): Set<DiagnosticThemeId> {
   if (detectSkewerAfterMove(fen, uci)) themes.add('skewer')
   if (detectNewlyHangingPiecesAfterMove(fen, uci)) themes.add('hanging-piece')
   if (detectTrappedPieceAfterMove(fen, uci)) themes.add('trapped-piece')
+  if (detectOverloadedAfterMove(fen, uci)) themes.add('overload')
   return themes
 }
 
