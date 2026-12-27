@@ -252,6 +252,10 @@ export function EndgameFieldReview() {
                 {group.examples.map((example) => (
                   <div key={example.id} style={{ borderLeft: '2px solid var(--border)', paddingLeft: 10 }}>
                     <div className="muted" style={{ fontSize: 12 }}>{example.id}</div>
+                    <div style={{ width: 'min(100%, 220px)', margin: '8px 0' }}>
+                      <Board fen={example.fen} flip={example.fen.split(' ')[1] === 'b'} compact />
+                    </div>
+                    <div className="muted" style={{ fontSize: 12 }}>{fr ? 'Position orientée du côté au trait' : 'Board oriented from the side-to-move perspective'}</div>
                     {example.playedSan && <div>{fr ? 'Joué' : 'Played'}: <b>{example.playedSan}</b>{example.bestSan ? ` · ${fr ? 'Meilleur' : 'Best'}: ${example.bestSan}` : ''}</div>}
                     {typeof example.lossCp === 'number' && <div className="muted">{fr ? 'Perte estimée' : 'Estimated loss'}: {example.lossCp} cp</div>}
                     <div className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>FEN: {example.fen}</div>
