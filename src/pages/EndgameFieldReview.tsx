@@ -277,6 +277,14 @@ export function EndgameFieldReview() {
                           ? (fr ? `Opposition directe : ${example.evidence.directOpposition.holder === 'white' ? 'Blancs' : 'Noirs'} la détiennent (axe ${example.evidence.directOpposition.axis === 'file' ? 'colonne' : 'rangée'}).` : `Direct opposition: ${example.evidence.directOpposition.holder} holds it (${example.evidence.directOpposition.axis} axis).`)
                           : (fr ? 'Pas d’opposition directe détectée (cela ne couvre pas les oppositions distantes ou diagonales).' : 'No direct opposition detected (distant or diagonal opposition is not covered).')}
                       </div>
+                      {example.evidence.bishopProfile && (
+                        <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                          {fr ? 'Fous blancs' : 'White bishops'}: {example.evidence.bishopProfile.white.count} ({example.evidence.bishopProfile.white.lightSquares} {fr ? 'cases claires' : 'light squares'}, {example.evidence.bishopProfile.white.darkSquares} {fr ? 'cases sombres' : 'dark squares'})
+                          {' · '}{fr ? 'Fous noirs' : 'Black bishops'}: {example.evidence.bishopProfile.black.count} ({example.evidence.bishopProfile.black.lightSquares} {fr ? 'cases claires' : 'light squares'}, {example.evidence.bishopProfile.black.darkSquares} {fr ? 'cases sombres' : 'dark squares'})
+                          {' · '}{fr ? 'Paire de fous' : 'Bishop pair'}: {example.evidence.bishopProfile.white.hasBishopPair ? (fr ? 'blancs' : 'white') : ''}{example.evidence.bishopProfile.white.hasBishopPair && example.evidence.bishopProfile.black.hasBishopPair ? ' / ' : ''}{example.evidence.bishopProfile.black.hasBishopPair ? (fr ? 'noirs' : 'black') : ''}{!example.evidence.bishopProfile.white.hasBishopPair && !example.evidence.bishopProfile.black.hasBishopPair ? (fr ? 'aucune' : 'neither') : ''}
+                          {' · '}{fr ? 'Fous uniques' : 'Single bishops'}: {example.evidence.bishopProfile.singleBishopsOnOppositeColors === true ? (fr ? 'couleurs opposées' : 'opposite colors') : example.evidence.bishopProfile.singleBishopsOnSameColor === true ? (fr ? 'même couleur' : 'same color') : (fr ? 'non applicable' : 'not applicable')}
+                        </div>
+                      )}
                     </div>
                     <div className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>FEN: {example.fen}</div>
                   </div>
@@ -311,6 +319,13 @@ export function EndgameFieldReview() {
             unavailable: fr ? 'Indisponible' : 'Unavailable',
             present: fr ? 'Détectée' : 'Detected',
             'not-detected': fr ? 'Non détectée' : 'Not detected',
+            both: fr ? 'Les deux camps' : 'Both sides',
+            white: fr ? 'Blancs' : 'White',
+            black: fr ? 'Noirs' : 'Black',
+            neither: fr ? 'Aucun camp' : 'Neither side',
+            opposite: fr ? 'Couleurs opposées' : 'Opposite colors',
+            same: fr ? 'Même couleur' : 'Same color',
+            'not-one-each': fr ? 'Pas exactement un fou chacun' : 'Not exactly one bishop each',
           }
           return (
             <details key={group.theme + group.errorKind + group.feature + group.value} style={{ borderTop: '1px solid var(--border)', paddingTop: 8 }}>
