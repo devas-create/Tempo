@@ -69,6 +69,25 @@ try {
   assert.equal(overload.recall, 1)
   assert.equal(overload.f1, 1)
 
+  // Fixtures synthétiques du theme quiet-move.
+  const QUIET_BASE = '3q2k1/5ppp/8/8/8/8/5PPP/2B3K1 w - - 0 1'
+  const ALREADY_HANGING = '3q2k1/5ppp/8/8/6B1/8/5PPP/6K1 w - - 0 1'
+  const quietFixtures = [
+    { id: 'Q1', fen: QUIET_BASE, uci: 'c1g5', expected: ['quiet-move'] },
+    { id: 'Q2', fen: QUIET_BASE, uci: 'h2h3', expected: [] },
+    { id: 'Q3', fen: ALREADY_HANGING, uci: 'h2h3', expected: [] },
+  ]
+  const quietMetrics = evaluateTacticalDetectors(quietFixtures, ['quiet-move'])
+  const quiet = quietMetrics.find((item) => item.theme === 'quiet-move')
+  assert.equal(quiet.tp, 1)
+  assert.equal(quiet.fp, 0)
+  assert.equal(quiet.fn, 0)
+  assert.equal(quiet.tn, 2)
+  assert.equal(quiet.coverage, 3)
+  assert.equal(quiet.precision, 1)
+  assert.equal(quiet.recall, 1)
+  assert.equal(quiet.f1, 1)
+
   console.log('tactical detector eval: all assertions passed')
 } finally {
   await server.close()
