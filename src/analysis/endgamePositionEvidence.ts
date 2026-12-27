@@ -1,4 +1,5 @@
 import { analyzeKingActivity, classifyEndgame, detectDirectOpposition, type EndgameType } from './endgameAnalysis'
+import { analyzeBishopEndgame, type BishopEndgameProfile } from './bishopEndgame'
 
 export interface EndgamePositionEvidence {
   endgameType: EndgameType
@@ -11,6 +12,7 @@ export interface EndgamePositionEvidence {
     white: { square: string; centerDistance: number; legalMoves: number | null }
     black: { square: string; centerDistance: number; legalMoves: number | null }
   }
+  bishopProfile: BishopEndgameProfile | null
   directOpposition: null | {
     holder: 'white' | 'black'
     axis: 'file' | 'rank'
@@ -31,6 +33,7 @@ export function describeEndgamePosition(fen: string): EndgamePositionEvidence | 
   const black = activity.find((king) => king.color === 'black')
   if (!white || !black) return null
   const opposition = detectDirectOpposition(fen)
+  const bishopProfile = classification.type === 'bishop-endgame' ? analyzeBishopEndgame(fen) : null
   return {
     endgameType: classification.type,
     sideToMove: sideToMove === 'w' ? 'white' : 'black',
@@ -39,6 +42,7 @@ export function describeEndgamePosition(fen: string): EndgamePositionEvidence | 
       white: { square: white.square, centerDistance: white.centerDistance, legalMoves: white.legalMoves },
       black: { square: black.square, centerDistance: black.centerDistance, legalMoves: black.legalMoves },
     },
+    bishopProfile,
     directOpposition: opposition ? { holder: opposition.holder, axis: opposition.axis } : null,
   }
 }
