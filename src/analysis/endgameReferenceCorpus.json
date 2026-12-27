@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "purpose": "Deterministic regression fixtures for the current conservative endgame primitives; not a representative chess-position benchmark.",
+  "provenance": "All positions are manually constructed synthetic FEN fixtures. No player games or external puzzle labels are included.",
+  "classification": [
+    {
+      "id": "pawn-basic",
+      "fen": "4k3/8/8/4P3/4K3/8/8/8 b - - 0 1",
+      "expected": "pawn-endgame",
+      "rationale": "Kings and a pawn only."
+    },
+    {
+      "id": "rook-basic",
+      "fen": "4k3/8/8/8/4K3/8/4R3/8 b - - 0 1",
+      "expected": "rook-endgame",
+      "rationale": "A rook is the only non-king piece."
+    },
+    {
+      "id": "bishop-basic",
+      "fen": "4k3/8/8/8/4K3/8/4B3/8 b - - 0 1",
+      "expected": "bishop-endgame",
+      "rationale": "A bishop is the only non-king piece."
+    },
+    {
+      "id": "knight-basic",
+      "fen": "4k3/8/8/8/4K3/8/4N3/8 b - - 0 1",
+      "expected": "knight-endgame",
+      "rationale": "A knight is the only non-king piece."
+    },
+    {
+      "id": "queen-basic",
+      "fen": "4k3/8/8/8/4K3/8/4Q3/8 b - - 0 1",
+      "expected": "queen-endgame",
+      "rationale": "A queen is the only non-king piece."
+    },
+    {
+      "id": "minor-mixed",
+      "fen": "4k3/8/8/8/4K3/8/3BN3/8 b - - 0 1",
+      "expected": "minor-endgame",
+      "rationale": "Only minor pieces remain."
+    },
+    {
+      "id": "major-minor-mixed",
+      "fen": "4k3/8/8/8/4K3/8/4R3/7B b - - 0 1",
+      "expected": null,
+      "rationale": "Mixed rook and bishop material must not be forced into a simple class."
+    },
+    {
+      "id": "invalid-fen",
+      "fen": "not a FEN",
+      "expected": null,
+      "rationale": "Malformed input must return no classification."
+    }
+  ],
+  "opposition": [
+    {
+      "id": "file-opposition-white-to-move",
+      "fen": "8/8/8/8/4k3/8/4K3/8 w - - 0 1",
+      "expected": true,
+      "rationale": "Kings are two squares apart on the e-file."
+    },
+    {
+      "id": "file-opposition-black-to-move",
+      "fen": "8/8/8/8/4k3/8/4K3/8 b - - 0 1",
+      "expected": true,
+      "rationale": "Same direct opposition with the opposite side to move."
+    },
+    {
+      "id": "rank-opposition",
+      "fen": "8/8/8/8/8/8/2k1K3/8 w - - 0 1",
+      "expected": true,
+      "rationale": "Kings are two squares apart on rank two."
+    },
+    {
+      "id": "diagonal-not-opposition",
+      "fen": "8/8/8/8/3k4/8/4K3/8 w - - 0 1",
+      "expected": false,
+      "rationale": "Diagonal opposition is outside the detector's stated scope."
+    },
+    {
+      "id": "distant-not-direct",
+      "fen": "8/8/8/8/4k3/8/8/4K3 w - - 0 1",
+      "expected": false,
+      "rationale": "Kings are on the same file but not immediately opposed."
+    },
+    {
+      "id": "invalid-fen",
+      "fen": "not a FEN",
+      "expected": false,
+      "rationale": "Malformed input must not produce an opposition detection."
+    }
+  ]
+}
