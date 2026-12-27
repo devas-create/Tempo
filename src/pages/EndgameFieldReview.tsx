@@ -1,0 +1,160 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useSettings } from '../SettingsProvider'
+import { Board } from '../components/Board'
+import { buildEndgameFieldCandidates, isValidFieldRationale, mergeFieldReviewCandidates, toExportableFieldRecords, type EndgameFieldCandidate, type FieldReviewLabel } from '../analysis/endgameFieldReview'
+import { loadGames } from '../data/games'
+import { loadEndgameFieldReview, saveEndgameFieldReview } from '../data/endgameFieldReview'
+
+const THEME_LABELS: Record<EndgameFieldCandidate['theme'], { fr: string; en: string }> = {
+  'pawn-endgame': { fr: 'Finale de pions', en: 'Pawn endgame' },
+  'rook-endgame': { fr: 'Finale de tours', en: 'Rook endgame' },
+  'bishop-endgame': { fr: 'Finale de fous', en: 'Bishop endgame' },
+  'knight-endgame': { fr: 'Finale de cavaliers', en: 'Knight endgame' },
+  'queen-endgame': { fr: 'Finale de dames', en: 'Queen endgame' },
+  'minor-endgame': { fr: 'Finale de pièces mineures', en: 'Minor-piece endgame' },
+  opposition: { fr: 'Opposition directe', en: 'Direct opposition' },
+}
+
+export function EndgameFieldReview() {
+  const { s } = useSettings()
+  const fr = s.lang === 'fr'
+  const [items, setItems] = useState<EndgameFieldCandidate[]>(() => loadEndgameFieldReview())
+  const [activeId, setActiveId] = useState('')
+  const [rationale, setRationale] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+
+  const pending = useMemo(() => items.filter((item) => item.reviewStatus === 'pending'), [items])
+  const active = pending.find((item) => item.id === activeId) ?? pending[0]
+  const reviewed = items.filter((item) => item.reviewStatus === 'reviewed').length
+  const gamesWithAnalysis = loadGames().filter((game) => Array.isArray(game.allMoves) && game.allMoves.length > 0).length
+
+  const generate = async () => {
+    setBusy(true)
+    setMessage('')
+    try {
+      const generated = await buildEndgameFieldCandidates(loadGames(), 40)
+      const merged = mergeFieldReviewCandidates(generated, items)
+      await saveEndgameFieldReview(merged)
+      setItems(merged)
+      setActiveId('')
+      setRationale('')
+      setMessage(fr ? `${generated.length} positions candidates prêtes à examiner.` : `${generated.length} candidate positions ready to review.`)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const annotate = async (label: FieldReviewLabel) => {
+    if (!active || !isValidFieldRationale(rationale)) return
+    const updated = items.map((item) => item.id === active.id
+      ? { ...item, label, rationale: rationale.trim(), reviewStatus: 'reviewed' as const, reviewerCount: 1 }
+      : item)
+    setBusy(true)
+    try {
+      await saveEndgameFieldReview(updated)
+      setItems(updated)
+      setActiveId('')
+      setRationale('')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const exportReviewed = () => {
+    const records = toExportableFieldRecords(items)
+    const blob = new Blob([JSON.stringify({ version: 1, records }, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'tempo-endgame-field-review.json'
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <main className="page" style={{ maxWidth: 900 }}>
+      <h1 style={{ fontSize: 32 }}>{fr ? 'Laboratoire des finales réelles' : 'Real-game endgame lab'}</h1>
+      <p className="muted">
+        {fr
+          ? 'Les positions proviennent uniquement des parties Chess.com déjà analysées et conservées sur cet appareil. Rien n’est envoyé automatiquement.'
+          : 'Positions come only from Chess.com games already analysed and stored on this device. Nothing is uploaded automatically.'}
+      </p>
+
+      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <div>
+            <b>{fr ? 'Parties analysées disponibles' : 'Analysed games available'}</b>
+            <div className="muted">{gamesWithAnalysis} · {fr ? 'avec positions détaillées' : 'with move-by-move positions'}</div>
+          </div>
+          <button className="btn" type="button" disabled={busy || gamesWithAnalysis === 0} onClick={generate}>
+            {busy ? (fr ? 'Préparation…' : 'Preparing…') : (fr ? 'Extraire les positions' : 'Extract positions')}
+          </button>
+        </div>
+        <div className="row" style={{ gap: 16, flexWrap: 'wrap' }}>
+          <span>{fr ? 'À examiner' : 'To review'} : <b>{pending.length}</b></span>
+          <span>{fr ? 'Examinées' : 'Reviewed'} : <b>{reviewed}</b></span>
+        </div>
+      </section>
+
+      {active ? (
+        <section className="card" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(260px, .9fr)', gap: 20, alignItems: 'start' }}>
+          <div>
+            <Board fen={active.fen} flip={active.side === 'black'} />
+            <p className="muted" style={{ fontSize: 13, overflowWrap: 'anywhere' }}>FEN : {active.fen}</p>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>
+              <span className="muted">{fr ? 'Thème à vérifier' : 'Theme to review'}</span>
+              <h2 style={{ margin: '4px 0' }}>{THEME_LABELS[active.theme][s.lang]}</h2>
+              <span className="muted">{fr ? 'Demi-coup' : 'Ply'} {active.ply} · {active.side === 'white' ? (fr ? 'Blancs au trait' : 'White to move') : (fr ? 'Noirs au trait' : 'Black to move')}</span>
+            </div>
+            <div className="card" style={{ padding: 12, background: 'var(--raised)' }}>
+              <b>{fr ? 'Prédiction actuelle de Tempo' : 'Current Tempo prediction'}</b>
+              <p style={{ margin: '6px 0 0' }}>{active.detectorPrediction === null
+                ? (fr ? 'Pas de prédiction automatique' : 'No automatic prediction')
+                : active.detectorPrediction ? (fr ? 'Motif détecté' : 'Motif detected') : (fr ? 'Motif non détecté' : 'Motif not detected')}</p>
+            </div>
+            <label htmlFor="field-rationale">{fr ? 'Pourquoi ce diagnostic est-il correct ou incorrect ?' : 'Why is this diagnosis correct or incorrect?'}</label>
+            <textarea id="field-rationale" rows={4} value={rationale} onChange={(event) => setRationale(event.target.value)} placeholder={fr ? 'Décris les éléments concrets de la position…' : 'Describe concrete features of the position…'} />
+            <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <button className="btn" type="button" disabled={busy || !isValidFieldRationale(rationale)} onClick={() => annotate('positive')}>{fr ? 'Présent' : 'Present'}</button>
+              <button className="btn ghost" type="button" disabled={busy || !isValidFieldRationale(rationale)} onClick={() => annotate('negative')}>{fr ? 'Absent' : 'Absent'}</button>
+              <button className="btn ghost" type="button" disabled={busy || !isValidFieldRationale(rationale)} onClick={() => annotate('uncertain')}>{fr ? 'Incertain' : 'Uncertain'}</button>
+            </div>
+            <button className="btn ghost" type="button" disabled={busy} onClick={() => { setActiveId(''); setRationale('') }}>{fr ? 'Passer cette position' : 'Skip this position'}</button>
+          </div>
+        </section>
+      ) : (
+        <section className="card">
+          <p>{fr ? 'Aucune position en attente. Extrais les positions de tes parties analysées pour commencer.' : 'No pending positions. Extract positions from your analysed games to begin.'}</p>
+        </section>
+      )}
+
+      {reviewed > 0 && (
+        <section className="card">
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div>
+              <b>{fr ? 'Annotations enregistrées localement' : 'Annotations saved locally'}</b>
+              <p className="muted" style={{ margin: '4px 0 0' }}>{fr ? 'Elles ont un seul réviseur et ne comptent pas encore dans les métriques de référence.' : 'They have one reviewer and are not yet eligible for reference metrics.'}</p>
+            </div>
+            <button className="btn ghost" type="button" onClick={exportReviewed}>{fr ? 'Exporter les annotations' : 'Export annotations'}</button>
+          </div>
+        </section>
+      )}
+
+      <p className="muted" style={{ fontSize: 13 }}>
+        {fr
+          ? 'Les annotations restent privées sur cet appareil. Une position examinée par une seule personne n’est pas considérée comme une vérité de référence : il faudra une seconde revue indépendante avant de calculer la précision réelle.'
+          : 'Annotations remain private on this device. A position reviewed by one person is not ground truth: an independent second review is required before calculating real accuracy.'}
+      </p>
+      <Link to="/fiabilite" className="btn ghost">{fr ? 'Retour au laboratoire des détecteurs' : 'Back to detector reliability'}</Link>
+      {message && <p role="status" className="muted">{message}</p>}
+    </main>
+  )
+}
