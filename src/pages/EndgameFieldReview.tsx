@@ -4,7 +4,7 @@ import { useSettings } from '../SettingsProvider'
 import { Board } from '../components/Board'
 import { buildEndgameFieldCandidates, isValidFieldRationale, mergeFieldReviewCandidates, toExportableFieldRecords, type EndgameFieldCandidate, type FieldReviewLabel } from '../analysis/endgameFieldReview'
 import { createBlindReviewPacket, importBlindReviewResponse } from '../analysis/endgameBlindReviewExchange'
-import { isEligibleForFieldMetrics, resolveFieldReviewConsensus } from '../analysis/endgameReviewConsensus'
+import { isEligibleForFieldMetrics, resolveFieldReviewConsensus, type FieldAdjudication } from '../analysis/endgameReviewConsensus'
 import { calculateEndgameFieldMetrics } from '../analysis/endgameFieldMetrics'
 import { loadGames } from '../data/games'
 import { loadEndgameFieldReview, saveEndgameFieldReview } from '../data/endgameFieldReview'
@@ -28,9 +28,15 @@ export function EndgameFieldReview() {
   const [rationale, setRationale] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [arbitrationId, setArbitrationId] = useState('')
+  const [arbiterId, setArbiterId] = useState('')
+  const [arbitrationLabel, setArbitrationLabel] = useState<'positive' | 'negative'>('positive')
+  const [arbitrationRationale, setArbitrationRationale] = useState('')
 
   const pending = useMemo(() => items.filter((item) => item.reviewStatus === 'pending' && !skippedIds.includes(item.id)), [items, skippedIds])
   const active = pending.find((item) => item.id === activeId) ?? pending[0]
+  const arbitrationItems = items.filter((item) => (item.independentVotes?.length ?? 0) >= 2 && item.fieldConsensus?.reviewStatus === 'reviewed')
+  const arbitrationActive = arbitrationItems.find((item) => item.id === arbitrationId) ?? arbitrationItems[0]
   const sourceGame = active ? loadGames().find((game) => game.id === active.sourceGameId) : undefined
   const reviewed = items.filter((item) => item.reviewStatus === 'reviewed').length
   const gamesWithAnalysis = loadGames().filter((game) => Array.isArray(game.allMoves) && game.allMoves.length > 0).length
@@ -106,14 +112,44 @@ export function EndgameFieldReview() {
       const updated = items.map((item) => {
         const vote = imported.votesByPosition[item.id]
         if (!vote) return item
-        const votes = [...(item.independentVotes ?? []), vote]
-        const consensus = resolveFieldReviewConsensus(votes)
+        const existingVotes = item.independentVotes ?? []
+        if (existingVotes.some((existing) => existing.reviewerId === vote.reviewerId)) {
+          throw new Error(fr ? `Le réviseur ${vote.reviewerId} a déjà voté pour cette position.` : `Reviewer ${vote.reviewerId} has already voted on this position.`)
+        }
+        const votes = [...existingVotes, vote]
+        const consensus = resolveFieldReviewConsensus(votes, item.fieldAdjudication)
         return { ...item, independentVotes: votes, fieldConsensus: consensus }
       })
       await saveEndgameFieldReview(updated)
       setItems(updated)
       const eligible = updated.filter((item) => item.fieldConsensus && isEligibleForFieldMetrics(item.fieldConsensus)).length
       setMessage(fr ? `Réponse de ${imported.reviewerId} importée. ${eligible} positions disposent maintenant d’un consensus admissible.` : `Response from ${imported.reviewerId} imported. ${eligible} positions now have eligible consensus.`)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const submitAdjudication = async () => {
+    if (!arbitrationActive || !arbiterId.trim() || !isValidFieldRationale(arbitrationRationale)) return
+    const adjudication: FieldAdjudication = {
+      reviewerId: arbiterId.trim(),
+      label: arbitrationLabel,
+      rationale: arbitrationRationale.trim(),
+    }
+    setBusy(true)
+    setMessage('')
+    try {
+      const updated = items.map((item) => item.id === arbitrationActive.id
+        ? { ...item, fieldAdjudication: adjudication, fieldConsensus: resolveFieldReviewConsensus(item.independentVotes ?? [], adjudication) }
+        : item)
+      await saveEndgameFieldReview(updated)
+      setItems(updated)
+      setArbitrationId('')
+      setArbiterId('')
+      setArbitrationRationale('')
+      setMessage(fr ? 'Arbitrage enregistré. La position est admissible aux métriques si le consensus est valide.' : 'Adjudication saved. The position is eligible for metrics if consensus is valid.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error))
     } finally {
@@ -199,6 +235,47 @@ export function EndgameFieldReview() {
         <div className="muted" style={{ fontSize: 13 }}>
           {fr ? 'Consensus indépendant admissible' : 'Eligible independent consensus'} : <b>{items.filter((item) => item.fieldConsensus && isEligibleForFieldMetrics(item.fieldConsensus)).length}</b>
         </div>
+      </section>
+
+      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div>
+          <b>{fr ? 'Arbitrage des désaccords' : 'Disagreement adjudication'}</b>
+          <p className="muted" style={{ margin: '4px 0 0' }}>{fr ? 'Les positions où les réviseurs indépendants divergent restent hors des métriques. Un arbitre distinct peut examiner les avis et trancher.' : 'Positions with conflicting independent reviews stay out of metrics. A separate adjudicator can inspect the votes and decide.'}</p>
+        </div>
+        {arbitrationItems.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>{fr ? 'Aucun désaccord à arbitrer pour le moment.' : 'No disagreements to adjudicate right now.'}</p>
+        ) : (
+          <>
+            <label htmlFor="endgame-arbitration-position">{fr ? 'Position à arbitrer' : 'Position to adjudicate'}</label>
+            <select id="endgame-arbitration-position" value={arbitrationActive?.id ?? ''} onChange={(event) => { setArbitrationId(event.target.value); setArbiterId(''); setArbitrationRationale('') }}>
+              {arbitrationItems.map((item) => <option key={item.id} value={item.id}>{THEME_LABELS[item.theme][s.lang]} · {fr ? 'demi-coup' : 'ply'} {item.ply} · {item.independentVotes?.length ?? 0} {fr ? 'avis' : 'votes'}</option>)}
+            </select>
+            {arbitrationActive && (
+              <>
+                <div style={{ maxWidth: 360 }}><Board fen={arbitrationActive.fen} flip={arbitrationActive.side === 'black'} /></div>
+                <div className="card" style={{ padding: 12, background: 'var(--raised)' }}>
+                  <b>{fr ? 'Avis indépendants' : 'Independent votes'}</b>
+                  {arbitrationActive.independentVotes?.map((vote) => (
+                    <div key={vote.reviewerId} style={{ borderTop: '1px solid var(--border)', paddingTop: 8, marginTop: 8 }}>
+                      <b>{vote.reviewerId} · {vote.label === 'positive' ? (fr ? 'Présent' : 'Present') : vote.label === 'negative' ? (fr ? 'Absent' : 'Absent') : (fr ? 'Incertain' : 'Uncertain')}</b>
+                      <p style={{ margin: '4px 0 0' }}>{vote.rationale}</p>
+                    </div>
+                  ))}
+                </div>
+                <label htmlFor="endgame-arbiter-id">{fr ? 'Identifiant de l’arbitre (distinct des réviseurs)' : 'Adjudicator ID (must differ from reviewers)'}</label>
+                <input id="endgame-arbiter-id" value={arbiterId} onChange={(event) => setArbiterId(event.target.value)} placeholder="arbiter-01" />
+                <label htmlFor="endgame-arbitration-label">{fr ? 'Décision finale' : 'Final decision'}</label>
+                <select id="endgame-arbitration-label" value={arbitrationLabel} onChange={(event) => setArbitrationLabel(event.target.value as 'positive' | 'negative')}>
+                  <option value="positive">{fr ? 'Motif présent' : 'Motif present'}</option>
+                  <option value="negative">{fr ? 'Motif absent' : 'Motif absent'}</option>
+                </select>
+                <label htmlFor="endgame-arbitration-rationale">{fr ? 'Justification de l’arbitrage (20 caractères minimum)' : 'Adjudication rationale (at least 20 characters)'}</label>
+                <textarea id="endgame-arbitration-rationale" rows={4} value={arbitrationRationale} onChange={(event) => setArbitrationRationale(event.target.value)} placeholder={fr ? 'Explique les éléments de la position qui justifient la décision…' : 'Explain the position features supporting the decision…'} />
+                <button className="btn" type="button" disabled={busy || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,39}$/.test(arbiterId.trim()) || !isValidFieldRationale(arbitrationRationale)} onClick={() => void submitAdjudication()}>{fr ? 'Enregistrer l’arbitrage' : 'Save adjudication'}</button>
+              </>
+            )}
+          </>
+        )}
       </section>
 
       {active ? (
