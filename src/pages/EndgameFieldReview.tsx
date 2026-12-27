@@ -29,6 +29,7 @@ export function EndgameFieldReview() {
   const [items, setItems] = useState<EndgameFieldCandidate[]>(() => loadEndgameFieldReview())
   const [activeId, setActiveId] = useState('')
   const [skippedIds, setSkippedIds] = useState<string[]>([])
+  const [themeFilter, setThemeFilter] = useState<'all' | EndgameFieldCandidate['theme']>('all')
   const [rationale, setRationale] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -37,7 +38,12 @@ export function EndgameFieldReview() {
   const [arbitrationLabel, setArbitrationLabel] = useState<'positive' | 'negative'>('positive')
   const [arbitrationRationale, setArbitrationRationale] = useState('')
 
-  const pending = useMemo(() => items.filter((item) => item.reviewStatus === 'pending' && !skippedIds.includes(item.id)), [items, skippedIds])
+  const pending = useMemo(
+    () => items.filter((item) => item.reviewStatus === 'pending'
+      && !skippedIds.includes(item.id)
+      && (themeFilter === 'all' || item.theme === themeFilter)),
+    [items, skippedIds, themeFilter],
+  )
   const active = pending.find((item) => item.id === activeId) ?? pending[0]
   const arbitrationItems = items.filter((item) => (item.independentVotes?.length ?? 0) >= 2 && item.fieldConsensus?.reviewStatus === 'reviewed')
   const arbitrationActive = arbitrationItems.find((item) => item.id === arbitrationId) ?? arbitrationItems[0]
@@ -209,9 +215,22 @@ export function EndgameFieldReview() {
             {busy ? (fr ? 'Préparation…' : 'Preparing…') : (fr ? 'Extraire les positions' : 'Extract positions')}
           </button>
         </div>
-        <div className="row" style={{ gap: 16, flexWrap: 'wrap' }}>
+        <div className="row" style={{ gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
           <span>{fr ? 'À examiner' : 'To review'} : <b>{pending.length}</b></span>
-          <span>{fr ? 'Examinées' : 'Reviewed'} : <b>{reviewed}</b></span>
+          <span>{fr ? 'Examinées' : 'Reviewed'} : <b>{reviewed} / {items.length}</b></span>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+            <span style={{ fontSize: 14 }}>{fr ? 'Filtrer par theme' : 'Filter by theme'}</span>
+            <select
+              value={themeFilter}
+              onChange={(event) => { setThemeFilter(event.target.value as 'all' | EndgameFieldCandidate['theme']); setActiveId('') }}
+              aria-label={fr ? 'Filtrer par theme' : 'Filter by theme'}
+            >
+              <option value="all">{fr ? 'Tous les themes' : 'All themes'}</option>
+              {Object.entries(THEME_LABELS).map(([theme, labels]) => (
+                <option key={theme} value={theme}>{labels[s.lang]}</option>
+              ))}
+            </select>
+          </label>
         </div>
       </section>
 
