@@ -20,6 +20,7 @@ try {
   assert.equal(ordinary.kings.white.legalMoves, null)
   assert.ok(typeof ordinary.kings.black.legalMoves === 'number')
   assert.equal(ordinary.directOpposition, null)
+  assert.equal(ordinary.bishopProfile, null)
 
   const opposition = describeEndgamePosition('8/8/4k3/8/4K3/8/P7/8 w - - 0 1')
   assert.ok(opposition)
@@ -27,9 +28,15 @@ try {
   assert.equal(opposition.kings.white.legalMoves, 5)
   assert.equal(opposition.kings.black.legalMoves, null)
 
+  const bishopEnding = describeEndgamePosition('2b5/8/8/8/8/8/8/2B1K2k w - - 0 1')
+  assert.ok(bishopEnding?.bishopProfile)
+  assert.equal(bishopEnding.bishopProfile.singleBishopsOnOppositeColors, true)
+  assert.equal(bishopEnding.bishopProfile.white.darkSquares, 1)
+  assert.equal(bishopEnding.bishopProfile.black.lightSquares, 1)
+
   assert.equal(describeEndgamePosition('not a fen'), null)
   assert.equal(describeEndgamePosition('8/8/8/8/8/8/8/4K2k w - - 0 1'), null)
-  console.log(JSON.stringify({ label: 'endgame position evidence; synthetic fixtures only', scenarios: 4, validation: 'passed' }, null, 2))
+  console.log(JSON.stringify({ label: 'endgame position evidence; synthetic fixtures only', scenarios: 5, validation: 'passed' }, null, 2))
 } finally {
   await server.close()
 }

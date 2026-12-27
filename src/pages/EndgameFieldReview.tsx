@@ -7,7 +7,7 @@ import { createBlindReviewPacket, importBlindReviewResponse } from '../analysis/
 import { isEligibleForFieldMetrics, resolveFieldReviewConsensus, type FieldAdjudication } from '../analysis/endgameReviewConsensus'
 import { calculateEndgameFieldMetrics } from '../analysis/endgameFieldMetrics'
 import { calculateEndgameFieldErrorAudit } from '../analysis/endgameFieldErrorAudit'
-import { calculateEndgameErrorFeatureBreakdown } from '../analysis/endgameErrorFeatureBreakdown'
+import { calculateEndgameErrorFeatureBreakdown, type EndgameErrorFeature } from '../analysis/endgameErrorFeatureBreakdown'
 import { loadGames } from '../data/games'
 import { loadEndgameFieldReview, saveEndgameFieldReview } from '../data/endgameFieldReview'
 
@@ -277,6 +277,14 @@ export function EndgameFieldReview() {
                           ? (fr ? `Opposition directe : ${example.evidence.directOpposition.holder === 'white' ? 'Blancs' : 'Noirs'} la détiennent (axe ${example.evidence.directOpposition.axis === 'file' ? 'colonne' : 'rangée'}).` : `Direct opposition: ${example.evidence.directOpposition.holder} holds it (${example.evidence.directOpposition.axis} axis).`)
                           : (fr ? 'Pas d’opposition directe détectée (cela ne couvre pas les oppositions distantes ou diagonales).' : 'No direct opposition detected (distant or diagonal opposition is not covered).')}
                       </div>
+                      {example.evidence.bishopProfile && (
+                        <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                          {fr ? 'Fous blancs' : 'White bishops'}: {example.evidence.bishopProfile.white.count} ({example.evidence.bishopProfile.white.lightSquares} {fr ? 'cases claires' : 'light squares'}, {example.evidence.bishopProfile.white.darkSquares} {fr ? 'cases sombres' : 'dark squares'})
+                          {' · '}{fr ? 'Fous noirs' : 'Black bishops'}: {example.evidence.bishopProfile.black.count} ({example.evidence.bishopProfile.black.lightSquares} {fr ? 'cases claires' : 'light squares'}, {example.evidence.bishopProfile.black.darkSquares} {fr ? 'cases sombres' : 'dark squares'})
+                          {' · '}{fr ? 'Paire de fous' : 'Bishop pair'}: {example.evidence.bishopProfile.white.hasBishopPair ? (fr ? 'blancs' : 'white') : ''}{example.evidence.bishopProfile.white.hasBishopPair && example.evidence.bishopProfile.black.hasBishopPair ? ' / ' : ''}{example.evidence.bishopProfile.black.hasBishopPair ? (fr ? 'noirs' : 'black') : ''}{!example.evidence.bishopProfile.white.hasBishopPair && !example.evidence.bishopProfile.black.hasBishopPair ? (fr ? 'aucune' : 'neither') : ''}
+                          {' · '}{fr ? 'Fous uniques' : 'Single bishops'}: {example.evidence.bishopProfile.singleBishopsOnOppositeColors === true ? (fr ? 'couleurs opposées' : 'opposite colors') : example.evidence.bishopProfile.singleBishopsOnSameColor === true ? (fr ? 'même couleur' : 'same color') : (fr ? 'non applicable' : 'not applicable')}
+                        </div>
+                      )}
                     </div>
                     <div className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>FEN: {example.fen}</div>
                   </div>
@@ -291,15 +299,17 @@ export function EndgameFieldReview() {
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div>
           <b>{fr ? 'Signatures descriptives des erreurs' : 'Descriptive error signatures'}</b>
-          <p className="muted" style={{ margin: '4px 0 0' }}>{fr ? 'Ventilation indépendante selon la centralisation relative des rois, la mobilité légale du roi au trait et la présence d’une opposition directe. Ces caractéristiques servent à formuler des hypothèses, pas à prouver une cause.' : 'Independent slices by relative king centralization, legal mobility of the side-to-move king and detected direct opposition. These features help formulate hypotheses; they do not prove a cause.'}</p>
+          <p className="muted" style={{ margin: '4px 0 0' }}>{fr ? 'Ventilation selon la centralisation et la mobilité des rois, l’opposition directe et, dans les finales de fous, les couleurs des cases et la paire de fous. Ces caractéristiques servent à formuler des hypothèses, pas à prouver une cause.' : 'Slices by king centralization and mobility, direct opposition and, in bishop endings, square colors and bishop pairs. These features help formulate hypotheses; they do not prove a cause.'}</p>
         </div>
         {errorFeatureBreakdown.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>{fr ? 'Aucune erreur validée ne permet encore cette analyse.' : 'No validated errors are available for this analysis yet.'}</p>
         ) : errorFeatureBreakdown.map((group) => {
-          const featureLabels = {
+          const featureLabels: Record<EndgameErrorFeature, string> = {
             'king-centralization': fr ? 'Centralisation relative des rois' : 'Relative king centralization',
             'side-to-move-king-mobility': fr ? 'Coups légaux du roi au trait' : 'Legal moves for side-to-move king',
             'direct-opposition': fr ? 'Opposition directe' : 'Direct opposition',
+            'bishop-pair': fr ? 'Paire de fous' : 'Bishop pair',
+            'single-bishop-color-relation': fr ? 'Couleur des fous (un chacun)' : 'Bishop color relation (one each)',
           }
           const valueLabels = {
             'white-closer': fr ? 'Roi blanc plus proche du centre' : 'White king closer to center',
@@ -311,6 +321,13 @@ export function EndgameFieldReview() {
             unavailable: fr ? 'Indisponible' : 'Unavailable',
             present: fr ? 'Détectée' : 'Detected',
             'not-detected': fr ? 'Non détectée' : 'Not detected',
+            both: fr ? 'Les deux camps' : 'Both sides',
+            white: fr ? 'Blancs' : 'White',
+            black: fr ? 'Noirs' : 'Black',
+            neither: fr ? 'Aucun camp' : 'Neither side',
+            opposite: fr ? 'Couleurs opposées' : 'Opposite colors',
+            same: fr ? 'Même couleur' : 'Same color',
+            'not-one-each': fr ? 'Pas exactement un fou chacun' : 'Not exactly one bishop each',
           }
           return (
             <details key={group.theme + group.errorKind + group.feature + group.value} style={{ borderTop: '1px solid var(--border)', paddingTop: 8 }}>

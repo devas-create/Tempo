@@ -7,6 +7,8 @@ export type EndgameErrorFeature =
   | 'king-centralization'
   | 'side-to-move-king-mobility'
   | 'direct-opposition'
+  | 'bishop-pair'
+  | 'single-bishop-color-relation'
 
 export interface EndgameErrorFeatureGroup {
   theme: EndgameFieldCandidate['theme']
@@ -34,11 +36,21 @@ function featureValues(evidence: EndgamePositionEvidence): Array<{ feature: Endg
       : mobility <= 5
         ? '3-5'
         : '6+'
-  return [
+  const values: Array<{ feature: EndgameErrorFeature; value: string }> = [
     { feature: 'king-centralization', value: centralization },
     { feature: 'side-to-move-king-mobility', value: mobilityBand },
     { feature: 'direct-opposition', value: evidence.directOpposition ? 'present' : 'not-detected' },
   ]
+  if (evidence.bishopProfile) {
+    const { white, black, singleBishopsOnOppositeColors, singleBishopsOnSameColor } = evidence.bishopProfile
+    const pairValue = white.hasBishopPair && black.hasBishopPair ? 'both'
+      : white.hasBishopPair ? 'white'
+        : black.hasBishopPair ? 'black' : 'neither'
+    values.push({ feature: 'bishop-pair', value: pairValue })
+    values.push({ feature: 'single-bishop-color-relation', value: singleBishopsOnOppositeColors === true ? 'opposite'
+      : singleBishopsOnSameColor === true ? 'same' : 'not-one-each' })
+  }
+  return values
 }
 
 /**

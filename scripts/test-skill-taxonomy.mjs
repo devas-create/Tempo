@@ -30,7 +30,7 @@ try {
   ]
   const partialEndgames = new Set([
     'pawn-endgame', 'rook-endgame', 'bishop-endgame', 'knight-endgame',
-    'queen-endgame', 'opposition', 'king-activity',
+    'queen-endgame', 'opposition', 'king-activity', 'opposite-colored-bishops',
   ])
   for (const id of expectedEndgames) {
     assert.equal(getSkillTheme(id)?.family, 'endgames', `${id} must be an endgame theme`)

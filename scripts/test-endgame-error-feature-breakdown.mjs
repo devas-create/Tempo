@@ -24,6 +24,7 @@ try {
     { ...base, id: 'correct', detectorPrediction: true, fieldConsensus: consensus('positive') },
     { ...base, id: 'unreviewed', detectorPrediction: true },
     { ...base, id: 'no-prediction', detectorPrediction: null, fieldConsensus: consensus('positive') },
+    { ...base, id: 'bishop-opposite', theme: 'bishop-endgame', fen: '2b5/8/8/8/8/8/8/2B1K2k w - - 0 1', detectorPrediction: true, fieldConsensus: consensus('negative') },
   ]
   const groups = calculateEndgameErrorFeatureBreakdown(records)
   const central = groups.find((group) => group.feature === 'king-centralization' && group.value === 'white-closer' && group.errorKind === 'false-positive')
@@ -31,6 +32,8 @@ try {
   assert.equal(central?.examples[0].id, 'fp-central')
   assert.ok(groups.some((group) => group.feature === 'direct-opposition' && group.value === 'present' && group.errorKind === 'false-negative'))
   assert.ok(groups.some((group) => group.feature === 'side-to-move-king-mobility' && group.errorKind === 'false-positive'))
+  assert.ok(groups.some((group) => group.theme === 'bishop-endgame' && group.feature === 'single-bishop-color-relation' && group.value === 'opposite'))
+  assert.ok(groups.some((group) => group.theme === 'bishop-endgame' && group.feature === 'bishop-pair' && group.value === 'neither'))
   assert.ok(groups.every((group) => group.examples.length <= 2))
   assert.throws(() => calculateEndgameErrorFeatureBreakdown(records, 21), /0 et 20/)
   assert.equal(calculateEndgameErrorFeatureBreakdown(records, 0).every((group) => group.examples.length === 0), true)
