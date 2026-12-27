@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const server = await createServer({
+  configFile: false,
+  server: { middlewareMode: true },
+  appType: 'custom',
+  optimizeDeps: { noDiscovery: true },
+})
+
+// Position où b7a6 offre le fou en a6 : la tour noire a8 peut capturer,
+// et après Rxa6 la tour est attaquée par le pion blanc b5 (moins cher).
+const BASE = 'r5k1/1B3ppp/8/1P6/8/8/5PPP/6K1 w - - 0 1'
+// Même offre mais sans pion b5 : la capture adverse est sûre, pas d'attraction.
+const SAFE_CAPTURE = 'r5k1/1B3ppp/8/8/8/8/5PPP/6K1 w - - 0 1'
+// Miroir des couleurs : b2a3 offre le fou en a3, capturable par a1a3.
+const MIRROR_BASE = '6k1/5ppp/8/8/1p6/8/1b3PPP/R5K1 b - - 0 1'
+
+try {
+  const { detectAttractionAfterMove } = await server.ssrLoadModule('/src/analysis/tacticalAttraction.ts')
+  const { detectSkillDiagnostics, DIAGNOSTIC_THEME_IDS } = await server.ssrLoadModule('/src/analysis/skillDiagnostics.ts')
+  const { getSkillTheme } = await server.ssrLoadModule('/src/analysis/skillTaxonomy.ts')
+
+  const attraction = detectAttractionAfterMove(BASE, 'b7a6')
+  assert.ok(attraction, 'b7a6 doit être une attraction : offre en a6 punissable par a8a6')
+  assert.equal(attraction.square, 'a6')
+  assert.equal(attraction.punishingCapture, 'a8a6')
+  assert.equal(attraction.moveUci, 'b7a6')
+
+  assert.equal(detectAttractionAfterMove(BASE, 'h2h3'), null, 'un coup sans offre ne compte pas')
+  assert.equal(detectAttractionAfterMove(SAFE_CAPTURE, 'b7a6'), null, 'une capture adverse sûre ne compte pas')
+  assert.equal(detectAttractionAfterMove(BASE, 'a1a8'), null, 'coup illégal → null')
+  assert.equal(detectAttractionAfterMove(BASE, undefined), null)
+
+  const mirror = detectAttractionAfterMove(MIRROR_BASE, 'b2a3')
+  assert.ok(mirror, 'miroir : b2a3 doit être une attraction en a3')
+  assert.equal(mirror.square, 'a3')
+  assert.equal(mirror.punishingCapture, 'a1a3')
+
+  // Intégration : le theme est enregistré et compté dans les diagnostics.
+  assert.ok(DIAGNOSTIC_THEME_IDS.includes('attraction'))
+  const game = (fen, uci) => ({
+    id: `g-${uci}`, opponent: 'test', color: 'white',
+    result: 'win', date: '2026-01-01', url: '', timeClass: 'rapid', errors: [],
+    moves: [{ ply: 0, san: 'move', beforeCp: 0, afterCp: 0, fen, bestUci: uci, playedUci: uci }],
+  })
+  const diagnostics = detectSkillDiagnostics([game(BASE, 'b7a6'), game(SAFE_CAPTURE, 'b7a6')])
+  const theme = diagnostics.find((item) => item.themeId === 'attraction')
+  assert.ok(theme, 'le theme attraction doit apparaître dans les diagnostics')
+  assert.equal(theme.found, 1, "seule l'offre punissable compte comme trouvée")
+  assert.equal(theme.missed, 0)
+
+  // Taxonomie : attraction passe de planned à partial.
+  assert.equal(getSkillTheme('attraction')?.availability, 'partial')
+
+  console.log('tactical attraction: all assertions passed')
+} finally {
+  await server.close()
+}
