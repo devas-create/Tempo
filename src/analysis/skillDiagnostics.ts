@@ -297,7 +297,7 @@ function hadOtherWay(move: MoveRecord, id: DiagnosticThemeId): boolean {
 }
 
 /** Motifs que crée un coup (les détecteurs partagent la même position, calculée une seule fois). */
-function themesCreatedBy(fen: string, uci: string): Set<DiagnosticThemeId> {
+export function themesCreatedBy(fen: string, uci: string): Set<DiagnosticThemeId> {
   const themes = new Set<DiagnosticThemeId>()
   if (detectForkAfterMove(fen, uci)) themes.add('fork')
   if (detectDoubleCheckAfterMove(fen, uci)) themes.add('double-check')

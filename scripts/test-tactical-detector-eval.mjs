@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const server = await createServer({
+  configFile: false,
+  server: { middlewareMode: true },
+  appType: 'custom',
+  optimizeDeps: { noDiscovery: true },
+})
+
+const BASE = 'n5k1/1P3ppp/8/8/8/8/5PPP/1RB3K1 w - - 0 1'
+const ALREADY_TRAPPED = 'n5k1/1P3ppp/8/8/5B2/8/5PPP/1R4K1 w - - 0 1'
+const OVERLOAD_BASE = '1n1q1nk1/5ppp/8/8/8/8/5PPP/1RB3K1 w - - 0 1'
+const ALREADY_OVERLOADED = '1n1q1nk1/5ppp/8/8/8/B7/5PPP/1R4K1 w - - 0 1'
+
+try {
+  const { evaluateTacticalDetectors, summarizeCounts } = await server.ssrLoadModule('/src/analysis/tacticalDetectorEval.ts')
+
+  // Calcul des métriques à partir de compteurs arbitraires (validation du calcul).
+  const mixed = summarizeCounts('fork', { tp: 2, fp: 1, fn: 1, tn: 4, coverage: 8 })
+  assert.equal(mixed.precision, 2 / 3)
+  assert.equal(mixed.recall, 2 / 3)
+  assert.equal(mixed.f1, 2 / 3)
+  assert.equal(mixed.coverage, 8)
+
+  const none = summarizeCounts('fork', { tp: 0, fp: 0, fn: 0, tn: 5, coverage: 5 })
+  assert.equal(none.precision, null)
+  assert.equal(none.recall, null)
+  assert.equal(none.f1, null)
+
+  const noExpected = summarizeCounts('fork', { tp: 0, fp: 2, fn: 0, tn: 3, coverage: 5 })
+  assert.equal(noExpected.precision, 0)
+  assert.equal(noExpected.recall, null)
+  assert.equal(noExpected.f1, null)
+
+  const perfect = summarizeCounts('fork', { tp: 1, fp: 0, fn: 0, tn: 0, coverage: 1 })
+  assert.equal(perfect.precision, 1)
+  assert.equal(perfect.recall, 1)
+  assert.equal(perfect.f1, 1)
+
+  // Évaluation sur fixtures synthétiques connues (étiquettes honnêtes).
+  const fixtures = [
+    { id: 'F1', fen: BASE, uci: 'c1f4', expected: ['trapped-piece'] },
+    { id: 'F2', fen: BASE, uci: 'h2h3', expected: [] },
+    { id: 'F3', fen: ALREADY_TRAPPED, uci: 'h2h3', expected: [] },
+    { id: 'F4', fen: OVERLOAD_BASE, uci: 'c1a3', expected: ['overload'] },
+    { id: 'F5', fen: OVERLOAD_BASE, uci: 'h2h3', expected: [] },
+    { id: 'F6', fen: ALREADY_OVERLOADED, uci: 'h2h3', expected: [] },
+  ]
+  const metrics = evaluateTacticalDetectors(fixtures, ['trapped-piece', 'overload'])
+  assert.equal(metrics.length, 2)
+
+  const trapped = metrics.find((item) => item.theme === 'trapped-piece')
+  assert.equal(trapped.tp, 1)
+  assert.equal(trapped.fp, 0)
+  assert.equal(trapped.fn, 0)
+  assert.equal(trapped.tn, 5)
+  assert.equal(trapped.coverage, 6)
+  assert.equal(trapped.precision, 1)
+  assert.equal(trapped.recall, 1)
+  assert.equal(trapped.f1, 1)
+
+  const overload = metrics.find((item) => item.theme === 'overload')
+  assert.equal(overload.tp, 1)
+  assert.equal(overload.fp, 0)
+  assert.equal(overload.fn, 0)
+  assert.equal(overload.tn, 5)
+  assert.equal(overload.precision, 1)
+  assert.equal(overload.recall, 1)
+  assert.equal(overload.f1, 1)
+
+  console.log('tactical detector eval: all assertions passed')
+} finally {
+  await server.close()
+}
