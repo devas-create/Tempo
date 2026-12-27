@@ -77,6 +77,10 @@ try {
   const independentVote = { reviewerId: 'reviewer-b', label: 'positive', rationale: 'The exact position confirms the motif clearly.' }
   const consensus = { reviewStatus: 'adjudicated', label: 'positive', reviewerCount: 2, rationale: 'reviewer-a: first independent review\\nreviewer-b: second independent review' }
   assert.equal(isEndgameFieldCandidate({ ...reviewed, independentVotes: [independentVote], fieldConsensus: consensus }), true)
+  const validAdjudication = { reviewerId: 'arbiter-c', label: 'negative', rationale: 'The exact position disproves the motif for this side to move.' }
+  assert.equal(isEndgameFieldCandidate({ ...reviewed, independentVotes: [independentVote], fieldConsensus: consensus, fieldAdjudication: validAdjudication }), true)
+  assert.equal(isEndgameFieldCandidate({ ...reviewed, independentVotes: [independentVote], fieldAdjudication: { ...validAdjudication, reviewerId: independentVote.reviewerId } }), false)
+  assert.equal(isEndgameFieldCandidate({ ...reviewed, independentVotes: [independentVote, independentVote] }), false)
   assert.equal(isEndgameFieldCandidate({ ...reviewed, independentVotes: [{ ...independentVote, reviewerId: 'bad id' }] }), false)
 
   await assert.rejects(() => buildEndgameFieldCandidates(games, 0), /taille de l’échantillon/)
