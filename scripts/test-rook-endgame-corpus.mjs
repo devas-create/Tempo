@@ -27,7 +27,7 @@ const corpus = [
     id: 'rook-semi-open-file',
     family: 'rook-file-activity-evidence',
     status: 'positive-geometry',
-    fen: '7k/8/8/8/8/8/P7/R3K2R w - - 0 1',
+    fen: '7k/8/p7/8/8/8/8/R3K2R w - - 0 1',
     expected: { whiteRookFiles: ['semi-open', 'open'] },
   },
   {
@@ -42,7 +42,7 @@ const corpus = [
     family: 'philidor-candidate',
     status: 'ambiguous-requires-independent-adjudication',
     fen: '8/8/r7/5k2/8/5K2/4P3/7R w - - 0 1',
-    expected: { whiteRookFiles: ['semi-open'] },
+    expected: { whiteRookFiles: ['open'] },
   },
 ]
 
