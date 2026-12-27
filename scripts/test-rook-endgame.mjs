@@ -28,7 +28,7 @@ try {
   assert.ok(seventhRank)
   assert.equal(seventhRank.white.rooks[0].onSeventhRank, true)
 
-  const blocked = analyzeRookEndgame('7k/8/8/P7/8/p7/8/R3K3 w - - 0 1')
+  const blocked = analyzeRookEndgame('7k/8/p7/P7/8/8/8/R3K3 w - - 0 1')
   assert.ok(blocked)
   assert.deepEqual(blocked.white.passedPawns, [])
   assert.equal(blocked.white.rooks[0].fileStatus, 'closed')
