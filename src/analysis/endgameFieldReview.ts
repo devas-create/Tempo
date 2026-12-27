@@ -209,6 +209,9 @@ export function toExportableFieldRecords(candidates: EndgameFieldCandidate[]) {
       afterCp: item.afterCp,
       lossCp: item.lossCp,
       depth: item.depth,
+      independentVotes: item.independentVotes,
+      fieldConsensus: item.fieldConsensus,
+      fieldAdjudication: item.fieldAdjudication,
     }))
 }
 
