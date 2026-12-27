@@ -14,6 +14,7 @@ export const EVAL_THEMES: { angle: string; id: DiagnosticThemeId; fr: string; en
   { angle: 'promotion', id: 'promotion', fr: 'Promotion', en: 'Promotion' },
   { angle: 'trappedPiece', id: 'trapped-piece', fr: 'Pièce enfermée', en: 'Trapped piece' },
   { angle: 'quietMove', id: 'quiet-move', fr: 'Coup silencieux', en: 'Quiet move' },
+  { angle: 'attraction', id: 'attraction', fr: 'Attraction', en: 'Decoy' },
 ]
 
 /** Motifs que Tempo compterait « manqués » si le joueur ratait la solution de ce puzzle. */

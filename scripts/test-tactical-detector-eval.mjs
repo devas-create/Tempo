@@ -88,6 +88,25 @@ try {
   assert.equal(quiet.recall, 1)
   assert.equal(quiet.f1, 1)
 
+  // Fixtures synthétiques du theme attraction.
+  const ATTRACTION_BASE = 'r5k1/1B3ppp/8/1P6/8/8/5PPP/6K1 w - - 0 1'
+  const SAFE_CAPTURE = 'r5k1/1B3ppp/8/8/8/8/5PPP/6K1 w - - 0 1'
+  const attractionFixtures = [
+    { id: 'A1', fen: ATTRACTION_BASE, uci: 'b7a6', expected: ['attraction'] },
+    { id: 'A2', fen: ATTRACTION_BASE, uci: 'h2h3', expected: [] },
+    { id: 'A3', fen: SAFE_CAPTURE, uci: 'b7a6', expected: [] },
+  ]
+  const attractionMetrics = evaluateTacticalDetectors(attractionFixtures, ['attraction'])
+  const attraction = attractionMetrics.find((item) => item.theme === 'attraction')
+  assert.equal(attraction.tp, 1)
+  assert.equal(attraction.fp, 0)
+  assert.equal(attraction.fn, 0)
+  assert.equal(attraction.tn, 2)
+  assert.equal(attraction.coverage, 3)
+  assert.equal(attraction.precision, 1)
+  assert.equal(attraction.recall, 1)
+  assert.equal(attraction.f1, 1)
+
   console.log('tactical detector eval: all assertions passed')
 } finally {
   await server.close()
