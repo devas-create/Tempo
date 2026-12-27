@@ -60,6 +60,7 @@ try {
   const exported = toExportableFieldRecords(merged)
   assert.equal(exported.length, 1)
   assert.equal(exported[0].reviewerCount, 1)
+  assert.equal(typeof exported[0].detectorPrediction, 'boolean')
   assert.ok(!('sourceGameId' in exported[0]))
   assert.ok(!('opponent' in exported[0]))
   assert.ok(!('gameDate' in exported[0]))
