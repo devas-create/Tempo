@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { detectedInPuzzle, EVAL_THEMES, RELIABILITY_SAMPLE_SIZES } from '../analysis/detectorEval'
 import { fetchNextPuzzle, PuzzleError } from '../data/lichessPuzzles'
@@ -73,6 +74,10 @@ export function Reliability() {
       </p>
 
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>{fr ? 'Valider les finales sur de vraies parties Chess.com' : 'Validate endgames on real Chess.com games'}</span>
+          <Link to="/fiabilite-finales" className="btn ghost">{fr ? 'Ouvrir le laboratoire' : 'Open lab'}</Link>
+        </div>
         <h2 style={{ fontSize: 18, margin: 0 }}>{fr ? 'Thèmes à tester' : 'Themes to test'}</h2>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button className="btn ghost" type="button" disabled={running} onClick={() => setSelected(EVAL_THEMES.map((theme) => theme.id))}>
