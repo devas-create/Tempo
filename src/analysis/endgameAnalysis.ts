@@ -19,8 +19,8 @@ export interface KingActivity {
   square: Square
   /** Manhattan distance to the nearest central square (d4/e4/d5/e5); lower is more central. */
   centerDistance: number
-  /** Number of legal king moves in the current position. */
-  legalMoves: number
+  /** Legal king moves when this king is to move; null for the other king. */
+  legalMoves: number | null
 }
 
 export interface DirectOpposition {
@@ -89,7 +89,9 @@ export function analyzeKingActivity(fen: string): KingActivity[] | null {
     for (const [color, chessColor] of [['white', 'w'], ['black', 'b']] as const) {
       const king = position.board().flat().filter((piece): piece is NonNullable<typeof piece> => piece !== null).find((piece) => piece.type === 'k' && piece.color === chessColor)
       if (!king) return null
-      const legalMoves = position.moves({ square: king.square, verbose: true }).length
+      const legalMoves = position.turn() === chessColor
+        ? position.moves({ square: king.square, verbose: true }).length
+        : null
       result.push({ color, square: king.square, centerDistance: centerDistance(king.square), legalMoves })
     }
     return result
