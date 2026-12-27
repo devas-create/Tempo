@@ -75,7 +75,7 @@ export function Reliability() {
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <h2 style={{ fontSize: 18, margin: 0 }}>{fr ? 'Thèmes à tester' : 'Themes to test'}</h2>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn ghost" type="button" disabled={running} onClick={() => setSelected(EVAL_THEMES.map((theme) => theme.id)}>
+          <button className="btn ghost" type="button" disabled={running} onClick={() => setSelected(EVAL_THEMES.map((theme) => theme.id))}>
             {fr ? 'Tout sélectionner' : 'Select all'}
           </button>
           <button className="btn ghost" type="button" disabled={running} onClick={() => setSelected([])}>
