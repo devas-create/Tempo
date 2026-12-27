@@ -311,6 +311,13 @@ try {
   const mateBlack = themeOf('mate', lineGame({ fen: quiet, bestUci: 'a2a8', playedUci: 'e1d1', bestMate: 2, afterMate: null, color: 'black' }))
   equal(mateBlack.missed, 1, 'le mat manqué se compte aussi avec les Noirs')
 
+  const sacrificeWithoutLine = lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'g5f7', bestPv: sacPv })
+  delete sacrificeWithoutLine.moves[0].bestMate
+  equal(themeOf('sacrifice', sacrificeWithoutLine).gamesObserved, 0,
+    'une partie sans métadonnées de ligne ne doit pas compter dans la couverture sacrifice')
+  const sacrificeWithLine = lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'g5f7', bestPv: sacPv, bestMate: null })
+  equal(themeOf('sacrifice', sacrificeWithLine).gamesObserved, 1,
+    'une partie avec PV et métadonnées de ligne doit compter dans la couverture sacrifice')
   const sacFound = themeOf('sacrifice', lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'g5f7', bestPv: sacPv }))
   equal(sacFound.found, 1, 'jouer le sacrifice de Stockfish doit être compté')
   const sacMissed = themeOf('sacrifice', lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'e1d1', bestPv: sacPv }))

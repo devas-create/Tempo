@@ -114,7 +114,7 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
       item.found += found
       item.missed += missed
       if (found + missed > 0) item.opportunityGames.add(game.id)
-      if (hasDiagnosticCoverage(game)) item.games.add(game.id)
+      if (hasThemeDiagnosticCoverage(game, id)) item.games.add(game.id)
       if (missed > 0) item.missedGames.add(game.id)
     }
   }
@@ -180,11 +180,18 @@ export function skillDiagnosticsPerGame(games: AnalyzedGame[]): GameThemeCounts[
 // (WeakMap : l'entrée disparaît avec la partie, rien à nettoyer.)
 const gameCache = new WeakMap<AnalyzedGame, GameCounts>()
 
-/** Au moins un coup du joueur contient les données nécessaires pour lancer les détecteurs. */
-function hasDiagnosticCoverage(game: AnalyzedGame): boolean {
+/**
+ * Couverture propre à chaque détecteur : une partie ne compte que si au moins
+ * une décision contient les entrées réellement consommées par ce détecteur.
+ * Les sacrifices dépendent d'une PV Stockfish et du marqueur de données de ligne ;
+ * les autres thèmes de ce module sont calculés depuis la position et les coups.
+ */
+function hasThemeDiagnosticCoverage(game: AnalyzedGame, theme: DiagnosticThemeId): boolean {
   return (game.moves ?? []).some((move) => {
     if (!move.fen || !move.bestUci) return false
-    return Boolean(move.playedUci ?? sanToUci(move))
+    if (!Boolean(move.playedUci ?? sanToUci(move))) return false
+    if (theme === 'sacrifice') return hasLineData(move) && Array.isArray(move.bestPv) && move.bestPv.length >= 3
+    return true
   })
 }
 
