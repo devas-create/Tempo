@@ -311,7 +311,8 @@ try {
   const mateBlack = themeOf('mate', lineGame({ fen: quiet, bestUci: 'a2a8', playedUci: 'e1d1', bestMate: 2, afterMate: null, color: 'black' }))
   equal(mateBlack.missed, 1, 'le mat manqué se compte aussi avec les Noirs')
 
-  const sacrificeWithoutLine = lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'g5f7', bestPv: sacPv, bestMate: undefined })
+  const sacrificeWithoutLine = lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'g5f7', bestPv: sacPv })
+  delete sacrificeWithoutLine.moves[0].bestMate
   equal(themeOf('sacrifice', sacrificeWithoutLine).gamesObserved, 0,
     'une partie sans métadonnées de ligne ne doit pas compter dans la couverture sacrifice')
   const sacrificeWithLine = lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'g5f7', bestPv: sacPv, bestMate: null })
