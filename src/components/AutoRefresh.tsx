@@ -29,7 +29,7 @@ export function AutoRefresh() {
       await markAutoChecked()
       try {
         // Toutes les cadences : la mise à jour auto ne se limite pas aux rapides.
-        const recent = await fetchRecentGames(s.pseudo, 15, ['rapid', 'blitz', 'bullet'])
+        const recent = await fetchRecentGames(s.pseudo, 15, ['rapid', 'blitz', 'bullet'], { maxMonths: 3 })
         if (cancelled) return
         const known = new Set(loadGames().map((game) => game.id))
         const fresh = recent.filter((game) => !known.has(game.url)).slice(0, AUTO_REFRESH_MAX_GAMES)
@@ -44,8 +44,11 @@ export function AutoRefresh() {
           try {
             analyzed.push(await analyzeGame(engine, game, myColor, () => {}))
           } catch {
-            // Un moteur bloqué ou un PGN invalide arrête la passe silencieuse sans casser l'app.
-            break
+            // Une partie illisible ne doit pas bloquer les suivantes ; le moteur est relancé au cas où.
+            engine.terminate()
+            if (cancelled) return
+            engine = new StockfishEngine()
+            await engine.init()
           }
         }
         if (cancelled || analyzed.length === 0) return

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
-import { fetchRecentGames, type TimeClass } from '../chess/chesscom'
+import { fetchHistory, fetchRecentGames, type TimeClass } from '../chess/chesscom'
 import { StockfishEngine } from '../engine/stockfish'
 import { analyzeGame, reusableAnalysis } from '../analysis/analyze'
 import { loadGames, saveGamesAndWait, type AnalyzedGame } from '../data/games'
@@ -21,6 +21,9 @@ export function Import() {
   const [progress, setProgress] = useState({ game: 1, total: 0, ply: 0, plyCount: 0 })
   const [failures, setFailures] = useState<AnalysisFailure[]>([])
   const [fatalError, setFatalError] = useState('')
+  const [missing, setMissing] = useState<string[]>([])
+  const [history, setHistory] = useState<{ done: number; total: number; counts?: Record<string, number> } | null>(null)
+  const [historyError, setHistoryError] = useState(false)
   const engineRef = useRef<StockfishEngine | null>(null)
   const cancelledRef = useRef(false)
 
@@ -33,7 +36,31 @@ export function Import() {
     }
   }, [])
 
-  const busy = phase === 'fetching' || phase === 'analyzing'
+  const syncing = history !== null && !history.counts
+  const busy = phase === 'fetching' || phase === 'analyzing' || syncing
+
+  const syncHistory = async () => {
+    const name = pseudo.trim()
+    if (!name || busy) return
+    set({ pseudo: name })
+    setMissing([])
+    setHistoryError(false)
+    setHistory({ done: 0, total: 0 })
+    try {
+      const result = await fetchHistory(name, {
+        onProgress: (done, total) => { if (!cancelledRef.current) setHistory({ done, total }) },
+      })
+      if (cancelledRef.current) return
+      const counts: Record<string, number> = {}
+      for (const game of result.games) counts[game.time_class] = (counts[game.time_class] ?? 0) + 1
+      setMissing(result.missing)
+      setHistory({ done: 1, total: 1, counts })
+    } catch {
+      if (cancelledRef.current) return
+      setHistory(null)
+      setHistoryError(true)
+    }
+  }
 
   const start = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -43,12 +70,17 @@ export function Import() {
     setDone([])
     setFailures([])
     setFatalError('')
+    setHistory(null)
+    setHistoryError(false)
+    setMissing([])
     setPhase('fetching')
     try {
       // Le bilan de référence de Tempo est basé sur les parties rapides.
-      const games = await fetchRecentGames(name, count, cadence)
+      let gaps: string[] = []
+      const games = await fetchRecentGames(name, count, cadence, { onMissing: (months) => { gaps = months } })
       // La requête réseau n'est pas annulable : ne jamais démarrer Stockfish après démontage.
       if (cancelledRef.current) return
+      setMissing(gaps)
       if (games.length === 0) throw new Error(`no ${cadence} games found`)
       setPhase('analyzing')
       setProgress({ game: 1, total: games.length, ply: 0, plyCount: 0 })
@@ -107,8 +139,10 @@ export function Import() {
       if (analyzed.length > 0) await saveGamesAndWait(analyzed)
       if (cancelledRef.current) return
       setFailures(failed)
-      if (failed.length === 0) navigate('/bilan')
-      else setPhase('error')
+      // Avec des mois manquants, on reste ici pour le dire avant d'ouvrir le bilan.
+      if (failed.length > 0) setPhase('error')
+      else if (gaps.length > 0) setPhase('idle')
+      else navigate('/bilan')
     } catch (error) {
       engineRef.current?.terminate()
       engineRef.current = null
@@ -126,7 +160,7 @@ export function Import() {
       <h1 style={{ fontSize: 36 }}>{t('import.title')}</h1>
       <p className="muted">{t('import.sub')}</p>
 
-      {busy ? (
+      {busy && !syncing ? (
         <>
           <section className="card" style={{ padding: '8px 28px', display: 'flex', flexDirection: 'column' }}>
             <Step state="done" title={t('import.s1')} sub={t('import.s1done')} />
@@ -166,8 +200,24 @@ export function Import() {
               <button type="button" key={n} aria-pressed={count === n} onClick={() => setCount(n)} style={{ padding: '12px 14px' }}>{n}</button>
             ))}
           </span>
-          <button className="btn" type="submit">{t('import.start')}</button>
+          <button className="btn" type="submit" disabled={syncing}>{t('import.start')}</button>
+          <button className="btn ghost" type="button" disabled={syncing} onClick={syncHistory}>{t('import.history')}</button>
         </form>
+      )}
+
+      {history && (
+        <p role="status" className="muted">
+          {history.counts
+            ? t('import.historyDone').replace('{n}', String(Object.values(history.counts).reduce((a, b) => a + b, 0)))
+              + Object.entries(history.counts).map(([tc, n]) => ` · ${tc} ${n}`).join('')
+            : t('import.historyBusy').replace('{n}', String(history.done)).replace('{total}', String(history.total || '…'))}
+        </p>
+      )}
+      {historyError && <p style={{ color: 'var(--bad)' }}>{t('import.historyError')}</p>}
+      {missing.length > 0 && (
+        <p role="alert" style={{ color: 'var(--bad)', overflowWrap: 'anywhere' }}>
+          {t('import.missing').replace('{n}', String(missing.length))} {missing.join(', ')}
+        </p>
       )}
 
       {phase === 'error' && (

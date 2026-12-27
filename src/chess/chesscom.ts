@@ -1,3 +1,5 @@
+import { isMonthSettled, monthCache, type MonthCache } from '../data/monthCache'
+
 export interface ChessComProfile {
   avatar?: string
   name?: string
@@ -12,6 +14,9 @@ export interface ChessComGame {
   pgn: string
   end_time: number
   time_class: string
+  /** « chess » pour les échecs standard ; sinon une variante. */
+  rules?: string
+  rated?: boolean
   white: { username: string; result: string; rating?: number }
   black: { username: string; result: string; rating?: number }
 }
@@ -64,68 +69,139 @@ function isChessComGame(value: unknown): value is ChessComGame {
     && player(game.black)
 }
 
-export async function fetchRecentGames(
-  pseudo: string,
-  count: number,
-  timeClass: TimeClass | TimeClass[] = 'rapid',
-): Promise<ChessComGame[]> {
-  const normalizedUser = pseudo.trim().toLowerCase()
-  if (!normalizedUser) throw new Error('Chess.com username is required')
-  if (!Number.isSafeInteger(count) || count < 1) throw new Error('Game count must be a positive integer')
-  const classes = Array.isArray(timeClass) ? timeClass : [timeClass]
-  if (classes.length === 0) throw new Error('At least one time class is required')
+/** Les variantes (960, etc.) et les parties lancées d'une position imposée fausseraient les statistiques. */
+function isStandardGame(game: ChessComGame): boolean {
+  return (game.rules ?? 'chess') === 'chess' && !game.pgn.includes('[SetUp "1"]')
+}
 
-  const user = encodeURIComponent(normalizedUser)
-  const archivesRes = await fetch(`https://api.chess.com/pub/player/${user}/games/archives`)
-  if (!archivesRes.ok) throw new Error(`chess.com archives: HTTP ${archivesRes.status}`)
-  const archivePayload: unknown = await archivesRes.json()
-  const archives = archivePayload && typeof archivePayload === 'object'
-    ? (archivePayload as { archives?: unknown }).archives
+export interface FetchOptions {
+  cache?: MonthCache
+  /** Attente avant les deux nouvelles tentatives, en millisecondes. */
+  retryDelayMs?: number
+  /** Ne consulte que les mois les plus récents. */
+  maxMonths?: number
+  /** Mois qui n'ont pas pu être téléchargés : les résultats sont alors incomplets. */
+  onMissing?: (months: string[]) => void
+  onProgress?: (done: number, total: number) => void
+}
+
+/** Coupure réseau, limite de débit et erreur serveur sont souvent passagères : trois essais. */
+async function fetchWithRetry(url: string, delayMs: number): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url)
+      if (attempt === 3 || (response.status !== 429 && !(response.status >= 500))) return response
+    } catch (error) {
+      if (attempt === 3) throw error
+    }
+    await new Promise((resolve) => setTimeout(resolve, delayMs * attempt))
+  }
+}
+
+async function fetchArchives(user: string, delayMs: number): Promise<string[]> {
+  const response = await fetchWithRetry(`https://api.chess.com/pub/player/${user}/games/archives`, delayMs)
+  if (!response.ok) throw new Error(`chess.com archives: HTTP ${response.status}`)
+  const payload: unknown = await response.json()
+  const archives = payload && typeof payload === 'object'
+    ? (payload as { archives?: unknown }).archives
     : undefined
   if (!Array.isArray(archives) || !archives.every((archive) => typeof archive === 'string')) {
     throw new Error('chess.com archives: invalid response')
   }
+  return archives
+}
+
+/**
+ * Parties standard du joueur pour un mois. `complete: false` signale un téléchargement
+ * raté ; on rend alors la dernière copie connue, s'il y en a une.
+ */
+async function fetchMonth(
+  url: string,
+  normalizedUser: string,
+  cache: MonthCache,
+  delayMs: number,
+): Promise<{ games: ChessComGame[]; complete: boolean }> {
+  const cached = await cache.get(url)
+  if (cached && isMonthSettled(url, cached.fetchedAt)) return { games: cached.games, complete: true }
+  try {
+    const response = await fetchWithRetry(url, delayMs)
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const payload: unknown = await response.json()
+    const list = payload && typeof payload === 'object' ? (payload as { games?: unknown }).games : undefined
+    if (!Array.isArray(list)) throw new Error('invalid month')
+    const games = list.filter((candidate): candidate is ChessComGame => isChessComGame(candidate)
+      && isStandardGame(candidate)
+      && (candidate.white.username.trim().toLowerCase() === normalizedUser
+        || candidate.black.username.trim().toLowerCase() === normalizedUser))
+    await cache.put({ url, fetchedAt: Date.now(), games })
+    return { games, complete: true }
+  } catch {
+    return { games: cached?.games ?? [], complete: false }
+  }
+}
+
+const chronological = (a: ChessComGame, b: ChessComGame) => a.end_time - b.end_time || a.url.localeCompare(b.url)
+const monthLabel = (url: string) => url.split('/').slice(-2).join('/')
+
+function normalizeUser(pseudo: string): string {
+  const user = pseudo.trim().toLowerCase()
+  if (!user) throw new Error('Chess.com username is required')
+  return user
+}
+
+export async function fetchRecentGames(
+  pseudo: string,
+  count: number,
+  timeClass: TimeClass | TimeClass[] = 'rapid',
+  options: FetchOptions = {},
+): Promise<ChessComGame[]> {
+  const normalizedUser = normalizeUser(pseudo)
+  if (!Number.isSafeInteger(count) || count < 1) throw new Error('Game count must be a positive integer')
+  const classes = Array.isArray(timeClass) ? timeClass : [timeClass]
+  if (classes.length === 0) throw new Error('At least one time class is required')
+
+  const { cache = monthCache, retryDelayMs = 500, maxMonths = Infinity } = options
+  const archives = await fetchArchives(encodeURIComponent(normalizedUser), retryDelayMs)
 
   // Une réserve par cadence : chaque cadence demandée a droit à son quota de parties.
   const collected = new Map<string, Map<string, ChessComGame>>()
   for (const tc of classes) collected.set(tc, new Map())
   const full = () => [...collected.values()].every((bucket) => bucket.size >= count)
 
-  for (let i = archives.length - 1; i >= 0; i--) {
+  const missing: string[] = []
+  const oldest = Math.max(0, archives.length - maxMonths)
+  for (let i = archives.length - 1; i >= oldest; i--) {
     if (full()) break
-    let response: Response
-    try {
-      response = await fetch(archives[i])
-    } catch {
-      continue
-    }
-    if (!response.ok) continue
-
-    let monthly: unknown
-    try {
-      monthly = await response.json()
-    } catch {
-      continue
-    }
-    const games = monthly && typeof monthly === 'object'
-      ? (monthly as { games?: unknown }).games
-      : undefined
-    if (!Array.isArray(games)) continue
-
-    for (const candidate of games) {
-      if (!isChessComGame(candidate) || !collected.has(candidate.time_class)) continue
-      const isPlayer = candidate.white.username.trim().toLowerCase() === normalizedUser
-        || candidate.black.username.trim().toLowerCase() === normalizedUser
-      if (!isPlayer) continue
-      collected.get(candidate.time_class)!.set(candidate.url, candidate)
-    }
+    const month = await fetchMonth(archives[i], normalizedUser, cache, retryDelayMs)
+    if (!month.complete) missing.push(monthLabel(archives[i]))
+    for (const game of month.games) collected.get(game.time_class)?.set(game.url, game)
   }
+  options.onMissing?.(missing)
 
-  const all = [...collected.values()]
-    .flatMap((bucket) => {
-      const sorted = [...bucket.values()].sort((a, b) => a.end_time - b.end_time || a.url.localeCompare(b.url))
-      return sorted.slice(-count)
-    })
-    .sort((a, b) => a.end_time - b.end_time || a.url.localeCompare(b.url))
-  return all
+  return [...collected.values()]
+    .flatMap((bucket) => [...bucket.values()].sort(chronological).slice(-count))
+    .sort(chronological)
+}
+
+export interface GameHistory {
+  /** Toutes les parties standard, de la plus ancienne à la plus récente. */
+  games: ChessComGame[]
+  missing: string[]
+}
+
+/** Tout l'historique du joueur. Les mois terminés déjà en cache ne sont pas retéléchargés. */
+export async function fetchHistory(pseudo: string, options: FetchOptions = {}): Promise<GameHistory> {
+  const normalizedUser = normalizeUser(pseudo)
+  const { cache = monthCache, retryDelayMs = 500 } = options
+  const archives = await fetchArchives(encodeURIComponent(normalizedUser), retryDelayMs)
+  const games = new Map<string, ChessComGame>()
+  const missing: string[] = []
+  // En série : l'API Chess.com peut refuser les requêtes parallèles.
+  for (const [index, url] of archives.entries()) {
+    const month = await fetchMonth(url, normalizedUser, cache, retryDelayMs)
+    if (!month.complete) missing.push(monthLabel(url))
+    for (const game of month.games) games.set(game.url, game)
+    options.onProgress?.(index + 1, archives.length)
+  }
+  return { games: [...games.values()].sort(chronological), missing }
 }

@@ -7,6 +7,7 @@ import { type BoardTheme, type Theme, type Tone } from '../settings'
 import type { MsgKey } from '../i18n'
 import { getStorageStatus, removeItems, subscribeStorageStatus, type StorageStatus } from '../data/storage'
 import { GAMES_KEY } from '../data/games'
+import { monthCache } from '../data/monthCache'
 import { TRAINING_KEY } from '../data/trainingProgress'
 import { BOT_GAMES_KEY } from '../data/botGames'
 import { createBackup, restoreBackup } from '../data/backup'
@@ -171,6 +172,7 @@ export function SettingsPage() {
           <button className="btn ghost" style={{ color: 'var(--bad)', borderColor: 'var(--bad)' }}
             onClick={async () => {
               // Ne supprimer que les données Tempo, pas celles des autres applications du même site.
+              await monthCache.clear()
               await removeItems([GAMES_KEY, TRAINING_KEY, BOT_GAMES_KEY])
               try {
                 localStorage.removeItem('tempo.settings')
