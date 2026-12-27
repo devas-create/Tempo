@@ -344,6 +344,12 @@ try {
   })
   const forkFound = (g) => diagnostics.detectSkillDiagnostics([g]).find((d) => d.themeId === 'fork').found
   check(themes.detectForkAfterMove(forkFen, 'e5f7'), 'la position de test doit contenir une fourchette')
+  equal(forkFound(forkGame(300, 'e5f8')), 0, 'un meilleur coup illégal ne doit jamais produire de motif trouvé')
+  const illegalPlayedFork = forkGame(300, 'e5f7')
+  illegalPlayedFork.moves[0].playedUci = 'e5f8'
+  equal(forkFound(illegalPlayedFork), 0, 'un coup joué illégal ne doit jamais produire de motif trouvé')
+  equal(diagnostics.detectSkillDiagnostics([illegalPlayedFork]).find((d) => d.themeId === 'fork').missed, 0,
+    'un coup joué illégal ne doit jamais produire de motif manqué')
   equal(forkFound(forkGame(300, 'e5f7')), 1, 'le coup de Stockfish compte comme trouvé')
   equal(forkFound(forkGame(280, 'e1e2')), 1, 'un coup presque aussi bon compte comme trouvé')
   equal(forkFound(forkGame(-500, 'e1e2')), 0, 'une fourchette perdante ne compte pas')
