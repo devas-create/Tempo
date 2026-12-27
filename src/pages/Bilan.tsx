@@ -360,6 +360,9 @@ export function Bilan() {
             <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
               {s.lang === 'fr' ? 'Médiane par partie : ' : 'Median per game: '}
               {metrics.decisionQuality.medianGameLossWp === null ? '—' : metrics.decisionQuality.medianGameLossWp.toFixed(1).replace('.', s.lang === 'fr' ? ',' : '.') + ' pts'}
+              {' · '}{metrics.decisionQuality.meanGameLossWpInterval
+                ? `IC 95 % [${metrics.decisionQuality.meanGameLossWpInterval.lower.toFixed(1)} ; ${metrics.decisionQuality.meanGameLossWpInterval.upper.toFixed(1)}] · ${metrics.decisionQuality.meanGameLossWpInterval.games} ${s.lang === 'fr' ? 'parties' : 'games'}`
+                : (s.lang === 'fr' ? 'IC 95 % indisponible (< 20 parties exploitables)' : '95% CI unavailable (< 20 usable games)')}
             </span>
           </div>
           <div className="ranking-row">
@@ -372,15 +375,18 @@ export function Bilan() {
             </span>
           </div>
           {([
-            ['blunders', s.lang === 'fr' ? 'Gaffes / 100 décisions' : 'Blunders / 100 decisions', metrics.decisionQuality.blunders, metrics.decisionQuality.blundersPer100Decisions],
-            ['mistakes', s.lang === 'fr' ? 'Erreurs / 100 décisions' : 'Mistakes / 100 decisions', metrics.decisionQuality.mistakes, metrics.decisionQuality.mistakesPer100Decisions],
-            ['inaccuracies', s.lang === 'fr' ? 'Imprécisions / 100 décisions' : 'Inaccuracies / 100 decisions', metrics.decisionQuality.inaccuracies, metrics.decisionQuality.inaccuraciesPer100Decisions],
-          ] as const).map(([key, label, count, rate]) => (
+            ['blunders', s.lang === 'fr' ? 'Gaffes / 100 décisions' : 'Blunders / 100 decisions', metrics.decisionQuality.blunders, metrics.decisionQuality.blundersPer100Decisions, metrics.decisionQuality.blundersPer100DecisionsInterval],
+            ['mistakes', s.lang === 'fr' ? 'Erreurs / 100 décisions' : 'Mistakes / 100 decisions', metrics.decisionQuality.mistakes, metrics.decisionQuality.mistakesPer100Decisions, metrics.decisionQuality.mistakesPer100DecisionsInterval],
+            ['inaccuracies', s.lang === 'fr' ? 'Imprécisions / 100 décisions' : 'Inaccuracies / 100 decisions', metrics.decisionQuality.inaccuracies, metrics.decisionQuality.inaccuraciesPer100Decisions, metrics.decisionQuality.inaccuraciesPer100DecisionsInterval],
+          ] as const).map(([key, label, count, rate, interval]) => (
             <div className="ranking-row" key={key}>
               <span className="ranking-name">{label}</span>
               <span className="mono strong">{rate === null ? '—' : rate.toFixed(1).replace('.', s.lang === 'fr' ? ',' : '.')}</span>
               <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
                 {count} {s.lang === 'fr' ? 'observée(s)' : 'observed'}
+                {' · '}{interval
+                  ? `IC 95 % [${interval.lower.toFixed(1)} ; ${interval.upper.toFixed(1)}] · ${interval.games} ${s.lang === 'fr' ? 'parties' : 'games'}`
+                  : (s.lang === 'fr' ? 'IC 95 % indisponible (< 20 parties exploitables)' : '95% CI unavailable (< 20 usable games)')}
               </span>
             </div>
           ))}
