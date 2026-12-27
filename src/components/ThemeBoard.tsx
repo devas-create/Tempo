@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { biggestLeak, buildThemeBoard, ERROR_DROP, type GroupKey, type SituationRow } from '../analysis/themeBoard'
-import { getSkillTheme } from '../analysis/skillTaxonomy'
+import { getSkillTheme, skillFamilies } from '../analysis/skillTaxonomy'
 import type { AnalyzedGame } from '../data/games'
 
 const TEXT = {
@@ -13,7 +13,8 @@ const TEXT = {
     noLeak: 'Aucune situation ne ressort nettement de ta moyenne.',
     weak: 'Plus d’erreurs que d’habitude', strong: 'Mieux que d’habitude', normal: 'Dans ta moyenne', unknown: 'Pas assez de coups',
     errors: '{errors} erreurs sur {moves} coups', see: 'Revoir des positions', against: 'contre', move: 'coup',
-    motifs: 'Motifs tactiques : trouvés sur occasions', motifsHelp: 'Indications : la détection ne voit pas tout et peut se tromper.',
+    families: 'Par famille de jeu', familyDetail: '{found} occasions bien jouées · {missed} manquées · {games} parties · {themes} motifs suivis', familyHelp: 'Ces compteurs regroupent uniquement les motifs actuellement détectés. Un coup peut compter dans plusieurs motifs ; une famille absente n’est pas encore mesurée.',
+    motifs: 'Détail des motifs détectés', motifsHelp: 'Indications : la détection ne voit pas tout et peut se tromper.',
     help: `Erreur sérieuse : au moins ${ERROR_DROP} points de chances de gain perdus. Chaque ligne est comparée à tes autres coups.`,
     groups: { endgame: 'Finales', toFind: 'Quand le meilleur coup est…', position: 'Selon la position' } as Record<GroupKey, string>,
     keys: {
@@ -29,7 +30,8 @@ const TEXT = {
     noLeak: 'No situation clearly stands out from your average.',
     weak: 'More errors than usual', strong: 'Better than usual', normal: 'Around your average', unknown: 'Not enough moves',
     errors: '{errors} errors in {moves} moves', see: 'Review positions', against: 'vs', move: 'move',
-    motifs: 'Tactical motifs: found out of chances', motifsHelp: 'Indications only: detection does not see everything and can be wrong.',
+    families: 'By skill family', familyDetail: '{found} opportunities played well · {missed} missed · {games} games · {themes} tracked motifs', familyHelp: 'These counts include only motifs currently detected. One move may count in multiple motifs; a missing family is not measured yet.',
+    motifs: 'Detected motif details', motifsHelp: 'Indications only: detection does not see everything and can be wrong.',
     help: `Serious error: at least ${ERROR_DROP} points of winning chances lost. Each row is compared with your other moves.`,
     groups: { endgame: 'Endgames', toFind: 'When the best move is…', position: 'By position' } as Record<GroupKey, string>,
     keys: {
@@ -108,6 +110,26 @@ export function ThemeBoard({ games }: { games: AnalyzedGame[] }) {
               </div>
             )
           })}
+          {board.families.length > 0 && (
+            <div>
+              <h3 style={{ fontSize: 15, marginBottom: 4 }}>{tx.families}</h3>
+              {board.families.map((family) => {
+                const definition = skillFamilies.find((item) => item.id === family.id)
+                return (
+                  <div key={family.id} style={{ borderTop: '1px solid var(--line)', padding: '8px 0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                      <b>{definition?.label[s.lang] ?? family.id}</b>
+                      <span className="mono">{family.found} / {family.opportunities}</span>
+                    </div>
+                    <div className="muted" style={{ fontSize: 13 }}>
+                      {fill(tx.familyDetail, { found: family.found, missed: family.missed, games: family.gamesWithOpportunities, themes: family.themes.length })}
+                    </div>
+                  </div>
+                )
+              })}
+              <p className="muted" style={{ fontSize: 13 }}>{tx.familyHelp}</p>
+            </div>
+          )}
           {board.motifs.length > 0 && (
             <div>
               <h3 style={{ fontSize: 15, marginBottom: 4 }}>{tx.motifs}</h3>

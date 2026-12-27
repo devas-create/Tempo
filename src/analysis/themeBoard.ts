@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js'
 import { winPercent } from './winPercent'
-import { detectSkillDiagnostics, missedPositions, type DiagnosticThemeId } from './skillDiagnostics'
+import { detectSkillDiagnostics, missedPositions, skillDiagnosticsPerGame, type DiagnosticThemeId, type SkillDiagnostic, type GameThemeCounts } from './skillDiagnostics'
+import { getSkillTheme, skillFamilies, type SkillFamily } from './skillTaxonomy'
 import type { AnalyzedGame, MoveRecord } from '../data/games'
 
 /**
@@ -47,12 +48,43 @@ export interface MotifRow {
   examples: { gameId: string; ply: number; opponent: string }[]
 }
 
+export interface FamilyRow {
+  id: SkillFamily
+  found: number
+  missed: number
+  opportunities: number
+  gamesWithOpportunities: number
+  themes: { id: DiagnosticThemeId; found: number; missed: number }[]
+}
+
 export interface ThemeBoard {
   games: number
   moves: number
   errors: number
   situations: SituationRow[]
+  families: FamilyRow[]
   motifs: MotifRow[]
+}
+
+/**
+ * Regroupe les motifs déjà détectés par famille pédagogique.
+ * Les compteurs sont des occurrences de motifs, pas des coups uniques : un même
+ * coup peut créer plusieurs motifs. Les familles sans détecteur actif restent absentes.
+ */
+export function aggregateFamilyDiagnostics(diagnostics: SkillDiagnostic[], perGame: GameThemeCounts[]): FamilyRow[] {
+  return skillFamilies.map((family): FamilyRow => {
+    const themes = diagnostics
+      .filter((item) => item.themeId !== 'hanging-piece' && getSkillTheme(item.themeId)?.family === family.id && item.opportunities > 0)
+      .map((item) => ({ id: item.themeId, found: item.found, missed: item.missed }))
+    const ids = new Set(themes.map((theme) => theme.id))
+    const gamesWithOpportunities = perGame.filter((game) =>
+      [...Object.entries(game.found), ...Object.entries(game.missed)]
+        .some(([id, count]) => Boolean(count) && ids.has(id as DiagnosticThemeId)),
+    ).length
+    const found = themes.reduce((sum, theme) => sum + theme.found, 0)
+    const missed = themes.reduce((sum, theme) => sum + theme.missed, 0)
+    return { id: family.id, found, missed, opportunities: found + missed, gamesWithOpportunities, themes }
+  }).filter((family) => family.opportunities > 0)
 }
 
 export const SITUATIONS: [key: string, group: GroupKey][] = [
@@ -140,7 +172,10 @@ export function buildThemeBoard(games: AnalyzedGame[]): ThemeBoard {
     }
   }).filter((row) => row.moves > 0)
 
-  const motifs = detectSkillDiagnostics(ordered)
+  const diagnostics = detectSkillDiagnostics(ordered)
+  const perGame = skillDiagnosticsPerGame(ordered)
+  const families = aggregateFamilyDiagnostics(diagnostics, perGame)
+  const motifs = diagnostics
     .filter((item) => item.themeId !== 'hanging-piece' && item.opportunities > 0)
     .map((item): MotifRow => ({
       id: item.themeId,
@@ -150,7 +185,7 @@ export function buildThemeBoard(games: AnalyzedGame[]): ThemeBoard {
     }))
     .sort((a, b) => b.missed - a.missed || b.found - a.found)
 
-  return { games: ordered.length, moves, errors, situations, motifs }
+  return { games: ordered.length, moves, errors, situations, families, motifs }
 }
 
 /** La situation où le plus d'erreurs en trop sont commises, s'il y en a une de nette. */
