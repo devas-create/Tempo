@@ -18,6 +18,15 @@ export interface EndgameFieldCandidate {
   reviewerCount: number
   /** Sortie du détecteur avant annotation humaine ; null si aucun détecteur n'existe. */
   detectorPrediction: boolean | null
+  /** Coup joué dans la position (notation et UCI), lorsqu'il est disponible. */
+  playedSan?: string
+  playedUci?: string
+  bestSan?: string
+  bestUci?: string
+  beforeCp?: number
+  afterCp?: number
+  lossCp?: number
+  depth?: number
   /** Référence privée vers la partie locale ; exclue des exports. */
   sourceGameId: string
   opponent: string
@@ -56,6 +65,14 @@ function candidate(
     reviewStatus: 'pending',
     reviewerCount: 0,
     detectorPrediction,
+    playedSan: move.san,
+    playedUci: move.playedUci,
+    bestSan: move.bestSan,
+    bestUci: move.bestUci,
+    beforeCp: move.beforeCp,
+    afterCp: move.afterCp,
+    lossCp: move.lossCp,
+    depth: move.depth,
     sourceGameId: game.id,
     opponent: game.opponent,
     gameDate: game.date,
@@ -75,50 +92,78 @@ export async function buildEndgameFieldCandidates(
     throw new Error('La taille de l’échantillon doit être comprise entre 1 et 500 par thème.')
   }
 
+  // Collect broadly first: stopping at the cap would bias the sample toward
+  // recent games and whichever prediction happens to occur most often.
   const buckets = new Map<string, EndgameFieldCandidate[]>()
-  const perGame = new Map<string, number>()
   const orderedGames = [...games].sort((a, b) => b.date.localeCompare(a.date))
 
   for (const game of orderedGames) {
     if (!Array.isArray(game.allMoves) || game.allMoves.length === 0) continue
-    const gameFingerprint = await fingerprint(`${game.id}\u0000${game.url}`)
+    const gameFingerprint = await fingerprint(`${game.id}\\u0000${game.url}`)
     const seenInGame = new Set<string>()
 
     for (const move of game.allMoves) {
       if (!move || typeof move.fen !== 'string' || !Number.isInteger(move.ply)) continue
       const classification = classifyEndgame(move.fen)
       if (!classification) continue
-      const positionKey = move.fen
 
       for (const theme of ENDGAME_TYPES) {
+        const dedupeKey = `${theme}:${move.fen}`
+        if (seenInGame.has(dedupeKey)) continue
         const bucket = buckets.get(theme) ?? []
-        const gameThemeKey = `${game.id}:${theme}`
-        const countForGame = perGame.get(gameThemeKey) ?? 0
-        const dedupeKey = `${theme}:${positionKey}`
-        if (bucket.length >= maxPerTheme || countForGame >= 3 || seenInGame.has(dedupeKey)) continue
         bucket.push(candidate(game, move, gameFingerprint, theme, classification.type === theme))
         buckets.set(theme, bucket)
-        perGame.set(gameThemeKey, countForGame + 1)
         seenInGame.add(dedupeKey)
       }
 
       if (classification.type === 'pawn-endgame') {
         const theme = 'opposition'
-        const bucket = buckets.get(theme) ?? []
-        const gameThemeKey = `${game.id}:${theme}`
-        const countForGame = perGame.get(gameThemeKey) ?? 0
-        const dedupeKey = `${theme}:${positionKey}`
-        if (bucket.length < maxPerTheme && countForGame < 3 && !seenInGame.has(dedupeKey)) {
+        const dedupeKey = `${theme}:${move.fen}`
+        if (!seenInGame.has(dedupeKey)) {
+          const bucket = buckets.get(theme) ?? []
           bucket.push(candidate(game, move, gameFingerprint, theme, detectDirectOpposition(move.fen) !== null))
           buckets.set(theme, bucket)
-          perGame.set(gameThemeKey, countForGame + 1)
           seenInGame.add(dedupeKey)
         }
       }
     }
   }
 
-  return [...buckets.values()].flat()
+  // Deterministic, approximately balanced sampling with at most three
+  // positions per source game and theme.
+  const selected: EndgameFieldCandidate[] = []
+  for (const candidates of buckets.values()) {
+    const ordered = [...candidates].sort((a, b) => a.id.localeCompare(b.id))
+    const positives = ordered.filter((item) => item.detectorPrediction === true)
+    const negatives = ordered.filter((item) => item.detectorPrediction === false)
+    const targetPerClass = Math.ceil(maxPerTheme / 2)
+    const chosen: EndgameFieldCandidate[] = []
+    const countsByGame = new Map<string, number>()
+    const chosenIds = new Set<string>()
+
+    const take = (pool: EndgameFieldCandidate[], limit: number) => {
+      let taken = 0
+      for (const item of pool) {
+        if (chosen.length >= maxPerTheme || taken >= limit) break
+        const count = countsByGame.get(item.gameFingerprint) ?? 0
+        if (count >= 3 || chosenIds.has(item.id)) continue
+        chosen.push(item)
+        chosenIds.add(item.id)
+        countsByGame.set(item.gameFingerprint, count + 1)
+        taken += 1
+      }
+    }
+
+    take(positives, targetPerClass)
+    take(negatives, targetPerClass)
+    if (chosen.length < maxPerTheme) {
+      take(positives.filter((item) => !chosenIds.has(item.id)), maxPerTheme)
+      take(negatives.filter((item) => !chosenIds.has(item.id)), maxPerTheme)
+    }
+    selected.push(...chosen)
+  }
+
+  return selected
 }
 
 export function mergeFieldReviewCandidates(
@@ -126,7 +171,11 @@ export function mergeFieldReviewCandidates(
   saved: EndgameFieldCandidate[],
 ): EndgameFieldCandidate[] {
   const savedById = new Map(saved.map((item) => [item.id, item]))
-  return generated.map((item) => savedById.get(item.id) ?? item)
+  const generatedIds = new Set(generated.map((item) => item.id))
+  const refreshed = generated.map((item) => savedById.get(item.id) ?? item)
+  // Preserve reviewed positions even when a later bounded extraction omits them.
+  const retained = saved.filter((item) => !generatedIds.has(item.id))
+  return [...refreshed, ...retained]
 }
 
 export function toExportableFieldRecords(candidates: EndgameFieldCandidate[]) {
@@ -145,6 +194,14 @@ export function toExportableFieldRecords(candidates: EndgameFieldCandidate[]) {
       reviewStatus: 'reviewed' as const,
       reviewerCount: item.reviewerCount,
       detectorPrediction: item.detectorPrediction,
+      playedSan: item.playedSan,
+      playedUci: item.playedUci,
+      bestSan: item.bestSan,
+      bestUci: item.bestUci,
+      beforeCp: item.beforeCp,
+      afterCp: item.afterCp,
+      lossCp: item.lossCp,
+      depth: item.depth,
     }))
 }
 
@@ -170,6 +227,14 @@ export function isEndgameFieldCandidate(value: unknown): value is EndgameFieldCa
     && Number.isInteger(item.reviewerCount) && (item.reviewerCount ?? -1) >= 0
     && (item.reviewStatus !== 'reviewed' || item.reviewerCount === 1)
     && (item.detectorPrediction === null || typeof item.detectorPrediction === 'boolean')
+    && (item.playedSan === undefined || typeof item.playedSan === 'string')
+    && (item.playedUci === undefined || typeof item.playedUci === 'string')
+    && (item.bestSan === undefined || typeof item.bestSan === 'string')
+    && (item.bestUci === undefined || typeof item.bestUci === 'string')
+    && (item.beforeCp === undefined || typeof item.beforeCp === 'number')
+    && (item.afterCp === undefined || typeof item.afterCp === 'number')
+    && (item.lossCp === undefined || typeof item.lossCp === 'number')
+    && (item.depth === undefined || typeof item.depth === 'number')
     && typeof item.sourceGameId === 'string'
     && typeof item.opponent === 'string'
     && typeof item.gameDate === 'string'
