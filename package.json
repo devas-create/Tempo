@@ -23,7 +23,7 @@
     "test:endgame-error-feature-breakdown": "node scripts/test-endgame-error-feature-breakdown.mjs",
     "test:bishop-endgame": "node scripts/test-bishop-endgame.mjs",
     "test:rook-endgame": "node scripts/test-rook-endgame.mjs",
-    "test:metrics-v2": "node scripts/test-metrics-v2.mjs"
+    "test:metrics-v2": "node scripts/test-metrics-v2.mjs" && node scripts/test-metrics-v2-bootstrap.mjs
   },
   "dependencies": {
     "chess.js": "^1.4.0",
