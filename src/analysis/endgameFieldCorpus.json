@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "purpose": "Schema-checked, manually reviewed Chess.com endgame-position annotations. This file intentionally starts empty.",
+  "records": []
+}
