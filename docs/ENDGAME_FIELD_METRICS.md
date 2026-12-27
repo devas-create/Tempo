@@ -24,3 +24,10 @@ Les résultats sont séparés par thème ; aucun score global ne mélange des fa
 Le corpus est local à l'appareil et peut être petit, déséquilibré ou biaisé par les parties analysées et le processus de sélection. Les chiffres sont descriptifs du corpus validé courant, pas une estimation représentative de la performance sur toutes les parties Chess.com. Il faudra accumuler des positions diverses, auditer les erreurs et contrôler les doublons/parties sources avant toute affirmation générale.
 
 Les tests automatisés utilisent des fixtures synthétiques de matrice de confusion. Ils vérifient les calculs et les règles d'exclusion ; ils ne constituent pas une mesure empirique de la qualité des détecteurs.
+
+
+## Audit descriptif des erreurs
+
+Le laboratoire présente séparément les faux positifs et les faux négatifs validés, ventilés par thème, profil matériel (pions seuls, tours, fous, cavaliers, dame présente, combinaisons) et camp au trait. Chaque groupe conserve jusqu'à trois exemples locaux avec FEN et, si disponibles, coup joué, meilleur coup moteur et perte estimée. Les identifiants affichés sont ceux des candidats locaux ; les exports de revue continuent d'exclure les URL, pseudonymes et identifiants privés de partie.
+
+Cette ventilation est un outil de triage pour choisir les positions à inspecter. Elle ne permet pas, à elle seule, d'affirmer la cause d'une erreur : les groupes peuvent être petits, corrélés entre eux et biaisés par la sélection des parties ou des positions. Il faut examiner les positions et documenter les mécanismes avant de modifier un détecteur. Les tests de ce module utilisent exclusivement des fixtures synthétiques et ne constituent pas une mesure de performance réelle.
