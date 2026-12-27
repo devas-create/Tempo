@@ -254,6 +254,24 @@ export function EndgameFieldReview() {
                     <div className="muted" style={{ fontSize: 12 }}>{example.id}</div>
                     {example.playedSan && <div>{fr ? 'Joué' : 'Played'}: <b>{example.playedSan}</b>{example.bestSan ? ` · ${fr ? 'Meilleur' : 'Best'}: ${example.bestSan}` : ''}</div>}
                     {typeof example.lossCp === 'number' && <div className="muted">{fr ? 'Perte estimée' : 'Estimated loss'}: {example.lossCp} cp</div>}
+                    <div className="card" style={{ padding: 10, margin: '8px 0', background: 'var(--raised)' }}>
+                      <b>{fr ? 'Faits observables dans la position' : 'Observable position facts'}</b>
+                      <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                        {fr ? 'Matériel Blanc' : 'White material'}: P {example.evidence.material.white.p} · C {example.evidence.material.white.n} · F {example.evidence.material.white.b} · T {example.evidence.material.white.r} · D {example.evidence.material.white.q}
+                        {' · '}{fr ? 'Noir' : 'Black'}: P {example.evidence.material.black.p} · C {example.evidence.material.black.n} · F {example.evidence.material.black.b} · T {example.evidence.material.black.r} · D {example.evidence.material.black.q}
+                      </div>
+                      <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                        {fr ? 'Roi blanc' : 'White king'} {example.evidence.kings.white.square} · {fr ? 'distance au centre' : 'center distance'} {example.evidence.kings.white.centerDistance} · {fr ? 'coups légaux' : 'legal moves'} {example.evidence.kings.white.legalMoves ?? '—'}
+                      </div>
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {fr ? 'Roi noir' : 'Black king'} {example.evidence.kings.black.square} · {fr ? 'distance au centre' : 'center distance'} {example.evidence.kings.black.centerDistance} · {fr ? 'coups légaux' : 'legal moves'} {example.evidence.kings.black.legalMoves ?? '—'}
+                      </div>
+                      <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                        {example.evidence.directOpposition
+                          ? (fr ? `Opposition directe : ${example.evidence.directOpposition.holder === 'white' ? 'Blancs' : 'Noirs'} la détiennent (axe ${example.evidence.directOpposition.axis === 'file' ? 'colonne' : 'rangée'}).` : `Direct opposition: ${example.evidence.directOpposition.holder} holds it (${example.evidence.directOpposition.axis} axis).`)
+                          : (fr ? 'Pas d’opposition directe détectée (cela ne couvre pas les oppositions distantes ou diagonales).' : 'No direct opposition detected (distant or diagonal opposition is not covered).')}
+                      </div>
+                    </div>
                     <div className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>FEN: {example.fen}</div>
                   </div>
                 ))}
