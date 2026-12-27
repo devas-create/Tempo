@@ -6,7 +6,7 @@ const server = await createServer({ configFile: false, server: { middlewareMode:
 try {
   const { classifyEndgame, analyzeKingActivity, detectDirectOpposition } = await server.ssrLoadModule('/src/analysis/endgameAnalysis.ts')
 
-  const pawn = '8/8/8/8/3k4/8/4K3/8 w - - 0 1'
+  const pawn = '8/8/8/8/3k4/8/P3K3/8 w - - 0 1'
   const rook = '8/8/8/8/3k4/8/4K2R/8 w - - 0 1'
   const bishop = '8/8/8/8/3k4/8/4K2B/8 w - - 0 1'
   const knight = '8/8/8/8/3k4/8/4K2N/8 w - - 0 1'
