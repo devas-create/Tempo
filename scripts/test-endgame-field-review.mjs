@@ -14,6 +14,7 @@ try {
     mergeFieldReviewCandidates,
     toExportableFieldRecords,
     isValidFieldRationale,
+    isEndgameFieldCandidate,
   } = await server.ssrLoadModule('/src/analysis/endgameFieldReview.ts')
 
   const games = [
@@ -73,6 +74,10 @@ try {
   assert.ok(!('gameDate' in exported[0]))
   assert.equal(isValidFieldRationale('Too short'), false)
   assert.equal(isValidFieldRationale('This explains the chess position in sufficient detail.'), true)
+  const independentVote = { reviewerId: 'reviewer-b', label: 'positive', rationale: 'The exact position confirms the motif clearly.' }
+  const consensus = { reviewStatus: 'adjudicated', label: 'positive', reviewerCount: 2, rationale: 'reviewer-a: first independent review\\nreviewer-b: second independent review' }
+  assert.equal(isEndgameFieldCandidate({ ...reviewed, independentVotes: [independentVote], fieldConsensus: consensus }), true)
+  assert.equal(isEndgameFieldCandidate({ ...reviewed, independentVotes: [{ ...independentVote, reviewerId: 'bad id' }] }), false)
 
   await assert.rejects(() => buildEndgameFieldCandidates(games, 0), /taille de l’échantillon/)
   console.log(JSON.stringify({

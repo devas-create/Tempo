@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { Board } from '../components/Board'
 import { buildEndgameFieldCandidates, isValidFieldRationale, mergeFieldReviewCandidates, toExportableFieldRecords, type EndgameFieldCandidate, type FieldReviewLabel } from '../analysis/endgameFieldReview'
+import { createBlindReviewPacket, importBlindReviewResponse } from '../analysis/endgameBlindReviewExchange'
+import { isEligibleForFieldMetrics, resolveFieldReviewConsensus } from '../analysis/endgameReviewConsensus'
 import { loadGames } from '../data/games'
 import { loadEndgameFieldReview, saveEndgameFieldReview } from '../data/endgameFieldReview'
 
@@ -69,6 +71,53 @@ export function EndgameFieldReview() {
     }
   }
 
+  const exportBlindPacket = () => {
+    try {
+      const candidates = items.filter((item) => item.reviewStatus === 'pending' || item.reviewStatus === 'reviewed')
+      const packetId = `tempo-${Date.now()}`
+      const packet = createBlindReviewPacket(candidates, packetId)
+      localStorage.setItem('tempo.endgame-blind-review-packet', JSON.stringify(packet))
+      const blob = new Blob([JSON.stringify(packet, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `tempo-blind-endgame-review-${packetId}.json`
+      anchor.click()
+      URL.revokeObjectURL(url)
+      setMessage(fr ? `Dossier aveugle exporté : ${packet.positions.length} positions. Conserve ce dossier pour importer les réponses.` : `Blind packet exported: ${packet.positions.length} positions. Keep this packet to import responses.`)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  const importBlindResponse = async (file?: File) => {
+    if (!file) return
+    setBusy(true)
+    setMessage('')
+    try {
+      const packetText = localStorage.getItem('tempo.endgame-blind-review-packet')
+      if (!packetText) throw new Error(fr ? 'Aucun dossier aveugle local. Exporte d’abord le dossier sur cet appareil.' : 'No local blind packet. Export the packet on this device first.')
+      const packet = JSON.parse(packetText)
+      const response = JSON.parse(await file.text())
+      const imported = importBlindReviewResponse(packet, response)
+      const updated = items.map((item) => {
+        const vote = imported.votesByPosition[item.id]
+        if (!vote) return item
+        const votes = [...(item.independentVotes ?? []), vote]
+        const consensus = resolveFieldReviewConsensus(votes)
+        return { ...item, independentVotes: votes, fieldConsensus: consensus }
+      })
+      await saveEndgameFieldReview(updated)
+      setItems(updated)
+      const eligible = updated.filter((item) => item.fieldConsensus && isEligibleForFieldMetrics(item.fieldConsensus)).length
+      setMessage(fr ? `Réponse de ${imported.reviewerId} importée. ${eligible} positions disposent maintenant d’un consensus admissible.` : `Response from ${imported.reviewerId} imported. ${eligible} positions now have eligible consensus.`)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const exportReviewed = () => {
     const records = toExportableFieldRecords(items)
     const blob = new Blob([JSON.stringify({ version: 1, records }, null, 2)], { type: 'application/json' })
@@ -102,6 +151,21 @@ export function EndgameFieldReview() {
         <div className="row" style={{ gap: 16, flexWrap: 'wrap' }}>
           <span>{fr ? 'À examiner' : 'To review'} : <b>{pending.length}</b></span>
           <span>{fr ? 'Examinées' : 'Reviewed'} : <b>{reviewed}</b></span>
+        </div>
+      </section>
+
+      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <b>{fr ? 'Revue indépendante à l’aveugle' : 'Blind independent review'}</b>
+        <p className="muted" style={{ margin: 0 }}>{fr ? 'Exporte un dossier sans prédictions ni annotations antérieures, puis importe les réponses des réviseurs. Les votes sont conservés localement.' : 'Export a packet without predictions or prior annotations, then import reviewers’ responses. Votes are stored locally.'}</p>
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <button className="btn" type="button" disabled={busy || items.length === 0} onClick={exportBlindPacket}>{fr ? 'Exporter un dossier aveugle' : 'Export blind packet'}</button>
+          <label className="btn ghost" style={{ cursor: busy ? 'wait' : 'pointer' }}>
+            {fr ? 'Importer une réponse JSON' : 'Import JSON response'}
+            <input type="file" accept="application/json,.json" disabled={busy} style={{ display: 'none' }} onChange={(event) => { void importBlindResponse(event.target.files?.[0]); event.currentTarget.value = '' }} />
+          </label>
+        </div>
+        <div className="muted" style={{ fontSize: 13 }}>
+          {fr ? 'Consensus indépendant admissible' : 'Eligible independent consensus'} : <b>{items.filter((item) => item.fieldConsensus && isEligibleForFieldMetrics(item.fieldConsensus)).length}</b>
         </div>
       </section>
 
