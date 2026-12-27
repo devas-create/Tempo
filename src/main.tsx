@@ -20,6 +20,7 @@ const Concepts = lazy(() => import('./pages/Concepts').then((m) => ({ default: m
 const Concept = lazy(() => import('./pages/Concept').then((m) => ({ default: m.Concept })))
 const Analyse = lazy(() => import('./pages/Analyse').then((m) => ({ default: m.Analyse })))
 const Reliability = lazy(() => import('./pages/Reliability').then((m) => ({ default: m.Reliability })))
+const EndgameFieldReview = lazy(() => import('./pages/EndgameFieldReview').then((m) => ({ default: m.EndgameFieldReview })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const StatisticsGuide = lazy(() => import('./pages/StatisticsGuide').then((m) => ({ default: m.StatisticsGuide })))
 
@@ -49,6 +50,7 @@ const router = createHashRouter([
       { path: '/concepts/:slug', element: <Concept /> },
       { path: '/ouvertures', element: <Openings /> },
       { path: '/fiabilite', element: <Reliability /> },
+      { path: '/fiabilite-finales', element: <EndgameFieldReview /> },
       { path: '/reglages', element: <SettingsPage /> },
     ],
   },
