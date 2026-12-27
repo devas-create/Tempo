@@ -5,6 +5,7 @@ import { Board } from '../components/Board'
 import { buildEndgameFieldCandidates, isValidFieldRationale, mergeFieldReviewCandidates, toExportableFieldRecords, type EndgameFieldCandidate, type FieldReviewLabel } from '../analysis/endgameFieldReview'
 import { createBlindReviewPacket, importBlindReviewResponse } from '../analysis/endgameBlindReviewExchange'
 import { isEligibleForFieldMetrics, resolveFieldReviewConsensus } from '../analysis/endgameReviewConsensus'
+import { calculateEndgameFieldMetrics } from '../analysis/endgameFieldMetrics'
 import { loadGames } from '../data/games'
 import { loadEndgameFieldReview, saveEndgameFieldReview } from '../data/endgameFieldReview'
 
@@ -33,6 +34,8 @@ export function EndgameFieldReview() {
   const sourceGame = active ? loadGames().find((game) => game.id === active.sourceGameId) : undefined
   const reviewed = items.filter((item) => item.reviewStatus === 'reviewed').length
   const gamesWithAnalysis = loadGames().filter((game) => Array.isArray(game.allMoves) && game.allMoves.length > 0).length
+  const fieldMetrics = calculateEndgameFieldMetrics(items)
+  const formatRate = (value: number | null) => value === null ? '—' : `${(value * 100).toFixed(1)} %`
 
   const generate = async () => {
     setBusy(true)
@@ -152,6 +155,35 @@ export function EndgameFieldReview() {
           <span>{fr ? 'À examiner' : 'To review'} : <b>{pending.length}</b></span>
           <span>{fr ? 'Examinées' : 'Reviewed'} : <b>{reviewed}</b></span>
         </div>
+      </section>
+
+      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div>
+          <b>{fr ? 'Mesures de fiabilité sur références validées' : 'Reliability metrics on validated references'}</b>
+          <p className="muted" style={{ margin: '4px 0 0' }}>{fr ? 'Seules les positions avec deux réviseurs indépendants en accord, ou un arbitrage valide, entrent dans ces calculs. Les avis incertains, seuls ou sans prédiction sont exclus.' : 'Only positions with two agreeing independent reviewers, or valid adjudication, enter these calculations. Uncertain, single-reviewer or prediction-less records are excluded.'}</p>
+        </div>
+        {fieldMetrics.length === 0 ? (
+          <p className="muted">{fr ? 'Aucune position de finale disponible.' : 'No endgame positions available.'}</p>
+        ) : fieldMetrics.map((metric) => (
+          <div key={metric.theme} style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+            <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <b>{THEME_LABELS[metric.theme][s.lang]}</b>
+              <span className="muted">{fr ? 'Références admissibles' : 'Eligible references'} : {metric.eligible}</span>
+            </div>
+            <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginTop: 6 }}>
+              <span>{fr ? 'Précision' : 'Precision'} : <b>{formatRate(metric.precision)}</b></span>
+              <span>{fr ? 'Rappel' : 'Recall'} : <b>{formatRate(metric.recall)}</b></span>
+              <span>{fr ? 'Spécificité' : 'Specificity'} : <b>{formatRate(metric.specificity)}</b></span>
+              <span>F1 : <b>{formatRate(metric.f1)}</b></span>
+            </div>
+            <div className="muted" style={{ fontSize: 13, marginTop: 5 }}>
+              TP {metric.truePositive} · FP {metric.falsePositive} · FN {metric.falseNegative} · TN {metric.trueNegative}
+              {' · '}{fr ? 'Sans prédiction' : 'No prediction'} {metric.excludedNoPrediction}
+              {' · '}{fr ? 'Non validées' : 'Not validated'} {metric.pendingOrUnadjudicated}
+            </div>
+          </div>
+        ))}
+        <p className="muted" style={{ fontSize: 12, margin: 0 }}>{fr ? 'Ces résultats décrivent uniquement le corpus local actuellement validé. Ils ne sont pas représentatifs de toutes les parties Chess.com tant que l’échantillon n’est pas assez large et diversifié.' : 'These results describe only the currently validated local corpus. They are not representative of all Chess.com games until the sample is sufficiently large and diverse.'}</p>
       </section>
 
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
