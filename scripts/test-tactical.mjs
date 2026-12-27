@@ -148,6 +148,10 @@ try {
   const noPattern = makeGame('no-pattern', 'a1b1', ['a1b1', 'b6a6'], 'a1b1')
   equal(getForkDiagnostic([noPattern]).gamesObserved, 1, 'une partie analysée sans motif détecté reste dans la couverture')
   equal(getForkDiagnostic([{ ...makeGame('no-data', 'a1b1'), moves: [] }]).gamesObserved, 0, 'une partie sans décision exploitable ne gonfle pas la couverture')
+  equal(getForkDiagnostic([makeGame('illegal-best', 'a1b1', validPv, 'c3c8')]).gamesObserved, 0,
+    'un meilleur coup illégal ne doit pas compter dans la couverture')
+  equal(getForkDiagnostic([makeGame('illegal-played', 'a1b8')]).gamesObserved, 0,
+    'un coup joué illégal ne doit pas compter dans la couverture')
   const resultChanged = { ...makeGame('result-changed', 'a1b1'), result: 'win' }
   equal(getForkDiagnostic([resultChanged]).missed, 1, 'le résultat final ne modifie pas les occasions détectées')
   equal(getForkDiagnostic([makeGame('valid', 'a1b1')]).missed, 1, 'une PV légale et alignée doit permettre de compter une occasion manquée')
@@ -318,6 +322,9 @@ try {
   const sacrificeWithLine = lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'g5f7', bestPv: sacPv, bestMate: null })
   equal(themeOf('sacrifice', sacrificeWithLine).gamesObserved, 1,
     'une partie avec PV et métadonnées de ligne doit compter dans la couverture sacrifice')
+  const sacrificeWithBrokenPv = lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'g5f7', bestPv: ['g5f7', 'e8f7', 'zz'], bestMate: null })
+  equal(themeOf('sacrifice', sacrificeWithBrokenPv).gamesObserved, 0,
+    'une PV sacrifice illégale ne doit pas compter dans la couverture')
   const sacFound = themeOf('sacrifice', lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'g5f7', bestPv: sacPv }))
   equal(sacFound.found, 1, 'jouer le sacrifice de Stockfish doit être compté')
   const sacMissed = themeOf('sacrifice', lineGame({ fen: sacPosition, bestUci: 'g5f7', playedUci: 'e1d1', bestPv: sacPv }))
