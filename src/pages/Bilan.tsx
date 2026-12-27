@@ -340,6 +340,53 @@ export function Bilan() {
         </div>
       </section>
 
+      <section className="card" aria-labelledby="decision-quality-v2-title">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <h2 id="decision-quality-v2-title" className="section-title">
+            {s.lang === 'fr' ? 'Qualité des décisions · V2' : 'Decision quality · V2'}
+          </h2>
+          <span className="muted" style={{ fontSize: 13 }}>
+            {s.lang === 'fr'
+              ? 'Mesures descriptives sur les parties récentes. Chaque partie pèse autant dans la perte moyenne ; les erreurs sont rapportées aux décisions évaluées.'
+              : 'Descriptive measures from recent games. Each game has equal weight in mean loss; errors are rates per evaluated decision.'}
+          </span>
+        </div>
+        <div className="ranking" style={{ marginTop: 14 }}>
+          <div className="ranking-row">
+            <span className="ranking-name">{s.lang === 'fr' ? 'Perte moyenne de chances de gain' : 'Mean win-chance loss'}</span>
+            <span className="mono strong">
+              {metrics.decisionQuality.meanGameLossWp === null ? '—' : metrics.decisionQuality.meanGameLossWp.toFixed(1).replace('.', s.lang === 'fr' ? ',' : '.') + ' pts'}
+            </span>
+            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+              {s.lang === 'fr' ? 'Médiane par partie : ' : 'Median per game: '}
+              {metrics.decisionQuality.medianGameLossWp === null ? '—' : metrics.decisionQuality.medianGameLossWp.toFixed(1).replace('.', s.lang === 'fr' ? ',' : '.') + ' pts'}
+            </span>
+          </div>
+          <div className="ranking-row">
+            <span className="ranking-name">{s.lang === 'fr' ? 'Couverture des évaluations' : 'Evaluation coverage'}</span>
+            <span className="mono strong">{metrics.decisionQuality.evaluatedDecisions}/{metrics.decisionQuality.expectedDecisions}</span>
+            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+              {metrics.decisionQuality.evaluationCoverage === null ? '—' : Math.round(metrics.decisionQuality.evaluationCoverage * 100) + ' %'}
+              {' · '}{metrics.decisionQuality.gamesWithEvaluations}/{metrics.decisionQuality.games}
+              {s.lang === 'fr' ? ' parties avec évaluations' : ' games with evaluations'}
+            </span>
+          </div>
+          {([
+            ['blunders', s.lang === 'fr' ? 'Gaffes / 100 décisions' : 'Blunders / 100 decisions', metrics.decisionQuality.blunders, metrics.decisionQuality.blundersPer100Decisions],
+            ['mistakes', s.lang === 'fr' ? 'Erreurs / 100 décisions' : 'Mistakes / 100 decisions', metrics.decisionQuality.mistakes, metrics.decisionQuality.mistakesPer100Decisions],
+            ['inaccuracies', s.lang === 'fr' ? 'Imprécisions / 100 décisions' : 'Inaccuracies / 100 decisions', metrics.decisionQuality.inaccuracies, metrics.decisionQuality.inaccuraciesPer100Decisions],
+          ] as const).map(([key, label, count, rate]) => (
+            <div className="ranking-row" key={key}>
+              <span className="ranking-name">{label}</span>
+              <span className="mono strong">{rate === null ? '—' : rate.toFixed(1).replace('.', s.lang === 'fr' ? ',' : '.')}</span>
+              <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                {count} {s.lang === 'fr' ? 'observée(s)' : 'observed'}
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <section className="split">
         <div className="card chart-card">
           <div className="chart-head">
