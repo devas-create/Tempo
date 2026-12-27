@@ -41,7 +41,7 @@ try {
   }
 
   // Les themes récents doivent être enregistrés partout où il faut.
-  for (const id of ['trapped-piece', 'overload', 'quiet-move']) {
+  for (const id of ['trapped-piece', 'overload', 'quiet-move', 'deflection']) {
     assert.ok(DIAGNOSTIC_THEME_IDS.includes(id), `${id} doit être dans les diagnostics`)
     assert.ok(taxonomyIds.has(id), `${id} doit être dans la taxonomie`)
   }

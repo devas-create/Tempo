@@ -24,6 +24,7 @@ export const LICHESS_ANGLE: Record<string, string> = {
   sacrifice: 'sacrifice',
   mate: 'mate',
   'hanging-piece': 'hangingPiece',
+  deflection: 'deflection',
 }
 
 /** Thèmes proposés au choix libre (identifiants Lichess). */

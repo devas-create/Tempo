@@ -58,6 +58,10 @@ const themeCopy: Record<DiagnosticThemeId, {
     title: 'Repérer les attractions',
     practiceGoal: 'Quand tu offres une pièce, vérifie que sa capture ne laisse pas la pièce capturée vulnérable derrière.',
   },
+  deflection: {
+    title: 'Repérer les déviations',
+    practiceGoal: 'Quand une pièce adverse défend une cible, vérifie si une attaque la force à quitter sa position de défense.',
+  },
   'quiet-move': {
     title: 'Jouer les coups silencieux',
     practiceGoal: 'Cherche les coups ni échecs ni captures qui créent une menace concrète : une pièce adverse devient en prise.',

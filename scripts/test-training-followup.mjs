@@ -88,7 +88,7 @@ try {
   equal(buildTrainingFollowUp(improvingGames, [makeAttempt('z', 'pin', trainedSince)]).length, 0, 'un thème sans tentatives n’est pas suivi')
 
   // 6. Le thème entraîné mais absent des diagnostics n'est pas suivi non plus.
-  const unknownAttempts = Array.from({ length: 6 }, (_, i) => makeAttempt('u' + i, 'deflection', trainedSince + i))
+  const unknownAttempts = Array.from({ length: 6 }, (_, i) => makeAttempt('u' + i, 'defensive-move', trainedSince + i))
   equal(buildTrainingFollowUp(improvingGames, unknownAttempts).length, 0, 'un thème sans détecteur en partie n’est pas suivi')
 
   console.log(`${checks} assertions passed`)
