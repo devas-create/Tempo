@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { fetchHistory, fetchRecentGames, type TimeClass } from '../chess/chesscom'
 import { StockfishEngine } from '../engine/stockfish'
@@ -213,6 +213,7 @@ export function Import() {
             : t('import.historyBusy').replace('{n}', String(history.done)).replace('{total}', String(history.total || '…'))}
         </p>
       )}
+      {history?.counts && <Link to="/stats" className="btn">{t('import.viewStats')}</Link>}
       {historyError && <p style={{ color: 'var(--bad)' }}>{t('import.historyError')}</p>}
       {missing.length > 0 && (
         <p role="alert" style={{ color: 'var(--bad)', overflowWrap: 'anywhere' }}>
