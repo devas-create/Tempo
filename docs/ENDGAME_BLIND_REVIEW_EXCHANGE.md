@@ -21,3 +21,8 @@ Les anciennes annotations locales à un seul réviseur restent conservées, mais
 Les identifiants de réviseur ne sont pas authentifiés. Le format permet de séparer les informations communiquées et de détecter les incohérences, mais ne prouve ni l'identité ni l'indépendance réelle des personnes. Il faut organiser l'échange des fichiers séparément et ne pas montrer les annotations antérieures au second réviseur.
 
 Le paquet courant est conservé dans le stockage local du navigateur ; pour importer une réponse sur un autre appareil, il faut d'abord y disposer du même paquet d'origine. Les positions et les votes ne sont jamais envoyés automatiquement.
+
+
+## Arbitrage des désaccords
+
+Le laboratoire affiche les positions ayant au moins deux votes indépendants dont les labels ne permettent pas un consensus automatique. L'arbitre consulte l'échiquier et les justifications, puis saisit un identifiant distinct, une décision positive/négative et une justification d'au moins 20 caractères. Le module de consensus vérifie que l'arbitre n'est aucun des réviseurs initiaux. L'arbitrage est persisté localement avec les votes et recalculé au chargement ; une nouvelle réponse du même réviseur sur une position est refusée pour éviter le double comptage. Les identifiants restent déclaratifs et non authentifiés.
