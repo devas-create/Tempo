@@ -150,3 +150,26 @@ export function toExportableFieldRecords(candidates: EndgameFieldCandidate[]) {
 export function isValidFieldRationale(value: string): boolean {
   return value.trim().length >= MIN_RATIONALE_LENGTH
 }
+
+/** Strict guard used when restoring a local backup. */
+export function isEndgameFieldCandidate(value: unknown): value is EndgameFieldCandidate {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const item = value as Partial<EndgameFieldCandidate>
+  const themes: Array<EndgameFieldCandidate['theme']> = [...ENDGAME_TYPES, 'opposition']
+  return typeof item.id === 'string'
+    && item.source === 'chesscom'
+    && typeof item.gameFingerprint === 'string' && /^[a-f0-9]{64}$/.test(item.gameFingerprint)
+    && Number.isInteger(item.ply) && (item.ply ?? 0) > 0
+    && typeof item.fen === 'string' && classifyEndgame(item.fen) !== null
+    && themes.includes(item.theme as EndgameFieldCandidate['theme'])
+    && (item.side === 'white' || item.side === 'black')
+    && (item.label === 'positive' || item.label === 'negative' || item.label === 'uncertain')
+    && typeof item.rationale === 'string' && item.rationale.trim().length >= MIN_RATIONALE_LENGTH
+    && (item.reviewStatus === 'pending' || item.reviewStatus === 'reviewed')
+    && Number.isInteger(item.reviewerCount) && (item.reviewerCount ?? -1) >= 0
+    && (item.reviewStatus !== 'reviewed' || item.reviewerCount === 1)
+    && (item.detectorPrediction === null || typeof item.detectorPrediction === 'boolean')
+    && typeof item.sourceGameId === 'string'
+    && typeof item.opponent === 'string'
+    && typeof item.gameDate === 'string'
+}
