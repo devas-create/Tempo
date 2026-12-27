@@ -28,6 +28,7 @@ export function EndgameFieldReview() {
 
   const pending = useMemo(() => items.filter((item) => item.reviewStatus === 'pending' && !skippedIds.includes(item.id)), [items, skippedIds])
   const active = pending.find((item) => item.id === activeId) ?? pending[0]
+  const sourceGame = active ? loadGames().find((game) => game.id === active.sourceGameId) : undefined
   const reviewed = items.filter((item) => item.reviewStatus === 'reviewed').length
   const gamesWithAnalysis = loadGames().filter((game) => Array.isArray(game.allMoves) && game.allMoves.length > 0).length
 
@@ -115,6 +116,8 @@ export function EndgameFieldReview() {
               <span className="muted">{fr ? 'Thème à vérifier' : 'Theme to review'}</span>
               <h2 style={{ margin: '4px 0' }}>{THEME_LABELS[active.theme][s.lang]}</h2>
               <span className="muted">{fr ? 'Demi-coup' : 'Ply'} {active.ply} · {active.side === 'white' ? (fr ? 'Blancs au trait' : 'White to move') : (fr ? 'Noirs au trait' : 'Black to move')}</span>
+              <p className="muted" style={{ margin: '6px 0 0' }}>{fr ? 'Partie contre' : 'Game against'} {active.opponent} · {active.gameDate}</p>
+              {sourceGame?.url && <a href={sourceGame.url} target="_blank" rel="noreferrer">{fr ? 'Ouvrir la partie Chess.com' : 'Open Chess.com game'}</a>}
             </div>
             <div className="card" style={{ padding: 12, background: 'var(--raised)' }}>
               <b>{fr ? 'Prédiction actuelle de Tempo' : 'Current Tempo prediction'}</b>
