@@ -1,4 +1,5 @@
 import { winPercent } from './winPercent'
+import { summarizeDecisionQuality, type DecisionQualitySummary } from './metricsV2'
 import { summarizeAnalysisCoverage, type AnalysisCoverage } from './analysisCoverage'
 import type { AnalyzedGame, AnalyzedPly, MoveRecord } from '../data/games'
 import type { ErrorCategory } from '../chess/parse'
@@ -166,6 +167,7 @@ export interface PlayerMetrics {
   skillDiagnostics: SkillDiagnostic[]
   trainingRecommendations: TrainingRecommendation[]
   analysisCoverage: AnalysisCoverage
+  decisionQuality: DecisionQualitySummary
 }
 
 interface PlayerMove {
@@ -196,6 +198,7 @@ export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
     skillDiagnostics,
     trainingRecommendations: buildTrainingRecommendations(skillDiagnostics),
     analysisCoverage: summarizeAnalysisCoverage(games),
+    decisionQuality: summarizeDecisionQuality(games),
   }
 }
 
