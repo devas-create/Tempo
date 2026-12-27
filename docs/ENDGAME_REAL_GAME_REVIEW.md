@@ -8,7 +8,7 @@ La sélection est bornée à 40 positions candidates par thème et à trois posi
 - les six classifications matérielles actuelles, avec prédiction positive ou négative ;
 - l'opposition directe, échantillonnée dans les positions classées comme finales de pions.
 
-Les positions et annotations restent dans le stockage local Tempo. Aucun PGN, pseudo ou URL de partie n'est envoyé automatiquement ni ajouté au dépôt.
+Les positions et annotations restent dans le stockage local Tempo. Une nouvelle extraction conserve les annotations précédentes même si elles ne figurent plus dans le nouvel échantillon limité. Aucun PGN, pseudo ou URL de partie n'est envoyé automatiquement ni ajouté au dépôt.
 
 ## Identifiants et confidentialité
 
@@ -26,5 +26,5 @@ Les résultats extraits ne constituent pas une mesure de précision. Ils sont un
 
 - Seules les parties déjà analysées et contenant `allMoves` sont éligibles.
 - Les échantillons couvrent les classifications matérielles et l'opposition directe, pas encore l'activité du roi, le zugzwang ou la conversion.
-- Les limites d'échantillonnage évitent qu'une seule partie domine le corpus, mais ne garantissent pas encore un échantillon statistiquement représentatif.
-- Le diagnostic de type de finale reste matériel ; il ne décrit pas à lui seul la qualité stratégique de la position.
+- Les échantillons sont désormais équilibrés autant que possible entre prédictions positives et négatives, avec un plafond de trois positions par partie et par thème. La sélection est déterministe, mais ne garantit pas encore un échantillon statistiquement représentatif.
+- Le diagnostic de type de finale reste matériel ; il ne décrit pas à lui seul la qualité stratégique de la position. Chaque candidat conserve aussi, lorsqu'ils existent, le coup joué, le meilleur coup moteur, la perte en centipions et la profondeur pour faciliter l'examen.

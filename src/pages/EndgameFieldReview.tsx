@@ -116,6 +116,8 @@ export function EndgameFieldReview() {
               <span className="muted">{fr ? 'Thème à vérifier' : 'Theme to review'}</span>
               <h2 style={{ margin: '4px 0' }}>{THEME_LABELS[active.theme][s.lang]}</h2>
               <span className="muted">{fr ? 'Demi-coup' : 'Ply'} {active.ply} · {active.side === 'white' ? (fr ? 'Blancs au trait' : 'White to move') : (fr ? 'Noirs au trait' : 'Black to move')}</span>
+              {active.playedSan && <p style={{ margin: '6px 0 0' }}>{fr ? 'Coup joué' : 'Played move'} : <b>{active.playedSan}</b>{active.bestSan ? ` · ${fr ? 'Meilleur coup moteur' : 'Engine best'} : ${active.bestSan}` : ''}</p>}
+              {typeof active.lossCp === 'number' && <p className="muted" style={{ margin: 0 }}>{fr ? 'Perte estimée' : 'Estimated loss'} : {active.lossCp} cp{typeof active.depth === 'number' ? ` · ${fr ? 'profondeur' : 'depth'} ${active.depth}` : ''}</p>}
               <p className="muted" style={{ margin: '6px 0 0' }}>{fr ? 'Partie contre' : 'Game against'} {active.opponent} · {active.gameDate}</p>
               {sourceGame?.url && <a href={sourceGame.url} target="_blank" rel="noreferrer">{fr ? 'Ouvrir la partie Chess.com' : 'Open Chess.com game'}</a>}
             </div>
