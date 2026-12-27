@@ -13,6 +13,7 @@ import {
   detectSkewerAfterMove,
 } from './tacticalPatterns'
 import { detectSacrificeInLine, hasLineData, mateOpportunity } from './linePatterns'
+import { detectTrappedPieceAfterMove } from './tacticalTrapped'
 import { winPercent } from './winPercent'
 import { MAX_STORED_PV_PLIES } from './analyze'
 
@@ -26,6 +27,7 @@ export type DiagnosticThemeId =
   | 'discovered-attack'
   | 'skewer'
   | 'sacrifice'
+  | 'trapped-piece'
 export type DiagnosticEvidence = 'insufficient' | 'isolated' | 'recurring'
 
 export const DIAGNOSTIC_THEME_IDS: DiagnosticThemeId[] = [
@@ -38,6 +40,7 @@ export const DIAGNOSTIC_THEME_IDS: DiagnosticThemeId[] = [
   'discovered-attack',
   'skewer',
   'sacrifice',
+  'trapped-piece',
 ]
 
 /**
@@ -301,6 +304,7 @@ function themesCreatedBy(fen: string, uci: string): Set<DiagnosticThemeId> {
   if (detectDiscoveredAttackAfterMove(fen, uci)) themes.add('discovered-attack')
   if (detectSkewerAfterMove(fen, uci)) themes.add('skewer')
   if (detectNewlyHangingPiecesAfterMove(fen, uci)) themes.add('hanging-piece')
+  if (detectTrappedPieceAfterMove(fen, uci)) themes.add('trapped-piece')
   return themes
 }
 
