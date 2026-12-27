@@ -7,6 +7,7 @@ import { createBlindReviewPacket, importBlindReviewResponse } from '../analysis/
 import { isEligibleForFieldMetrics, resolveFieldReviewConsensus, type FieldAdjudication } from '../analysis/endgameReviewConsensus'
 import { calculateEndgameFieldMetrics } from '../analysis/endgameFieldMetrics'
 import { calculateEndgameFieldErrorAudit } from '../analysis/endgameFieldErrorAudit'
+import { calculateEndgameErrorFeatureBreakdown } from '../analysis/endgameErrorFeatureBreakdown'
 import { loadGames } from '../data/games'
 import { loadEndgameFieldReview, saveEndgameFieldReview } from '../data/endgameFieldReview'
 
@@ -43,6 +44,7 @@ export function EndgameFieldReview() {
   const gamesWithAnalysis = loadGames().filter((game) => Array.isArray(game.allMoves) && game.allMoves.length > 0).length
   const fieldMetrics = calculateEndgameFieldMetrics(items)
   const fieldErrorAudit = calculateEndgameFieldErrorAudit(items)
+  const errorFeatureBreakdown = calculateEndgameErrorFeatureBreakdown(items)
   const formatRate = (value: number | null) => value === null ? '—' : `${(value * 100).toFixed(1)} %`
 
   const generate = async () => {
@@ -284,6 +286,57 @@ export function EndgameFieldReview() {
           )
         })}
         <p className="muted" style={{ fontSize: 12, margin: 0 }}>{fr ? 'Cette ventilation aide à cibler les cas à inspecter ; elle ne démontre pas la cause de l’erreur. Les groupes reposent uniquement sur les annotations validées locales et peuvent être petits ou biaisés.' : 'This breakdown helps target cases for inspection; it does not establish why an error occurred. Groups use only locally validated annotations and may be small or biased.'}</p>
+      </section>
+
+      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div>
+          <b>{fr ? 'Signatures descriptives des erreurs' : 'Descriptive error signatures'}</b>
+          <p className="muted" style={{ margin: '4px 0 0' }}>{fr ? 'Ventilation indépendante selon la centralisation relative des rois, la mobilité légale du roi au trait et la présence d’une opposition directe. Ces caractéristiques servent à formuler des hypothèses, pas à prouver une cause.' : 'Independent slices by relative king centralization, legal mobility of the side-to-move king and detected direct opposition. These features help formulate hypotheses; they do not prove a cause.'}</p>
+        </div>
+        {errorFeatureBreakdown.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>{fr ? 'Aucune erreur validée ne permet encore cette analyse.' : 'No validated errors are available for this analysis yet.'}</p>
+        ) : errorFeatureBreakdown.map((group) => {
+          const featureLabels = {
+            'king-centralization': fr ? 'Centralisation relative des rois' : 'Relative king centralization',
+            'side-to-move-king-mobility': fr ? 'Coups légaux du roi au trait' : 'Legal moves for side-to-move king',
+            'direct-opposition': fr ? 'Opposition directe' : 'Direct opposition',
+          }
+          const valueLabels = {
+            'white-closer': fr ? 'Roi blanc plus proche du centre' : 'White king closer to center',
+            'black-closer': fr ? 'Roi noir plus proche du centre' : 'Black king closer to center',
+            equal: fr ? 'Distance égale au centre' : 'Equal center distance',
+            '0-2': '0–2',
+            '3-5': '3–5',
+            '6+': '6+',
+            unavailable: fr ? 'Indisponible' : 'Unavailable',
+            present: fr ? 'Détectée' : 'Detected',
+            'not-detected': fr ? 'Non détectée' : 'Not detected',
+          }
+          return (
+            <details key={group.theme + group.errorKind + group.feature + group.value} style={{ borderTop: '1px solid var(--border)', paddingTop: 8 }}>
+              <summary style={{ cursor: 'pointer' }}>
+                <b>{THEME_LABELS[group.theme][s.lang]}</b> · {group.errorKind === 'false-positive' ? (fr ? 'Faux positifs' : 'False positives') : (fr ? 'Faux négatifs' : 'False negatives')} · {featureLabels[group.feature]} : {valueLabels[group.value as keyof typeof valueLabels] ?? group.value} · <b>{group.count}</b>
+              </summary>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 0 0 16px' }}>
+                {group.examples.map((example) => (
+                  <div key={example.id} style={{ borderLeft: '2px solid var(--border)', paddingLeft: 10 }}>
+                    <div className="muted" style={{ fontSize: 12 }}>{example.id}</div>
+                    <div style={{ width: 'min(100%, 220px)', margin: '8px 0' }}>
+                      <Board fen={example.fen} flip={example.fen.split(' ')[1] === 'b'} compact />
+                    </div>
+                    <div className="muted" style={{ fontSize: 12 }}>
+                      {fr ? 'Rois' : 'Kings'} : {example.evidence.kings.white.square} ({example.evidence.kings.white.centerDistance}) · {example.evidence.kings.black.square} ({example.evidence.kings.black.centerDistance})
+                      {' · '}{fr ? 'Coups légaux du roi au trait' : 'Side-to-move king legal moves'} : {example.evidence.kings[example.evidence.sideToMove].legalMoves ?? '—'}
+                      {' · '}{fr ? 'Opposition directe' : 'Direct opposition'} : {example.evidence.directOpposition ? (fr ? 'oui' : 'yes') : (fr ? 'non détectée' : 'not detected')}
+                    </div>
+                    <div className="muted" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>FEN: {example.fen}</div>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )
+        })}
+        <p className="muted" style={{ fontSize: 12, margin: 0 }}>{fr ? 'Les dimensions sont calculées séparément pour éviter de créer des groupes croisés trop petits. Un même fait peut être associé à plusieurs erreurs sans en être la cause.' : 'Dimensions are calculated independently to avoid overly small cross-groups. A feature may be associated with errors without causing them.'}</p>
       </section>
 
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
