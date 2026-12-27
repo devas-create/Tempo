@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const server = await createServer({
+  configFile: false,
+  server: { middlewareMode: true },
+  appType: 'custom',
+  optimizeDeps: { noDiscovery: true },
+})
+
+const BASE = '4k1r1/8/8/6q1/7P/8/3PP3/3BKBNR b - - 0 1'
+const MIRROR_BASE = 'rnbkb3/3pp3/8/p7/1Q6/8/8/1R1K4 w - - 0 1'
+const ESCAPE = '4k1r1/8/8/6q1/7P/8/4P3/3BKBNR b - - 0 1'
+const CHECKMATE = '4k1r1/8/8/6q1/7P/8/3PP3/3BKBN1 b - - 0 1'
+
+try {
+  const { detectDeflectionAfterMove } = await server.ssrLoadModule('/src/analysis/tacticalDeflection.ts')
+  const { detectSkillDiagnostics, DIAGNOSTIC_THEME_IDS, themesCreatedBy } = await server.ssrLoadModule('/src/analysis/skillDiagnostics.ts')
+  const { getSkillTheme } = await server.ssrLoadModule('/src/analysis/skillTaxonomy.ts')
+  const { LICHESS_ANGLE, themeForAngle } = await server.ssrLoadModule('/src/analysis/puzzleSelection.ts')
+
+  const deflection = detectDeflectionAfterMove(BASE, 'g5h4')
+  assert.ok(deflection, 'Qxh4+ doit dévier la tour h1 de la défense du cavalier g1')
+  assert.equal(deflection.moveUci, 'g5h4')
+  assert.equal(deflection.defenderSquare, 'h1')
+  assert.equal(deflection.defenderType, 'r')
+  assert.equal(deflection.targetSquare, 'g1')
+  assert.equal(deflection.side, 'white')
+
+  const mirror = detectDeflectionAfterMove(MIRROR_BASE, 'b4a5')
+  assert.ok(mirror, 'le miroir doit dévier la tour a8 de la défense du cavalier b8')
+  assert.equal(mirror.defenderSquare, 'a8')
+  assert.equal(mirror.targetSquare, 'b8')
+  assert.equal(mirror.side, 'black')
+
+  assert.equal(detectDeflectionAfterMove(BASE, 'g5g6'), null, 'un coup sans échec ne compte pas')
+  assert.equal(detectDeflectionAfterMove(ESCAPE, 'g5h4'), null, 'une réponse par le roi empêche la déviation forcée')
+  assert.equal(detectDeflectionAfterMove(CHECKMATE, 'g5h4'), null, 'un mat ne compte pas comme une déviation')
+  assert.equal(detectDeflectionAfterMove(BASE, 'a1a8'), null, 'coup illégal → null')
+  assert.equal(detectDeflectionAfterMove(BASE, undefined), null)
+
+  assert.ok(themesCreatedBy(BASE, 'g5h4').has('deflection'))
+  assert.ok(DIAGNOSTIC_THEME_IDS.includes('deflection'))
+  assert.equal(getSkillTheme('deflection')?.availability, 'partial')
+  assert.equal(LICHESS_ANGLE.deflection, 'deflection')
+  assert.equal(themeForAngle('deflection'), 'deflection')
+
+  const game = (fen, uci) => ({
+    id: `g-${fen.slice(0, 8)}-${uci}`, opponent: 'test', color: 'black',
+    result: 'win', date: '2026-01-01', url: '', timeClass: 'rapid', errors: [],
+    moves: [{ ply: 0, san: 'move', beforeCp: 0, afterCp: 0, fen, bestUci: uci, playedUci: uci }],
+  })
+  const diagnostics = detectSkillDiagnostics([game(BASE, 'g5h4'), game(ESCAPE, 'g5h4')])
+  const theme = diagnostics.find((item) => item.themeId === 'deflection')
+  assert.ok(theme, 'le thème deflection doit apparaître dans les diagnostics')
+  assert.equal(theme.found, 1, 'seule la déviation forcée compte comme trouvée')
+  assert.equal(theme.missed, 0)
+
+  console.log('tactical deflection: all assertions passed')
+} finally {
+  await server.close()
+}

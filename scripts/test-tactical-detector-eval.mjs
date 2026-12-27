@@ -107,6 +107,28 @@ try {
   assert.equal(attraction.recall, 1)
   assert.equal(attraction.f1, 1)
 
+  const DEFLECTION_BASE = '4k1r1/8/8/6q1/7P/8/3PP3/3BKBNR b - - 0 1'
+  const DEFLECTION_MIRROR = 'rnbkb3/3pp3/8/p7/1Q6/8/8/1R1K4 w - - 0 1'
+  const DEFLECTION_ESCAPE = '4k1r1/8/8/6q1/7P/8/4P3/3BKBNR b - - 0 1'
+  const DEFLECTION_CHECKMATE = '4k1r1/8/8/6q1/7P/8/3PP3/3BKBN1 b - - 0 1'
+  const deflectionFixtures = [
+    { id: 'D1', fen: DEFLECTION_BASE, uci: 'g5h4', expected: ['deflection'] },
+    { id: 'D2', fen: DEFLECTION_MIRROR, uci: 'b4a5', expected: ['deflection'] },
+    { id: 'D3', fen: DEFLECTION_BASE, uci: 'g5g6', expected: [] },
+    { id: 'D4', fen: DEFLECTION_ESCAPE, uci: 'g5h4', expected: [] },
+    { id: 'D5', fen: DEFLECTION_CHECKMATE, uci: 'g5h4', expected: [] },
+  ]
+  const deflectionMetrics = evaluateTacticalDetectors(deflectionFixtures, ['deflection'])
+  const deflection = deflectionMetrics.find((item) => item.theme === 'deflection')
+  assert.equal(deflection.tp, 2)
+  assert.equal(deflection.fp, 0)
+  assert.equal(deflection.fn, 0)
+  assert.equal(deflection.tn, 3)
+  assert.equal(deflection.coverage, 5)
+  assert.equal(deflection.precision, 1)
+  assert.equal(deflection.recall, 1)
+  assert.equal(deflection.f1, 1)
+
   console.log('tactical detector eval: all assertions passed')
 } finally {
   await server.close()

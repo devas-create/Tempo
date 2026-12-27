@@ -17,6 +17,7 @@ import { detectTrappedPieceAfterMove } from './tacticalTrapped'
 import { detectOverloadedAfterMove } from './tacticalOverload'
 import { detectQuietMoveAfterMove } from './tacticalQuiet'
 import { detectAttractionAfterMove } from './tacticalAttraction'
+import { detectDeflectionAfterMove } from './tacticalDeflection'
 import { winPercent } from './winPercent'
 import { MAX_STORED_PV_PLIES } from './analyze'
 
@@ -34,6 +35,7 @@ export type DiagnosticThemeId =
   | 'overload'
   | 'quiet-move'
   | 'attraction'
+  | 'deflection'
 export type DiagnosticEvidence = 'insufficient' | 'isolated' | 'recurring'
 
 export const DIAGNOSTIC_THEME_IDS: DiagnosticThemeId[] = [
@@ -50,6 +52,7 @@ export const DIAGNOSTIC_THEME_IDS: DiagnosticThemeId[] = [
   'overload',
   'quiet-move',
   'attraction',
+  'deflection',
 ]
 
 /**
@@ -344,6 +347,7 @@ export function themesCreatedBy(fen: string, uci: string): Set<DiagnosticThemeId
   if (detectOverloadedAfterMove(fen, uci)) themes.add('overload')
   if (detectQuietMoveAfterMove(fen, uci)) themes.add('quiet-move')
   if (detectAttractionAfterMove(fen, uci)) themes.add('attraction')
+  if (detectDeflectionAfterMove(fen, uci)) themes.add('deflection')
   return themes
 }
 
