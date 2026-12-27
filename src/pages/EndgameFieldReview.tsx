@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
+import type { MsgKey } from '../i18n'
+import { getTablebase } from '../analysis/tablebase'
 import { Board } from '../components/Board'
 import { buildEndgameFieldCandidates, isValidFieldRationale, mergeFieldReviewCandidates, toExportableFieldRecords, type EndgameFieldCandidate, type FieldReviewLabel } from '../analysis/endgameFieldReview'
 import { createBlindReviewPacket, importBlindReviewResponse } from '../analysis/endgameBlindReviewExchange'
@@ -22,7 +24,7 @@ const THEME_LABELS: Record<EndgameFieldCandidate['theme'], { fr: string; en: str
 }
 
 export function EndgameFieldReview() {
-  const { s } = useSettings()
+  const { s, t } = useSettings()
   const fr = s.lang === 'fr'
   const [items, setItems] = useState<EndgameFieldCandidate[]>(() => loadEndgameFieldReview())
   const [activeId, setActiveId] = useState('')
@@ -46,6 +48,22 @@ export function EndgameFieldReview() {
   const fieldErrorAudit = calculateEndgameFieldErrorAudit(items)
   const errorFeatureBreakdown = calculateEndgameErrorFeatureBreakdown(items)
   const formatRate = (value: number | null) => value === null ? '—' : `${(value * 100).toFixed(1)} %`
+
+  // Consultation tablebase optionnelle : uniquement si le réglage est activé,
+  // avec cache local (les résultats restent disponibles hors ligne).
+  useEffect(() => {
+    if (!active || !s.tablebaseOnline || active.tablebase) return
+    let cancelled = false
+    void getTablebase(active.fen, true).then((result) => {
+      if (cancelled || !result) return
+      setItems((current) => {
+        const updated = current.map((item) => item.id === active.id ? { ...item, tablebase: result } : item)
+        void saveEndgameFieldReview(updated)
+        return updated
+      })
+    })
+    return () => { cancelled = true }
+  }, [active, s.tablebaseOnline])
 
   const generate = async () => {
     setBusy(true)
@@ -425,6 +443,12 @@ export function EndgameFieldReview() {
               <span className="muted">{fr ? 'Demi-coup' : 'Ply'} {active.ply} · {active.side === 'white' ? (fr ? 'Blancs au trait' : 'White to move') : (fr ? 'Noirs au trait' : 'Black to move')}</span>
               {active.playedSan && <p style={{ margin: '6px 0 0' }}>{fr ? 'Coup joué' : 'Played move'} : <b>{active.playedSan}</b>{active.bestSan ? ` · ${fr ? 'Meilleur coup moteur' : 'Engine best'} : ${active.bestSan}` : ''}</p>}
               {typeof active.lossCp === 'number' && <p className="muted" style={{ margin: 0 }}>{fr ? 'Perte estimée' : 'Estimated loss'} : {active.lossCp} cp{typeof active.depth === 'number' ? ` · ${fr ? 'profondeur' : 'depth'} ${active.depth}` : ''}</p>}
+              {active.tablebase && (
+                <p className="muted" style={{ margin: '6px 0 0' }}>
+                  {t('endgameField.tablebase')} : <b>{t((`endgameField.tablebase${active.tablebase.whiteCategory === 'win' ? 'Win' : active.tablebase.whiteCategory === 'draw' ? 'Draw' : 'Loss'}`) as MsgKey)}</b>
+                  {typeof active.tablebase.whiteDtz === 'number' ? ` · DTZ ${active.tablebase.whiteDtz}` : ''}
+                </p>
+              )}
               <p className="muted" style={{ margin: '6px 0 0' }}>{fr ? 'Partie contre' : 'Game against'} {active.opponent} · {active.gameDate}</p>
               {sourceGame?.url && <a href={sourceGame.url} target="_blank" rel="noreferrer">{fr ? 'Ouvrir la partie Chess.com' : 'Open Chess.com game'}</a>}
             </div>

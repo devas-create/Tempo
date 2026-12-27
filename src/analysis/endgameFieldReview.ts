@@ -1,6 +1,7 @@
 import type { AnalyzedGame, AnalyzedPly } from '../data/games'
 import type { IndependentFieldVote, FieldAdjudication, FieldReviewConsensus } from './endgameReviewConsensus'
 import { classifyEndgame, detectDirectOpposition, type EndgameType } from './endgameAnalysis'
+import { isTablebaseResult, type TablebaseResult } from './tablebase'
 
 export type FieldReviewLabel = 'positive' | 'negative' | 'uncertain'
 export type FieldReviewStatus = 'pending' | 'reviewed'
@@ -19,6 +20,8 @@ export interface EndgameFieldCandidate {
   reviewerCount: number
   /** Sortie du détecteur avant annotation humaine ; null si aucun détecteur n'existe. */
   detectorPrediction: boolean | null
+  /** Résultat tablebase optionnel, normalisé du point de vue Blancs, cache local. */
+  tablebase?: TablebaseResult
   /** Coup joué dans la position (notation et UCI), lorsqu'il est disponible. */
   playedSan?: string
   playedUci?: string
@@ -201,6 +204,7 @@ export function toExportableFieldRecords(candidates: EndgameFieldCandidate[]) {
       reviewStatus: 'reviewed' as const,
       reviewerCount: item.reviewerCount,
       detectorPrediction: item.detectorPrediction,
+      tablebase: item.tablebase,
       playedSan: item.playedSan,
       playedUci: item.playedUci,
       bestSan: item.bestSan,
@@ -251,4 +255,5 @@ export function isEndgameFieldCandidate(value: unknown): value is EndgameFieldCa
     && (item.independentVotes === undefined || (Array.isArray(item.independentVotes) && item.independentVotes.every((vote) => vote && typeof vote.reviewerId === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{1,39}$/.test(vote.reviewerId) && (vote.label === 'positive' || vote.label === 'negative' || vote.label === 'uncertain') && typeof vote.rationale === 'string' && vote.rationale.trim().length >= MIN_RATIONALE_LENGTH) && new Set(item.independentVotes.map((vote) => vote.reviewerId)).size === item.independentVotes.length))
     && (item.fieldConsensus === undefined || (item.fieldConsensus && ['pending', 'reviewed', 'adjudicated'].includes(item.fieldConsensus.reviewStatus) && ['positive', 'negative', 'uncertain'].includes(item.fieldConsensus.label) && Number.isInteger(item.fieldConsensus.reviewerCount) && item.fieldConsensus.reviewerCount >= 0 && typeof item.fieldConsensus.rationale === 'string'))
     && (item.fieldAdjudication === undefined || (item.fieldAdjudication && typeof item.fieldAdjudication.reviewerId === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{1,39}$/.test(item.fieldAdjudication.reviewerId) && (item.fieldAdjudication.label === 'positive' || item.fieldAdjudication.label === 'negative') && typeof item.fieldAdjudication.rationale === 'string' && item.fieldAdjudication.rationale.trim().length >= MIN_RATIONALE_LENGTH && Array.isArray(item.independentVotes) && !item.independentVotes.some((vote) => vote.reviewerId === item.fieldAdjudication?.reviewerId)))
+    && (item.tablebase === undefined || isTablebaseResult(item.tablebase))
 }
