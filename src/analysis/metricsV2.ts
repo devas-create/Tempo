@@ -46,17 +46,16 @@ function lossForPlayer(move: MoveRecord, color: 'white' | 'black'): number | nul
 }
 
 function summarizeGame(game: AnalyzedGame): GameDecisionQuality {
-  const moves = game.moves ?? []
-  const lossesByPly = new Map<number, number>()
-  const losses: number[] = []
-
-  for (const move of moves) {
-    const loss = lossForPlayer(move, game.color)
-    if (loss === null) continue
-    losses.push(loss)
-    // A ply identifies one player decision. Ignore duplicate records for that ply.
-    if (!lossesByPly.has(move.ply)) lossesByPly.set(move.ply, loss)
+  const movesByPly = new Map<number, MoveRecord>()
+  for (const move of game.moves ?? []) {
+    if (!movesByPly.has(move.ply)) movesByPly.set(move.ply, move)
   }
+  const lossesByPly = new Map<number, number>()
+  for (const [ply, move] of movesByPly) {
+    const loss = lossForPlayer(move, game.color)
+    if (loss !== null) lossesByPly.set(ply, loss)
+  }
+  const losses = [...lossesByPly.values()]
 
   const blunderPlies = new Set(
     game.errors
@@ -67,10 +66,10 @@ function summarizeGame(game: AnalyzedGame): GameDecisionQuality {
 
   return {
     gameId: game.id,
-    expectedDecisions: moves.length,
+    expectedDecisions: movesByPly.size,
     evaluatedDecisions,
-    missingEvaluations: Math.max(0, moves.length - evaluatedDecisions),
-    evaluationCoverage: moves.length > 0 ? evaluatedDecisions / moves.length : null,
+    missingEvaluations: Math.max(0, movesByPly.size - evaluatedDecisions),
+    evaluationCoverage: movesByPly.size > 0 ? evaluatedDecisions / movesByPly.size : null,
     meanLossWp: losses.length > 0 ? losses.reduce((sum, loss) => sum + loss, 0) / losses.length : null,
     medianLossWp: median(losses),
     blunders: blunderPlies.size,
