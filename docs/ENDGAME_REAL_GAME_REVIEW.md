@@ -14,7 +14,7 @@ Les positions et annotations restent dans le stockage local Tempo. Aucun PGN, ps
 
 L'empreinte de partie est un SHA-256 calculé localement à partir des identifiants de partie. La référence interne vers la partie, l'adversaire et la date restent dans le stockage local et sont retirés de l'export des annotations.
 
-L'export contient uniquement les champs du contrat du corpus terrain. Il ne contient pas l'URL, le PGN, le pseudo ni la référence locale de la partie.
+L'export contient uniquement les champs du contrat du corpus terrain, ainsi que la prédiction du détecteur au moment de l'extraction. Il ne contient pas l'URL, le PGN, le pseudo ni la référence locale de la partie.
 
 ## Interprétation
 
