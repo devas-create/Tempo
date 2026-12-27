@@ -82,8 +82,11 @@ export function resolveFieldReviewConsensus(
     }
   }
 
-  if (!adjudication || !validAdjudication(adjudication)) {
+  if (!adjudication) {
     return { ...base, reviewStatus: 'reviewed' }
+  }
+  if (!validAdjudication(adjudication)) {
+    throw new Error('L’arbitrage doit avoir un réviseur, un label et une justification valide.')
   }
   if (reviewerIds.has(adjudication.reviewerId)) {
     throw new Error('L’arbitre doit être distinct des réviseurs initiaux.')
