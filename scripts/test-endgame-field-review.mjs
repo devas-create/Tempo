@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict'
-import { webcrypto } from 'node:crypto'
 import { createServer } from 'vite'
-
-globalThis.crypto = webcrypto
 
 const server = await createServer({
   configFile: false,
