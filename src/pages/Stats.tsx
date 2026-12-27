@@ -7,6 +7,7 @@ import { buildFindings, type Finding } from '../analysis/findings'
 import { computeTimeStats } from '../analysis/timeStats'
 import { computeDeepStats, type KeyGame } from '../analysis/deepStats'
 import { loadGames } from '../data/games'
+import { ThemeBoard } from '../components/ThemeBoard'
 import { SMALL_SAMPLE, computeInstantStats, toFact, type GameFact, type Outcome, type Row } from '../analysis/instantStats'
 
 const TEXT = {
@@ -111,7 +112,7 @@ export function Stats() {
   // Recalculé après chaque partie terminée par l'analyse en arrière-plan.
   const analysed = useMemo(() => {
     const list = loadGames().filter((game) => filtered.has(game.id))
-    return { deep: computeDeepStats(list), time: computeTimeStats(list) }
+    return { list, deep: computeDeepStats(list), time: computeTimeStats(list) }
   }, [filtered, queue.done])
   const deep = facts ? analysed.deep : null
   const pending = useMemo(() => pendingGames(games.filter((game) => filtered.has(game.url))), [games, filtered, queue.done])
@@ -231,6 +232,7 @@ export function Stats() {
                     ))}
                 </div>
               </section>
+              <ThemeBoard games={analysed.list} />
               {deep && (
                 <section className="card" style={{ padding: 20 }}>
                   <h2 style={{ fontSize: 18, marginTop: 0 }}>{tx.deep}</h2>

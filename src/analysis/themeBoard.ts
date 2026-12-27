@@ -1,0 +1,159 @@
+import { Chess } from 'chess.js'
+import { winPercent } from './winPercent'
+import { detectSkillDiagnostics, missedPositions, type DiagnosticThemeId } from './skillDiagnostics'
+import type { AnalyzedGame, MoveRecord } from '../data/games'
+
+/**
+ * Tableau par thème. Les « situations » se lisent directement sur l'échiquier (matériel,
+ * échec, type du meilleur coup) : pas de détecteur à fiabiliser. Chacune est comparée aux
+ * autres coups du même joueur, seule référence honnête tant qu'on n'a pas d'autres joueurs.
+ */
+
+/** Une erreur sérieuse : au moins 20 points de chances de gain perdus. */
+export const ERROR_DROP = 20
+export const MIN_ROW_MOVES = 30
+export const MIN_ROW_GAMES = 5
+/** En écarts-types : élevé, car on regarde beaucoup de lignes à la fois. */
+export const MIN_Z = 2.5
+
+export type GroupKey = 'endgame' | 'toFind' | 'position'
+
+export interface Example {
+  gameId: string
+  ply: number
+  san: string
+  opponent: string
+  date: string
+}
+
+export interface SituationRow {
+  key: string
+  group: GroupKey
+  moves: number
+  errors: number
+  rate: number
+  /** Taux d'erreurs sur tous les autres coups. */
+  reference: number
+  verdict: 'weak' | 'strong' | 'normal' | 'unknown'
+  /** Erreurs en plus de ce qu'aurait donné le taux habituel. */
+  excess: number
+  examples: Example[]
+}
+
+export interface MotifRow {
+  id: DiagnosticThemeId
+  found: number
+  missed: number
+  examples: { gameId: string; ply: number; opponent: string }[]
+}
+
+export interface ThemeBoard {
+  games: number
+  moves: number
+  errors: number
+  situations: SituationRow[]
+  motifs: MotifRow[]
+}
+
+export const SITUATIONS: [key: string, group: GroupKey][] = [
+  ['pawnEnd', 'endgame'], ['rookEnd', 'endgame'], ['minorEnd', 'endgame'], ['queenEnd', 'endgame'],
+  ['quiet', 'toFind'], ['capture', 'toFind'], ['check', 'toFind'],
+  ['inCheck', 'position'], ['myPasser', 'position'], ['theirPasser', 'position'],
+  ['ahead', 'position'], ['even', 'position'], ['behind', 'position'],
+]
+
+/** Situations présentes avant ce coup. */
+export function situationsOf(move: MoveRecord, color: 'white' | 'black'): string[] {
+  if (!move.fen) return []
+  const found: string[] = []
+  const placement = move.fen.split(' ')[0]
+  const pieces = placement.replace(/[^a-z]/gi, '').toLowerCase().replace(/[kp]/g, '')
+  if (pieces === '') found.push('pawnEnd')
+  else if (/^r+$/.test(pieces)) found.push('rookEnd')
+  else if (/^[bn]+$/.test(pieces)) found.push('minorEnd')
+  else if (/^q+$/.test(pieces)) found.push('queenEnd')
+
+  // Pion à deux cases ou moins de la promotion (6e ou 7e rangée de son camp).
+  const rows = placement.split('/')
+  const whitePawnFar = `${rows[1]}${rows[2]}`.includes('P')
+  const blackPawnFar = `${rows[5]}${rows[6]}`.includes('p')
+  if (color === 'white' ? whitePawnFar : blackPawnFar) found.push('myPasser')
+  if (color === 'white' ? blackPawnFar : whitePawnFar) found.push('theirPasser')
+
+  const chances = winPercent(color === 'white' ? move.beforeCp : -move.beforeCp)
+  found.push(chances >= 70 ? 'ahead' : chances <= 30 ? 'behind' : 'even')
+
+  try {
+    const chess = new Chess(move.fen)
+    if (chess.isCheck()) found.push('inCheck')
+    if (move.bestUci) {
+      const best = chess.move({ from: move.bestUci.slice(0, 2), to: move.bestUci.slice(2, 4), promotion: move.bestUci[4] })
+      found.push(chess.isCheck() ? 'check' : best.captured ? 'capture' : 'quiet')
+    }
+  } catch {
+    // Position ou coup illisible : on garde les situations déjà établies.
+  }
+  return found
+}
+
+export function buildThemeBoard(games: AnalyzedGame[]): ThemeBoard {
+  const ordered = games.filter((g) => (g.moves?.length ?? 0) > 0).sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+  const buckets = new Map(SITUATIONS.map(([key]) => [key, { moves: 0, errors: 0, games: new Set<string>(), examples: [] as Example[] }]))
+  let moves = 0
+  let errors = 0
+
+  for (const game of ordered) {
+    const sign = game.color === 'white' ? 1 : -1
+    for (const move of game.moves ?? []) {
+      if (!move.fen || !Number.isFinite(move.beforeCp) || !Number.isFinite(move.afterCp)) continue
+      const failed = winPercent(move.beforeCp * sign) - winPercent(move.afterCp * sign) >= ERROR_DROP
+      moves += 1
+      if (failed) errors += 1
+      for (const key of situationsOf(move, game.color)) {
+        const bucket = buckets.get(key)!
+        bucket.moves += 1
+        bucket.games.add(game.id)
+        if (!failed) continue
+        bucket.errors += 1
+        // Une seule position par partie, pour varier les exemples.
+        if (bucket.examples.length < 5 && !bucket.examples.some((e) => e.gameId === game.id)) {
+          bucket.examples.push({ gameId: game.id, ply: move.ply, san: move.san, opponent: game.opponent, date: game.date })
+        }
+      }
+    }
+  }
+
+  const situations = SITUATIONS.map(([key, group]): SituationRow => {
+    const bucket = buckets.get(key)!
+    const rest = moves - bucket.moves
+    const rate = bucket.moves ? bucket.errors / bucket.moves : 0
+    const reference = rest ? (errors - bucket.errors) / rest : 0
+    const pooled = moves ? errors / moves : 0
+    const spread = Math.sqrt(pooled * (1 - pooled) * (1 / bucket.moves + 1 / rest))
+    const enough = bucket.moves >= MIN_ROW_MOVES && rest >= MIN_ROW_MOVES && bucket.games.size >= MIN_ROW_GAMES
+    const z = enough && spread > 0 ? (rate - reference) / spread : 0
+    return {
+      key, group, moves: bucket.moves, errors: bucket.errors, rate, reference,
+      verdict: !enough ? 'unknown' : z >= MIN_Z ? 'weak' : z <= -MIN_Z ? 'strong' : 'normal',
+      excess: bucket.errors - reference * bucket.moves,
+      examples: bucket.examples,
+    }
+  }).filter((row) => row.moves > 0)
+
+  const motifs = detectSkillDiagnostics(ordered)
+    .filter((item) => item.themeId !== 'hanging-piece' && item.opportunities > 0)
+    .map((item): MotifRow => ({
+      id: item.themeId,
+      found: item.found,
+      missed: item.missed,
+      examples: missedPositions(ordered, item.themeId).slice(0, 5),
+    }))
+    .sort((a, b) => b.missed - a.missed || b.found - a.found)
+
+  return { games: ordered.length, moves, errors, situations, motifs }
+}
+
+/** La situation où le plus d'erreurs en trop sont commises, s'il y en a une de nette. */
+export function biggestLeak(board: ThemeBoard): SituationRow | null {
+  return board.situations.filter((row) => row.verdict === 'weak').sort((a, b) => b.excess - a.excess)[0] ?? null
+}
