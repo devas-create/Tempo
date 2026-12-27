@@ -86,7 +86,7 @@ export function importBlindReviewResponse(
   const votesByPosition: Record<string, IndependentFieldVote> = {}
   for (const decision of response.decisions) {
     if (!decision || typeof decision.positionId !== 'string' || !allowedIds.has(decision.positionId)
-      || Object.hasOwn(votesByPosition, decision.positionId)
+      || Object.prototype.hasOwnProperty.call(votesByPosition, decision.positionId)
       || !(['positive', 'negative', 'uncertain'] as FieldReviewLabel[]).includes(decision.label)
       || typeof decision.rationale !== 'string' || decision.rationale.trim().length < MIN_RATIONALE_LENGTH) {
       throw new Error('Une décision est invalide, dupliquée ou ne fait pas partie du dossier.')
