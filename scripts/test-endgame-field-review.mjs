@@ -23,7 +23,7 @@ try {
       opponent: 'private-opponent',
       date: '2026-12-01',
       allMoves: [
-        { ply: 71, color: 'white', san: 'e5', fen: '4k3/8/8/4P3/4K3/8/8/8 b - - 0 1' },
+        { ply: 71, color: 'white', san: 'e5', fen: '4k3/8/8/4P3/4K3/8/8/8 b - - 0 1', playedUci: 'e4e5', bestSan: 'Kd5', bestUci: 'e8d7', beforeCp: 24, afterCp: 12, lossCp: 12, depth: 18 },
         { ply: 72, color: 'black', san: 'Kd7', fen: '4k3/8/8/4P3/4K3/8/8/8 w - - 1 2' },
         { ply: 73, color: 'white', san: 'Re2', fen: '4k3/8/8/8/4K3/8/4R3/8 b - - 0 1' },
       ],
@@ -48,16 +48,26 @@ try {
   assert.ok(candidates.every((item) => item.reviewStatus === 'pending' && item.reviewerCount === 0))
   assert.ok(candidates.every((item) => !('url' in item)))
   assert.ok(candidates.every((item) => !('pgn' in item)))
+  assert.ok(candidates.some((item) => item.playedSan === 'e5' && item.bestSan === 'Kd5' && item.lossCp === 12))
+  for (const theme of new Set(candidates.map((item) => item.theme))) {
+    const sample = candidates.filter((item) => item.theme === theme)
+    assert.ok(sample.length <= 20)
+    assert.ok(sample.filter((item) => item.detectorPrediction === true).length <= 10)
+    assert.ok(sample.filter((item) => item.detectorPrediction === false).length <= 10)
+  }
   assert.equal(candidates.some((item) => item.opponent === 'private-opponent'), true)
 
   const first = candidates[0]
   const reviewed = { ...first, label: 'positive', rationale: 'The motif is clearly present in this exact position.', reviewStatus: 'reviewed', reviewerCount: 1 }
-  const merged = mergeFieldReviewCandidates(candidates, [reviewed])
+  const staleSaved = { ...first, id: 'eg-preserved-from-earlier-sample', reviewStatus: 'reviewed', reviewerCount: 1 }
+  const merged = mergeFieldReviewCandidates(candidates, [reviewed, staleSaved])
   assert.equal(merged.find((item) => item.id === first.id)?.reviewStatus, 'reviewed')
+  assert.ok(merged.some((item) => item.id === staleSaved.id), 'older saved annotations must survive a new extraction')
   const exported = toExportableFieldRecords(merged)
-  assert.equal(exported.length, 1)
+  assert.equal(exported.length, 2)
   assert.equal(exported[0].reviewerCount, 1)
   assert.equal(typeof exported[0].detectorPrediction, 'boolean')
+  assert.ok(exported.some((item) => item.playedSan === 'e5' && item.bestSan === 'Kd5'))
   assert.ok(!('sourceGameId' in exported[0]))
   assert.ok(!('opponent' in exported[0]))
   assert.ok(!('gameDate' in exported[0]))
