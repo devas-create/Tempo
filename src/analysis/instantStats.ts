@@ -33,6 +33,10 @@ export interface Row {
   score: number
   /** Score que prévoient les classements des deux joueurs ; null s'ils sont inconnus. */
   expected: number | null
+  /** Nombre de parties dont les deux classements permettent de calculer l'attendu. */
+  expectedGames: number
+  /** Score réel sur exactement les parties utilisées pour calculer expected. */
+  ratedScore: number | null
 }
 
 export interface InstantStats {
@@ -112,7 +116,10 @@ const expectedScore = (fact: GameFact) => fact.myRating && fact.oppRating
 function row(key: string, facts: GameFact[]): Row {
   const wins = facts.filter((f) => f.outcome === 'win').length
   const draws = facts.filter((f) => f.outcome === 'draw').length
-  const expected = facts.map(expectedScore).filter((value): value is number => value !== null)
+  const ratedFacts = facts.filter((fact) => expectedScore(fact) !== null)
+  const expected = ratedFacts.map((fact) => expectedScore(fact)!)
+  const ratedWins = ratedFacts.filter((fact) => fact.outcome === 'win').length
+  const ratedDraws = ratedFacts.filter((fact) => fact.outcome === 'draw').length
   return {
     key,
     games: facts.length,
@@ -121,6 +128,8 @@ function row(key: string, facts: GameFact[]): Row {
     losses: facts.length - wins - draws,
     score: facts.length ? (wins + draws / 2) / facts.length : 0,
     expected: expected.length ? expected.reduce((a, b) => a + b, 0) / expected.length : null,
+    expectedGames: ratedFacts.length,
+    ratedScore: ratedFacts.length ? (ratedWins + ratedDraws / 2) / ratedFacts.length : null,
   }
 }
 
