@@ -9,6 +9,7 @@ try {
   assert.equal(openingFamily('https://www.chess.com/openings/Sicilian-Defense-Open-2...d6'), 'Sicilian Defense')
   assert.equal(openingFamily('https://www.chess.com/openings/French-Defense-Advance-Variation'), 'French Defense')
   assert.equal(openingFamily(undefined), undefined)
+  assert.equal(openingFamily('https://www.chess.com/openings/Italian-Game...4.c3-Nf6'), 'Italian Game')
 
   const clocks = Array.from({ length: 40 }, (_, ply) => `x {[%clk 0:0${ply % 2 ? 2 : 5}:00]}`).join(' ')
   const game = (end_time, mine, theirs, extra = {}) => ({

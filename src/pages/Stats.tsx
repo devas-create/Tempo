@@ -1,32 +1,40 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { fetchHistory } from '../chess/chesscom'
+import { computeDeepStats, type KeyGame } from '../analysis/deepStats'
+import { loadGames } from '../data/games'
 import { SMALL_SAMPLE, computeInstantStats, toFact, type GameFact, type Outcome, type Row } from '../analysis/instantStats'
 
 const TEXT = {
   fr: {
-    title: 'Mes stats', sub: 'Sur tout ton historique Chess.com, sans Stockfish.',
+    title: 'Mes stats', sub: 'Sur tout ton historique Chess.com.',
     noPseudo: 'Indique d’abord ton pseudo Chess.com.', import: 'Aller à l’import',
-    loading: 'Récupération : mois {n} sur {total}…', error: 'Impossible de récupérer l’historique. Vérifie ta connexion.', retry: 'Réessayer',
+    loading: 'Récupération : mois {n} sur {total}…', error: 'Impossible de récupérer l’historique. Vérifie ton pseudo et ta connexion.', retry: 'Réessayer',
     missing: 'Résultats incomplets, mois non téléchargés :', empty: 'Aucune partie pour ce filtre.',
     all: 'Toutes', rated: 'Classées seulement', games: 'parties', score: 'Score', expected: 'Attendu', record: 'V / N / D',
     small: `Les lignes grisées comptent moins de ${SMALL_SAMPLE} parties : à ne pas surinterpréter.`,
     expectedHelp: '« Attendu » est le score prévu par les classements. Au-dessus, tu fais mieux que prévu.',
     color: 'Couleur', openingWhite: 'Ouvertures avec les Blancs', openingBlack: 'Ouvertures avec les Noirs',
     opponent: 'Classement adverse (écart de plus de 100 points)', hour: 'Heure de fin de partie', weekday: 'Jour', previous: 'Partie précédente (moins d’une heure avant)',
+    deep: 'Avec Stockfish', deepNone: 'Aucune partie de ce filtre n’est analysée.', deepGames: 'parties analysées sur', accuracy: 'Précision moyenne',
+    converted: 'Avantages convertis', saved: 'Positions perdantes sauvées', wasted: 'Avantages gâchés à revoir', rescued: 'Sauvetages', against: 'contre',
+    deepHelp: 'Gagnante : au moins 80 % de chances de gain selon Stockfish, sur deux positions de suite.',
     endings: 'Comment finissent tes parties', clock: 'Temps restant au 20e coup', win: 'Victoires', draw: 'Nulles', loss: 'Défaites',
   },
   en: {
-    title: 'My stats', sub: 'Your whole Chess.com history, without Stockfish.',
+    title: 'My stats', sub: 'Your whole Chess.com history.',
     noPseudo: 'Enter your Chess.com username first.', import: 'Go to import',
-    loading: 'Fetching: month {n} of {total}…', error: 'Could not fetch your history. Check your connection.', retry: 'Retry',
+    loading: 'Fetching: month {n} of {total}…', error: 'Could not fetch your history. Check your username and connection.', retry: 'Retry',
     missing: 'Incomplete results, months not downloaded:', empty: 'No game matches this filter.',
     all: 'All', rated: 'Rated only', games: 'games', score: 'Score', expected: 'Expected', record: 'W / D / L',
     small: `Greyed rows have fewer than ${SMALL_SAMPLE} games: do not read too much into them.`,
     expectedHelp: '“Expected” is the score the ratings predict. Above it, you are doing better than predicted.',
     color: 'Colour', openingWhite: 'Openings as White', openingBlack: 'Openings as Black',
     opponent: 'Opponent rating (gap over 100 points)', hour: 'Time the game ended', weekday: 'Day', previous: 'Previous game (under an hour before)',
+    deep: 'With Stockfish', deepNone: 'No game matching this filter has been analyzed.', deepGames: 'games analyzed out of', accuracy: 'Average accuracy',
+    converted: 'Advantages converted', saved: 'Lost positions saved', wasted: 'Wasted advantages to review', rescued: 'Rescues', against: 'vs',
+    deepHelp: 'Winning: at least 80% winning chances according to Stockfish, on two positions in a row.',
     endings: 'How your games end', clock: 'Time left at move 20', win: 'Wins', draw: 'Draws', loss: 'Losses',
   },
 }
@@ -73,8 +81,29 @@ export function Stats() {
     return () => { cancelled = true }
   }, [s.pseudo, attempt])
 
-  const stats = useMemo(() => facts && computeInstantStats(facts, (fact) =>
-    (cadence === 'all' || fact.timeClass === cadence) && (!ratedOnly || fact.rated)), [facts, cadence, ratedOnly])
+  const include = useCallback((fact: GameFact) =>
+    (cadence === 'all' || fact.timeClass === cadence) && (!ratedOnly || fact.rated), [cadence, ratedOnly])
+  const stats = useMemo(() => facts && computeInstantStats(facts, include), [facts, include])
+  // Seulement les parties analysées présentes dans l'historique filtré : même pseudo, mêmes filtres.
+  const deep = useMemo(() => {
+    if (!facts) return null
+    const urls = new Set(facts.filter(include).map((fact) => fact.url))
+    return computeDeepStats(loadGames().filter((game) => urls.has(game.id)))
+  }, [facts, include])
+
+  const keyGames = (title: string, games: KeyGame[]) => games.length > 0 && (
+    <>
+      <h3 style={{ fontSize: 15, marginBottom: 4 }}>{title}</h3>
+      {games.slice(0, 5).map((game) => (
+        <p key={game.id} style={{ margin: '6px 0' }}>
+          <Link to={`/parties/${encodeURIComponent(game.id)}?coup=${game.ply}`}>
+            {new Date(game.date).toLocaleDateString(s.lang === 'fr' ? 'fr-FR' : 'en-GB')} {tx.against} {game.opponent}
+          </Link>
+        </p>
+      ))}
+    </>
+  )
+  const share = (part: number, whole: number) => (whole ? `${pct(part / whole)} (${part} / ${whole})` : '—')
 
   const table = (title: string, rows: Row[]) => rows.length > 0 && (
     <section className="card" style={{ padding: 20, overflowX: 'auto' }}>
@@ -132,6 +161,22 @@ export function Stats() {
             <>
               <p><b className="mono">{stats.total.games}</b> {tx.games} · {tx.score} <b className="mono">{pct(stats.total.score)}</b> · {tx.expected} <b className="mono">{pct(stats.total.expected)}</b></p>
               <p className="muted" style={{ fontSize: 14 }}>{tx.expectedHelp} {tx.small}</p>
+              {deep && (
+                <section className="card" style={{ padding: 20 }}>
+                  <h2 style={{ fontSize: 18, marginTop: 0 }}>{tx.deep}</h2>
+                  {deep.games === 0 ? <p>{tx.deepNone} <Link to="/import">{tx.import}</Link></p> : (
+                    <>
+                      <p className="muted" style={{ fontSize: 14 }}><span className="mono">{deep.games}</span> {tx.deepGames} <span className="mono">{stats.total.games}</span></p>
+                      <p>{tx.accuracy} : <b className="mono">{deep.accuracy ?? '—'}</b></p>
+                      <p>{tx.converted} : <b className="mono">{share(deep.converted, deep.winning)}</b></p>
+                      <p>{tx.saved} : <b className="mono">{share(deep.saved, deep.losing)}</b></p>
+                      {keyGames(tx.wasted, deep.wasted)}
+                      {keyGames(tx.rescued, deep.rescued)}
+                      <p className="muted" style={{ fontSize: 13 }}>{tx.deepHelp}</p>
+                    </>
+                  )}
+                </section>
+              )}
               {table(tx.color, stats.color)}
               {table(tx.opponent, stats.opponent)}
               {table(tx.openingWhite, stats.openings.white)}

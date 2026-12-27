@@ -8,6 +8,7 @@ import type { ChessComGame } from '../chess/chesscom'
 export type Outcome = 'win' | 'draw' | 'loss'
 
 export interface GameFact {
+  url: string
   timeClass: string
   rated: boolean
   color: 'white' | 'black'
@@ -59,7 +60,8 @@ const header = (pgn: string, name: string) => pgn.match(new RegExp(`\\[${name} "
 
 /** « …/openings/Sicilian-Defense-Open-2...d6 » → « Sicilian Defense ». */
 export function openingFamily(url: string | undefined): string | undefined {
-  const slug = url?.split('/openings/')[1]
+  // « …Italian-Game...4.c3 » : ce qui suit les points de suspension est la suite de coups.
+  const slug = url?.split('/openings/')[1]?.split('...')[0]
   if (!slug) return undefined
   const words: string[] = []
   for (const word of slug.split('-')) {
@@ -88,6 +90,7 @@ export function toFact(game: ChessComGame, pseudo: string): GameFact | null {
   const outcome: Outcome = me.result === 'win' ? 'win' : DRAWS.has(me.result) ? 'draw' : 'loss'
   const eco = (game as { eco?: unknown }).eco
   return {
+    url: game.url,
     timeClass: game.time_class,
     rated: game.rated !== false,
     color,
@@ -142,8 +145,10 @@ function openingRows(facts: GameFact[]): Row[] {
  */
 export function computeInstantStats(history: GameFact[], include: (fact: GameFact) => boolean = () => true): InstantStats {
   const ordered = history.slice().sort((a, b) => a.endTime - b.endTime)
-  const previousOf = new Map(ordered.map((fact, i) => {
-    const before = ordered[i - 1]
+  // Les parties en différé se terminent à n'importe quel moment : elles ne font pas partie d'une session.
+  const live = ordered.filter((fact) => fact.timeClass !== 'daily')
+  const previousOf = new Map(live.map((fact, i) => {
+    const before = live[i - 1]
     return [fact, before && fact.endTime - before.endTime <= SESSION_GAP ? before.outcome : 'start'] as const
   }))
   const facts = ordered.filter(include)

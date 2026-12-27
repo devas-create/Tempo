@@ -16,7 +16,8 @@ export function AutoRefresh() {
   const [newCount, setNewCount] = useState(0)
 
   useEffect(() => {
-    if (ranThisSession || !s.pseudo || location.pathname === '/import') return
+    // Import et Stats téléchargent déjà les archives : pas de requêtes Chess.com en parallèle.
+    if (ranThisSession || !s.pseudo || ['/import', '/stats'].includes(location.pathname)) return
     if (typeof document !== 'undefined' && document.hidden) return
     ranThisSession = true
     let cancelled = false
@@ -48,7 +49,12 @@ export function AutoRefresh() {
             engine.terminate()
             if (cancelled) return
             engine = new StockfishEngine()
-            await engine.init()
+            // Si le moteur ne repart pas, on garde au moins les parties déjà analysées.
+            try {
+              await engine.init()
+            } catch {
+              break
+            }
           }
         }
         if (cancelled || analyzed.length === 0) return

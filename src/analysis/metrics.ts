@@ -81,12 +81,58 @@ function clamp(value: number, lo = 0, hi = 100): number {
   return Math.max(lo, Math.min(hi, value))
 }
 
+interface PlyLoss {
+  ply: number
+  drop: number
+}
+
+/** Plus les chances de gain bougent autour d'un coup, plus la position est critique. */
+function volatility(curve: number[], ply: number): number {
+  const size = clamp(Math.floor(curve.length / 10), 2, 8)
+  const start = clamp(ply - Math.floor(size / 2) + 1, 0, Math.max(0, curve.length - size))
+  const window = curve.slice(start, start + size)
+  const average = mean(window) ?? 0
+  return clamp(Math.sqrt(mean(window.map((v) => (v - average) ** 2)) ?? 0), 0.5, 12)
+}
+
+/**
+ * Note d'une partie, sur le principe publié par Lichess (lichess.org/page/accuracy) : moitié
+ * moyenne pondérée par la volatilité, moitié moyenne harmonique, qui fait peser les mauvais coups.
+ * Implémentation propre à Tempo : les chiffres peuvent différer de ceux de Lichess.
+ * Sans la courbe complète (anciennes analyses), on garde la moyenne simple.
+ */
+function accuracyOf(losses: PlyLoss[], allCp: number[] | undefined): number | null {
+  if (losses.length === 0) return null
+  const accs = losses.map((loss) => accuracyFromDrop(loss.drop))
+  if (!allCp || !losses.every((loss) => loss.ply >= 0 && loss.ply + 1 < allCp.length)) {
+    return Math.round(mean(accs)!)
+  }
+  const curve = allCp.map(winPercent)
+  const weights = losses.map((loss) => volatility(curve, loss.ply))
+  const weighted = accs.reduce((sum, acc, i) => sum + acc * weights[i], 0) / weights.reduce((a, b) => a + b, 0)
+  // Plancher à 1 : un seul coup noté 0 annulerait sinon toute la moyenne harmonique.
+  const harmonic = accs.length / accs.reduce((sum, acc) => sum + 1 / Math.max(1, acc), 0)
+  return Math.round((weighted + harmonic) / 2)
+}
+
 export function gameAccuracy(game: AnalyzedGame): number | null {
-  const losses = (game.moves ?? [])
-    .map((m) => myLossWp(m, game.color))
-    .filter((drop): drop is number => drop !== null)
-  const acc = mean(losses.map((drop) => accuracyFromDrop(drop)))
-  return acc === null ? null : Math.round(acc)
+  const losses = (game.moves ?? []).flatMap((move) => {
+    const drop = myLossWp(move, game.color)
+    return drop === null ? [] : [{ ply: move.ply, drop }]
+  })
+  return accuracyOf(losses, game.allCp)
+}
+
+/**
+ * Précision d'un camp à partir de la courbe d'évaluation (point de vue Blancs). La perte est
+ * mesurée du point de vue du camp qui joue : la gaffe adverse compte bien contre l'adversaire.
+ */
+export function curveAccuracy(allCp: number[], plies: number[], side: 'white' | 'black'): number | null {
+  const sign = side === 'white' ? 1 : -1
+  const losses = plies
+    .filter((ply) => Number.isFinite(allCp[ply]) && Number.isFinite(allCp[ply + 1]))
+    .map((ply) => ({ ply, drop: Math.max(0, winPercent(allCp[ply] * sign) - winPercent(allCp[ply + 1] * sign)) }))
+  return accuracyOf(losses, allCp)
 }
 
 /** Perte de chances de gain d'un demi-coup analysé pour les deux camps (point de vue Blancs stocké). */
@@ -104,10 +150,11 @@ function plyLossWp(ply: AnalyzedPly): number | null {
 export function opponentAccuracy(game: AnalyzedGame): number | null {
   const losses = (game.allMoves ?? [])
     .filter((ply) => ply.color !== game.color)
-    .map(plyLossWp)
-    .filter((drop): drop is number => drop !== null)
-  const acc = mean(losses.map((drop) => accuracyFromDrop(drop)))
-  return acc === null ? null : Math.round(acc)
+    .flatMap((ply) => {
+      const drop = plyLossWp(ply)
+      return drop === null ? [] : [{ ply: ply.ply, drop }]
+    })
+  return accuracyOf(losses, game.allCp)
 }
 
 export interface PlayerMetrics {
