@@ -21,11 +21,12 @@ export function EndgameFieldReview() {
   const fr = s.lang === 'fr'
   const [items, setItems] = useState<EndgameFieldCandidate[]>(() => loadEndgameFieldReview())
   const [activeId, setActiveId] = useState('')
+  const [skippedIds, setSkippedIds] = useState<string[]>([])
   const [rationale, setRationale] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
 
-  const pending = useMemo(() => items.filter((item) => item.reviewStatus === 'pending'), [items])
+  const pending = useMemo(() => items.filter((item) => item.reviewStatus === 'pending' && !skippedIds.includes(item.id)), [items, skippedIds])
   const active = pending.find((item) => item.id === activeId) ?? pending[0]
   const reviewed = items.filter((item) => item.reviewStatus === 'reviewed').length
   const gamesWithAnalysis = loadGames().filter((game) => Array.isArray(game.allMoves) && game.allMoves.length > 0).length
@@ -39,6 +40,7 @@ export function EndgameFieldReview() {
       await saveEndgameFieldReview(merged)
       setItems(merged)
       setActiveId('')
+      setSkippedIds([])
       setRationale('')
       setMessage(fr ? `${generated.length} positions candidates prêtes à examiner.` : `${generated.length} candidate positions ready to review.`)
     } catch (error) {
@@ -103,7 +105,7 @@ export function EndgameFieldReview() {
       </section>
 
       {active ? (
-        <section className="card" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(260px, .9fr)', gap: 20, alignItems: 'start' }}>
+        <section className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 20, alignItems: 'start' }}>
           <div>
             <Board fen={active.fen} flip={active.side === 'black'} />
             <p className="muted" style={{ fontSize: 13, overflowWrap: 'anywhere' }}>FEN : {active.fen}</p>
@@ -127,7 +129,7 @@ export function EndgameFieldReview() {
               <button className="btn ghost" type="button" disabled={busy || !isValidFieldRationale(rationale)} onClick={() => annotate('negative')}>{fr ? 'Absent' : 'Absent'}</button>
               <button className="btn ghost" type="button" disabled={busy || !isValidFieldRationale(rationale)} onClick={() => annotate('uncertain')}>{fr ? 'Incertain' : 'Uncertain'}</button>
             </div>
-            <button className="btn ghost" type="button" disabled={busy} onClick={() => { setActiveId(''); setRationale('') }}>{fr ? 'Passer cette position' : 'Skip this position'}</button>
+            <button className="btn ghost" type="button" disabled={busy} onClick={() => { setSkippedIds((current) => [...current, active.id]); setActiveId(''); setRationale('') }}>{fr ? 'Passer cette position' : 'Skip this position'}</button>
           </div>
         </section>
       ) : (
