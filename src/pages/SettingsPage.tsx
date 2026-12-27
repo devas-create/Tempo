@@ -7,6 +7,7 @@ import { type BoardTheme, type Theme, type Tone } from '../settings'
 import type { MsgKey } from '../i18n'
 import { getStorageStatus, removeItems, subscribeStorageStatus, type StorageStatus } from '../data/storage'
 import { GAMES_KEY } from '../data/games'
+import { pauseBackground } from '../analysis/backgroundAnalysis'
 import { monthCache } from '../data/monthCache'
 import { TRAINING_KEY } from '../data/trainingProgress'
 import { BOT_GAMES_KEY } from '../data/botGames'
@@ -171,6 +172,7 @@ export function SettingsPage() {
           <input ref={backupInput} type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={(event) => { void importBackup(event.target.files?.[0]); event.currentTarget.value = '' }} />
           <button className="btn ghost" style={{ color: 'var(--bad)', borderColor: 'var(--bad)' }}
             onClick={async () => {
+              pauseBackground()
               // Ne supprimer que les données Tempo, pas celles des autres applications du même site.
               // Le cache d'archives est retéléchargeable : son échec ne doit pas empêcher l'effacement.
               await monthCache.clear().catch(() => undefined)

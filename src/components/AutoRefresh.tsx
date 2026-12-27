@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { fetchRecentGames } from '../chess/chesscom'
 import { StockfishEngine } from '../engine/stockfish'
+import { getBackgroundState } from '../analysis/backgroundAnalysis'
 import { analyzeGame } from '../analysis/analyze'
 import { loadGames, saveGamesAndWait, type AnalyzedGame } from '../data/games'
 import { AUTO_REFRESH_MAX_GAMES, markAutoChecked, shouldAutoRefresh } from '../data/autoRefresh'
@@ -24,7 +25,7 @@ export function AutoRefresh() {
     let engine: StockfishEngine | null = null
 
     void (async () => {
-      if (!shouldAutoRefresh()) return
+      if (getBackgroundState().status === 'running' || !shouldAutoRefresh()) return
       // Le horodatage est posé avant la recherche : un échec réseau ne doit pas relancer
       // une vérification à chaque changement de page.
       await markAutoChecked()
