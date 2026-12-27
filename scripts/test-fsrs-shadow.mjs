@@ -72,7 +72,7 @@ try {
   ]
   const current = buildSpacedReviewQueue(comparisonExercises, comparisonAttempts, now)
   const shadow = buildFsrsShadowQueue(comparisonExercises, comparisonAttempts, now)
-  console.log('scheduler shadow comparison (current fixed intervals vs FSRS):')
+  console.log('scheduler shadow comparison (fixed intervals shadow vs FSRS active):')
   for (const item of comparisonExercises) {
     const cur = current.find((entry) => entry.exerciseId === item.exerciseId)
     const fsrsDue = shadow.find((entry) => entry.exerciseId === item.exerciseId)
@@ -80,6 +80,19 @@ try {
       `  ${item.exerciseId}: current=${cur ? new Date(cur.dueAt).toISOString() : 'not due'} | fsrs=${fsrsDue ? new Date(fsrsDue.dueAt).toISOString() : 'not due'}`,
     )
   }
+
+  const { buildFsrsReviewQueue } = await server.ssrLoadModule('/src/analysis/spacedReview.ts')
+  const activeFailed = buildFsrsReviewQueue([exercise('failed')], failed, now)
+  assert.equal(activeFailed.length, 1, 'active FSRS queue brings back a solution-shown exercise')
+  assert.equal(activeFailed[0].dueAt, failedReviews[0].dueAt, 'active queue matches the FSRS shadow due date')
+  assert.equal(activeFailed[0].lastOutcome, 'solution')
+  assert.equal(buildFsrsReviewQueue([exercise('steady')], steady, now).length, 0, 'active FSRS queue does not due a recent success immediately')
+  assert.equal(buildFsrsReviewQueue([exercise('fresh')], [], now).length, 0, 'never-attempted exercises are not reviews')
+  assert.equal(
+    buildFsrsReviewQueue([exercise('steady'), exercise('steady')], steady, now + 400 * DAY).length,
+    1,
+    'duplicate exercise records are ignored',
+  )
 
   console.log('fsrs shadow: all assertions passed')
 } finally {

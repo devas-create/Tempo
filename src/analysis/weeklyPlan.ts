@@ -1,4 +1,4 @@
-import { buildSpacedReviewQueue, type ReviewableExercise } from './spacedReview'
+import { buildFsrsReviewQueue, type DueReview, type ReviewableExercise } from './spacedReview'
 import { rankTrainingThemes } from './trainingPlan'
 import type { TrainingRecommendation } from './trainingRecommendations'
 import { summarizeTrainingProgress, type TrainingAttempt } from '../data/trainingProgress'
@@ -37,9 +37,12 @@ export function buildWeeklyPlan(params: {
   themes: string[]
   recommendations: TrainingRecommendation[]
   now?: number
+  /** Scheduler for the weekly due window. Defaults to the active FSRS scheduler. */
+  queue?: (exercises: ReviewableExercise[], attempts: TrainingAttempt[], now?: number) => DueReview[]
 }): WeeklyPlan {
   const now = params.now ?? Date.now()
-  const weekQueue = buildSpacedReviewQueue(params.exercises, params.attempts, now + WEEKLY_PLAN_DAYS * 24 * 60 * 60 * 1000)
+  const queue = params.queue ?? buildFsrsReviewQueue
+  const weekQueue = queue(params.exercises, params.attempts, now + WEEKLY_PLAN_DAYS * 24 * 60 * 60 * 1000)
 
   const recentDurations = params.attempts
     .filter((item) => item.durationMs !== undefined && item.completedAt >= now - MEASURED_WINDOW_MS)

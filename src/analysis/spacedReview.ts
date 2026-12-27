@@ -1,4 +1,5 @@
 import type { TrainingAttempt } from '../data/trainingProgress'
+import { replayFsrsCard } from './fsrsShadow'
 
 export interface ReviewableExercise {
   exerciseId: string
@@ -107,4 +108,58 @@ export function sortExercisesByDueReview<T extends { fen: string; bestUci: strin
   dueReviews: DueReview[],
 ): T[] {
   return sortByDueReview(exercises, (exercise) => exerciseReviewId(exercise.fen, exercise.bestUci), dueReviews)
+}
+
+function isValidFsrsAttempt(item: TrainingAttempt): boolean {
+  return typeof item.exerciseId === 'string'
+    && item.exerciseId.length > 0
+    && Number.isFinite(item.completedAt)
+    && (item.outcome === 'independent' || item.outcome === 'assisted' || item.outcome === 'solution')
+}
+
+/**
+ * Active spaced-repetition scheduler: FSRS (ts-fsrs) drives the due dates by
+ * replaying each exercise's append-only attempt history into a card. The
+ * previous fixed-interval scheduler remains available as buildSpacedReviewQueue
+ * for shadow comparison. No data migration: cards are rebuilt from history.
+ */
+export function buildFsrsReviewQueue(
+  exercises: ReviewableExercise[],
+  attempts: TrainingAttempt[],
+  now = Date.now(),
+): DueReview[] {
+  const byExercise = new Map<string, TrainingAttempt[]>()
+  for (const attempt of attempts) {
+    if (!isValidFsrsAttempt(attempt)) continue
+    const list = byExercise.get(attempt.exerciseId)
+    if (list) list.push(attempt)
+    else byExercise.set(attempt.exerciseId, [attempt])
+  }
+  for (const list of byExercise.values()) list.sort((a, b) => a.completedAt - b.completedAt)
+
+  const seen = new Set<string>()
+  const due: DueReview[] = []
+  for (const exercise of exercises) {
+    if (!exercise.exerciseId || seen.has(exercise.exerciseId)) continue
+    seen.add(exercise.exerciseId)
+    const history = byExercise.get(exercise.exerciseId)
+    if (!history || history.length === 0) continue
+    const card = replayFsrsCard(history)
+    if (!card) continue
+    const dueAt = new Date(card.due).getTime()
+    if (!Number.isFinite(dueAt)) continue
+    if (dueAt <= now) {
+      const last = history[history.length - 1]
+      due.push({
+        exerciseId: exercise.exerciseId,
+        theme: exercise.theme,
+        dueAt,
+        intervalDays: Math.max(0, Math.round((dueAt - last.completedAt) / DAY)),
+        repetitions: card.reps,
+        lastOutcome: last.outcome,
+      })
+    }
+  }
+
+  return due.sort((a, b) => a.dueAt - b.dueAt || a.exerciseId.localeCompare(b.exerciseId))
 }

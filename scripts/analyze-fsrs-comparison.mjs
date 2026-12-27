@@ -42,7 +42,7 @@ try {
   })
   const exercise = [{ exerciseId: 'ex', theme: 'fork' }]
 
-  console.log('A) Identical histories — next due date divergence (FSRS minus current, in days)\n')
+  console.log('A) Identical histories — next due date divergence (FSRS active minus fixed shadow, in days)\n')
   const histories = {
     '1 réussite indépendante': [attempt('independent', START)],
     '3 réussites (5 j d écart)': [0, 1, 2].map((i) => attempt('independent', START + i * 5 * DAY)),
@@ -115,7 +115,7 @@ try {
   console.log('  profile      scheduler  reviews  gap moyen (j)  gap max (j)')
   for (const [name, profile] of Object.entries(profiles)) {
     const variants = [
-      ['current', (rand, p) => simulateCurrent(rand, p)],
+      ['fixed', (rand, p) => simulateCurrent(rand, p)],
       ['fsrs hard', (rand, p) => simulateFsrs(rand, p, Rating.Hard)],
       ['fsrs again', (rand, p) => simulateFsrs(rand, p, Rating.Again)],
     ]

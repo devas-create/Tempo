@@ -3,10 +3,10 @@ import type { TrainingAttempt } from '../data/trainingProgress'
 import type { ReviewableExercise } from './spacedReview'
 
 /**
- * Shadow FSRS scheduler (ts-fsrs, MIT) used to compare adaptive scheduling with
- * the current fixed-interval queue in spacedReview.ts. It does not replace the
- * current scheduler: the queue shown to the player still comes from
- * buildSpacedReviewQueue until a migration is decided from comparison results.
+ * FSRS scheduler core (ts-fsrs, MIT): replays attempt histories into cards.
+ * The active review queue is buildFsrsReviewQueue in spacedReview.ts; the
+ * fixed-interval buildSpacedReviewQueue remains available for shadow
+ * comparison in CI and analysis scripts.
  */
 const scheduler = fsrs({ enable_fuzz: false })
 

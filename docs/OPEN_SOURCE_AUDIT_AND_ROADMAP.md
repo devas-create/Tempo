@@ -134,9 +134,9 @@ Only ship if false positives can be bounded with tests and representative fixtur
 
 The descriptive pawn-structure profile is delivered. Next: extend deterministic explanations with a small set of verifiable features (e.g. open file, outpost, bishop pair, weak king, passed pawn). Every claim must link to the source position and be labelled as a heuristic where appropriate. Avoid free-form AI explanations until evidence coverage is strong.
 
-### P3-bis — Compare FSRS with the current scheduler — NEXT
+### P3-bis — Compare FSRS with the current scheduler — DONE
 
-A ts-fsrs (MIT) shadow scheduler can replay the existing `TrainingAttempt` history and compare FSRS due dates with the fixed-interval queue on test fixtures, without migrating any data. Only after reviewing those comparison results should a migration be considered, with old attempts preserved.
+FSRS (ts-fsrs, MIT) is the active scheduler (`buildFsrsReviewQueue`); the fixed-interval queue remains available as `buildSpacedReviewQueue` for shadow comparison in CI. No data migration was needed: cards are rebuilt by replaying the append-only `TrainingAttempt` history. See `FSRS-COMPARISON.md` for the comparison results and the activation decision.
 
 ### P4 — Opening repertoire and measured weekly plan
 
