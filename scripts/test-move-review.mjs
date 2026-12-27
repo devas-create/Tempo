@@ -21,7 +21,7 @@ const check = (condition, message) => {
 
 try {
   const { buildMoveReviews } = await server.ssrLoadModule('/src/analysis/moveReview.ts')
-  const { rankMoveErrors } = await server.ssrLoadModule('/src/analysis/moveReview.ts')
+  const { rankMoveErrors, findEvaluationSwings } = await server.ssrLoadModule('/src/analysis/moveReview.ts')
   const { bestMoveHint } = await server.ssrLoadModule('/src/coach.ts')
   const { principalVariationSan } = await server.ssrLoadModule('/src/analysis/moveReview.ts')
   const chess = new Chess()
@@ -60,6 +60,17 @@ try {
   equal(principalVariationSan(fens[0], ['e2e4', 'a1a8']).join(' '), 'e4', 'la conversion doit s’arrêter au premier coup illégal')
   equal(principalVariationSan(fens[0], undefined).length, 0, 'une variante absente doit produire une liste vide')
 
+  const swingsWhite = findEvaluationSwings([0, 0, 450, 450, -300], 'white', 12, 8)
+  equal(swingsWhite.length, 2, 'les bascules significatives doivent être détectées')
+  equal(swingsWhite[0].ply, 1, 'les bascules doivent être restituées dans l’ordre de la partie')
+  equal(swingsWhite[0].direction, 'positive', 'une amélioration des chances du joueur doit être positive')
+  equal(swingsWhite[1].direction, 'negative', 'une dégradation des chances du joueur doit être négative')
+  const swingsBlack = findEvaluationSwings([300, -300], 'black', 12, 8)
+  equal(swingsBlack[0].direction, 'positive', 'les bascules doivent être orientées du point de vue des Noirs')
+  equal(findEvaluationSwings([0, 0, 20], 'white', 12).length, 0, 'les petites variations ne doivent pas devenir des moments clés')
+  equal(findEvaluationSwings([0, Number.NaN, 500], 'white', 12).length, 0, 'les évaluations manquantes ne doivent pas créer de bascule')
+  equal(findEvaluationSwings([0, 500, -500], 'white', 12, 1).length, 1, 'la limite de moments clés doit être respectée')
+  
   const ranked = rankMoveErrors(
     [{ ply: 0, lossCp: 500 }, { ply: 2, lossCp: 300 }],
     [1000, 500, 100, -200],

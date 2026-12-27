@@ -146,3 +146,48 @@ export function principalVariationSan(fen: string, pv?: string[], maxPlies = 6):
     return []
   }
 }
+
+
+export interface EvaluationSwing {
+  ply: number
+  beforeWinPct: number
+  afterWinPct: number
+  changeWinPct: number
+  direction: 'positive' | 'negative'
+}
+
+/**
+ * Repère les bascules de chances de gain sur chaque demi-coup.
+ * Les évaluations sont converties du point de vue du joueur suivi ; aucun motif
+ * positionnel n'est inféré à partir d'une simple variation du score.
+ */
+export function findEvaluationSwings(
+  allCp: number[],
+  playerColor: 'white' | 'black',
+  minChangeWinPct = 12,
+  limit = 8,
+): EvaluationSwing[] {
+  if (!Number.isFinite(minChangeWinPct) || minChangeWinPct < 0 || limit <= 0) return []
+  const sign = playerColor === 'white' ? 1 : -1
+  const candidates: EvaluationSwing[] = []
+  for (let ply = 0; ply + 1 < allCp.length; ply += 1) {
+    const beforeCp = allCp[ply]
+    const afterCp = allCp[ply + 1]
+    if (!Number.isFinite(beforeCp) || !Number.isFinite(afterCp)) continue
+    const beforeWinPct = winPercent(beforeCp * sign)
+    const afterWinPct = winPercent(afterCp * sign)
+    const changeWinPct = Math.round((afterWinPct - beforeWinPct) * 10) / 10
+    if (Math.abs(changeWinPct) < minChangeWinPct) continue
+    candidates.push({
+      ply,
+      beforeWinPct,
+      afterWinPct,
+      changeWinPct,
+      direction: changeWinPct > 0 ? 'positive' : 'negative',
+    })
+  }
+  return candidates
+    .sort((a, b) => Math.abs(b.changeWinPct) - Math.abs(a.changeWinPct) || a.ply - b.ply)
+    .slice(0, Math.floor(limit))
+    .sort((a, b) => a.ply - b.ply)
+}
