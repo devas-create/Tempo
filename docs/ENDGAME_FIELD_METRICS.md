@@ -38,3 +38,12 @@ Cette ventilation est un outil de triage pour choisir les positions à inspecter
 Chaque exemple de faux positif ou faux négatif affiche désormais des faits calculables directement depuis son FEN : matériel par camp, cases des rois, distance de chaque roi aux quatre cases centrales, nombre de coups légaux du roi au trait (l'autre valeur reste indisponible), et opposition directe sur rangée ou colonne lorsqu'elle existe.
 
 Ces champs sont volontairement descriptifs. Une distance au centre ou un nombre de coups légaux ne suffit pas à juger l'activité réelle d'un roi ; le détecteur d'opposition ne couvre pas les oppositions distantes ou diagonales. Ces indices facilitent l'inspection et la formulation d'hypothèses, mais ne sont pas présentés comme une explication causale de l'erreur.
+
+
+## Signatures descriptives des erreurs
+
+Le laboratoire ventile aussi séparément les faux positifs et faux négatifs validés selon trois caractéristiques calculées depuis le FEN : le roi le plus proche des quatre cases centrales (ou égalité), la mobilité légale du roi au trait regroupée en bandes 0–2, 3–5 et 6+, et la présence d'une opposition directe détectée.
+
+Chaque dimension est agrégée indépendamment ; elles ne sont pas combinées en profils croisés, afin de limiter la fragmentation de petits corpus. Jusqu'à deux positions illustratives sont conservées par groupe. Les bandes de mobilité concernent uniquement le roi du camp au trait, car le calcul des coups légaux de l'autre roi n'est pas disponible dans cette position.
+
+Ces associations ne sont pas des explications causales. Elles ne démontrent ni que la caractéristique a provoqué l'erreur, ni que sa présence est stratégiquement bonne ou mauvaise. Les exemples doivent être inspectés et annotés avant toute modification du détecteur. Les tests de ce module reposent sur des positions synthétiques et ne mesurent pas la performance réelle.
