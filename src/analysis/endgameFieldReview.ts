@@ -144,6 +144,7 @@ export function toExportableFieldRecords(candidates: EndgameFieldCandidate[]) {
       rationale: item.rationale,
       reviewStatus: 'reviewed' as const,
       reviewerCount: item.reviewerCount,
+      detectorPrediction: item.detectorPrediction,
     }))
 }
 
