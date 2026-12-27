@@ -29,6 +29,8 @@ export interface Settings {
   target: number
   pseudo: string
   board: BoardTheme
+  /** Consultation en ligne optionnelle des tablebases de finales (défaut : désactivé, local-first). */
+  tablebaseOnline: boolean
 }
 
 export const defaultSettings: Settings = {
@@ -38,6 +40,7 @@ export const defaultSettings: Settings = {
   target: 1800,
   pseudo: '',
   board: 'tempo',
+  tablebaseOnline: false,
 }
 
 const STORAGE_KEY = 'tempo.settings'

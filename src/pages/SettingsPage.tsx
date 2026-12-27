@@ -155,6 +155,17 @@ export function SettingsPage() {
 
       <section className="card row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 460 }}>
+          <h2 style={{ fontSize: 18 }}>{t('settings.tablebase')}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>{t('settings.tablebaseSub')}</span>
+        </div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+          <input type="checkbox" checked={s.tablebaseOnline} onChange={(e) => set({ tablebaseOnline: e.target.checked })} />
+          <span style={{ fontSize: 14 }}>{t('settings.tablebaseEnable')}</span>
+        </label>
+      </section>
+
+      <section className="card row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 460 }}>
           <h2 style={{ fontSize: 18 }}>{t('settings.account')}</h2>
           <span className="muted" style={{ fontSize: 14 }}>{t('settings.accountSub')}</span>
         </div>
