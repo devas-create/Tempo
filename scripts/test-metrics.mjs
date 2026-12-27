@@ -55,6 +55,8 @@ try {
   ])
   assert.equal(domain(blunderMetrics, 'antiblunder').sampleSize, 25)
   assert.equal(domain(blunderMetrics, 'antiblunder').score, 96)
+  assert.equal(blunderMetrics.decisionQuality.blunders, 1)
+  assert.equal(blunderMetrics.decisionQuality.blundersPer100Decisions, 4)
   const oneInTen = computeMetrics([game(
     Array.from({ length: 10 }, (_, index) => move(index * 2)),
     [{ ply: 0, san: 'e4', lossCp: 500, category: 'blunder' }],
@@ -83,6 +85,8 @@ try {
 
   // Domains without exploitable observations are null, never a fake fallback score.
   const emptyMetrics = computeMetrics([])
+  assert.equal(emptyMetrics.decisionQuality.evaluationCoverage, null)
+  assert.equal(emptyMetrics.decisionQuality.meanGameLossWp, null)
   for (const key of ['opening', 'middlegame', 'endgame', 'tactics', 'antiblunder', 'conversion', 'recovery', 'consistency']) {
     assert.equal(domain(emptyMetrics, key).score, null, `${key} without data must have a null score`)
   }
