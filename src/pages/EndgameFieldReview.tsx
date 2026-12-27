@@ -299,7 +299,7 @@ export function EndgameFieldReview() {
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div>
           <b>{fr ? 'Signatures descriptives des erreurs' : 'Descriptive error signatures'}</b>
-          <p className="muted" style={{ margin: '4px 0 0' }}>{fr ? 'Ventilation indépendante selon la centralisation relative des rois, la mobilité légale du roi au trait et la présence d’une opposition directe. Ces caractéristiques servent à formuler des hypothèses, pas à prouver une cause.' : 'Independent slices by relative king centralization, legal mobility of the side-to-move king and detected direct opposition. These features help formulate hypotheses; they do not prove a cause.'}</p>
+          <p className="muted" style={{ margin: '4px 0 0' }}>{fr ? 'Ventilation selon la centralisation et la mobilité des rois, l’opposition directe et, dans les finales de fous, les couleurs des cases et la paire de fous. Ces caractéristiques servent à formuler des hypothèses, pas à prouver une cause.' : 'Slices by king centralization and mobility, direct opposition and, in bishop endings, square colors and bishop pairs. These features help formulate hypotheses; they do not prove a cause.'}</p>
         </div>
         {errorFeatureBreakdown.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>{fr ? 'Aucune erreur validée ne permet encore cette analyse.' : 'No validated errors are available for this analysis yet.'}</p>
