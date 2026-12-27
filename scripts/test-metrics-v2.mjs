@@ -28,7 +28,7 @@ try {
     { ply: 4, san: 'x', lossCp: 0, category: 'blunder' },
   ])
   const blackGame = game('black', 'black', [
-    move(1, 200, 0),
+    move(1, -200, 0),
   ])
   const result = summarizeDecisionQuality([whiteGame, blackGame, whiteGame])
 
@@ -46,7 +46,7 @@ try {
   assert.equal(result.byGame[0].mistakes, 1)
 
   const expectedWhiteLoss = winPercent(0) - winPercent(-200)
-  const expectedBlackLoss = winPercent(0) - winPercent(-200)
+  const expectedBlackLoss = winPercent(200) - winPercent(0)
   assert.ok(Math.abs(result.byGame[0].meanLossWp - expectedWhiteLoss / 2) < 1e-10)
   assert.ok(Math.abs(result.byGame[1].meanLossWp - expectedBlackLoss) < 1e-10)
   assert.ok(Math.abs(result.meanGameLossWp - (expectedWhiteLoss / 2 + expectedBlackLoss) / 2) < 1e-10,
