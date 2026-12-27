@@ -44,7 +44,6 @@ try {
   assert.ok(Math.abs(result.mistakesPer100Decisions - (100 / 3)) < 1e-10)
   assert.equal(result.byGame[0].blunders, 1)
   assert.equal(result.byGame[0].mistakes, 1)
-  assert.equal(result.byGame[0].blunders, 1)
 
   const expectedWhiteLoss = winPercent(0) - winPercent(-200)
   const expectedBlackLoss = winPercent(0) - winPercent(-200)
