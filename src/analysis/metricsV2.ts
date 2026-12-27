@@ -10,7 +10,11 @@ export interface GameDecisionQuality {
   meanLossWp: number | null
   medianLossWp: number | null
   blunders: number
+  mistakes: number
+  inaccuracies: number
   blundersPer100Decisions: number | null
+  mistakesPer100Decisions: number | null
+  inaccuraciesPer100Decisions: number | null
 }
 
 export interface DecisionQualitySummary {
@@ -26,7 +30,11 @@ export interface DecisionQualitySummary {
   medianGameLossWp: number | null
   /** Nombre de gaffes / 100 décisions évaluées, agrégé sur les parties. */
   blundersPer100Decisions: number | null
+  mistakesPer100Decisions: number | null
+  inaccuraciesPer100Decisions: number | null
   blunders: number
+  mistakes: number
+  inaccuracies: number
   byGame: GameDecisionQuality[]
 }
 
@@ -57,11 +65,19 @@ function summarizeGame(game: AnalyzedGame): GameDecisionQuality {
   }
   const losses = [...lossesByPly.values()]
 
-  const blunderPlies = new Set(
-    game.errors
-      .filter((error) => error.category === 'blunder' && lossesByPly.has(error.ply))
-      .map((error) => error.ply),
-  )
+  // A decision is counted once, at its most severe recorded category.
+  const categoryByPly = new Map<number, 'blunder' | 'mistake' | 'inaccuracy'>()
+  const severity = { inaccuracy: 1, mistake: 2, blunder: 3 } as const
+  for (const error of game.errors) {
+    if (!lossesByPly.has(error.ply)) continue
+    const previous = categoryByPly.get(error.ply)
+    if (!previous || severity[error.category] > severity[previous]) {
+      categoryByPly.set(error.ply, error.category)
+    }
+  }
+  const blunders = [...categoryByPly.values()].filter((category) => category === 'blunder').length
+  const mistakes = [...categoryByPly.values()].filter((category) => category === 'mistake').length
+  const inaccuracies = [...categoryByPly.values()].filter((category) => category === 'inaccuracy').length
   const evaluatedDecisions = lossesByPly.size
 
   return {
@@ -72,8 +88,12 @@ function summarizeGame(game: AnalyzedGame): GameDecisionQuality {
     evaluationCoverage: movesByPly.size > 0 ? evaluatedDecisions / movesByPly.size : null,
     meanLossWp: losses.length > 0 ? losses.reduce((sum, loss) => sum + loss, 0) / losses.length : null,
     medianLossWp: median(losses),
-    blunders: blunderPlies.size,
-    blundersPer100Decisions: evaluatedDecisions > 0 ? blunderPlies.size / evaluatedDecisions * 100 : null,
+    blunders,
+    mistakes,
+    inaccuracies,
+    blundersPer100Decisions: evaluatedDecisions > 0 ? blunders / evaluatedDecisions * 100 : null,
+    mistakesPer100Decisions: evaluatedDecisions > 0 ? mistakes / evaluatedDecisions * 100 : null,
+    inaccuraciesPer100Decisions: evaluatedDecisions > 0 ? inaccuracies / evaluatedDecisions * 100 : null,
   }
 }
 
@@ -92,6 +112,8 @@ export function summarizeDecisionQuality(games: AnalyzedGame[]): DecisionQuality
   const evaluated = byGame.reduce((sum, game) => sum + game.evaluatedDecisions, 0)
   const expected = byGame.reduce((sum, game) => sum + game.expectedDecisions, 0)
   const blunders = byGame.reduce((sum, game) => sum + game.blunders, 0)
+  const mistakes = byGame.reduce((sum, game) => sum + game.mistakes, 0)
+  const inaccuracies = byGame.reduce((sum, game) => sum + game.inaccuracies, 0)
   const gameMeans = byGame.flatMap((game) => game.meanLossWp === null ? [] : [game.meanLossWp])
 
   return {
@@ -104,7 +126,11 @@ export function summarizeDecisionQuality(games: AnalyzedGame[]): DecisionQuality
     meanGameLossWp: gameMeans.length ? gameMeans.reduce((sum, value) => sum + value, 0) / gameMeans.length : null,
     medianGameLossWp: median(gameMeans),
     blundersPer100Decisions: evaluated > 0 ? blunders / evaluated * 100 : null,
+    mistakesPer100Decisions: evaluated > 0 ? mistakes / evaluated * 100 : null,
+    inaccuraciesPer100Decisions: evaluated > 0 ? inaccuracies / evaluated * 100 : null,
     blunders,
+    mistakes,
+    inaccuracies,
     byGame,
   }
 }
