@@ -47,6 +47,14 @@ try {
   assert.ok(Math.abs(result.meanGameLossWp - (expectedWhiteLoss / 2 + expectedBlackLoss) / 2) < 1e-10,
     'each game mean has equal weight regardless of game length')
 
+  const duplicatePly = summarizeDecisionQuality([game('duplicate-ply', 'white', [
+    move(0, 0, -100),
+    move(0, 0, -100),
+    move(2, 0, 0),
+  ])])
+  assert.equal(duplicatePly.expectedDecisions, 2, 'duplicate records for one ply are one decision')
+  assert.equal(duplicatePly.evaluatedDecisions, 2)
+
   const empty = summarizeDecisionQuality([])
   assert.equal(empty.games, 0)
   assert.equal(empty.evaluationCoverage, null)
