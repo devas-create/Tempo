@@ -15,6 +15,7 @@ import {
 import { detectSacrificeInLine, hasLineData, mateOpportunity } from './linePatterns'
 import { detectTrappedPieceAfterMove } from './tacticalTrapped'
 import { detectOverloadedAfterMove } from './tacticalOverload'
+import { detectQuietMoveAfterMove } from './tacticalQuiet'
 import { winPercent } from './winPercent'
 import { MAX_STORED_PV_PLIES } from './analyze'
 
@@ -30,6 +31,7 @@ export type DiagnosticThemeId =
   | 'sacrifice'
   | 'trapped-piece'
   | 'overload'
+  | 'quiet-move'
 export type DiagnosticEvidence = 'insufficient' | 'isolated' | 'recurring'
 
 export const DIAGNOSTIC_THEME_IDS: DiagnosticThemeId[] = [
@@ -44,6 +46,7 @@ export const DIAGNOSTIC_THEME_IDS: DiagnosticThemeId[] = [
   'sacrifice',
   'trapped-piece',
   'overload',
+  'quiet-move',
 ]
 
 /**
@@ -309,6 +312,7 @@ export function themesCreatedBy(fen: string, uci: string): Set<DiagnosticThemeId
   if (detectNewlyHangingPiecesAfterMove(fen, uci)) themes.add('hanging-piece')
   if (detectTrappedPieceAfterMove(fen, uci)) themes.add('trapped-piece')
   if (detectOverloadedAfterMove(fen, uci)) themes.add('overload')
+  if (detectQuietMoveAfterMove(fen, uci)) themes.add('quiet-move')
   return themes
 }
 

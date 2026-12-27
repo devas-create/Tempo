@@ -54,6 +54,10 @@ const themeCopy: Record<DiagnosticThemeId, {
     title: 'Oser les sacrifices',
     practiceGoal: 'Quand le roi adverse est exposé, regarde les coups qui offrent une pièce : compte ce que tu gagnes derrière (mat, dame, attaque décisive) avant de dire non.',
   },
+  'quiet-move': {
+    title: 'Jouer les coups silencieux',
+    practiceGoal: 'Cherche les coups ni échecs ni captures qui créent une menace concrète : une pièce adverse devient en prise.',
+  },
   overload: {
     title: 'Détecter les pièces surchargées',
     practiceGoal: 'Quand une pièce défend plusieurs cibles attaquées, cherche le coup qui la détourne ou qui crée une menace supplémentaire.',
