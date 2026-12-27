@@ -36,7 +36,7 @@ function featureValues(evidence: EndgamePositionEvidence): Array<{ feature: Endg
       : mobility <= 5
         ? '3-5'
         : '6+'
-  const values = [
+  const values: Array<{ feature: EndgameErrorFeature; value: string }> = [
     { feature: 'king-centralization', value: centralization },
     { feature: 'side-to-move-king-mobility', value: mobilityBand },
     { feature: 'direct-opposition', value: evidence.directOpposition ? 'present' : 'not-detected' },
