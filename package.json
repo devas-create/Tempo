@@ -22,7 +22,8 @@
     "test:endgame-position-evidence": "node scripts/test-endgame-position-evidence.mjs",
     "test:endgame-error-feature-breakdown": "node scripts/test-endgame-error-feature-breakdown.mjs",
     "test:bishop-endgame": "node scripts/test-bishop-endgame.mjs",
-    "test:rook-endgame": "node scripts/test-rook-endgame.mjs"
+    "test:rook-endgame": "node scripts/test-rook-endgame.mjs",
+    "test:rook-endgame-corpus": "node scripts/test-rook-endgame-corpus.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",
