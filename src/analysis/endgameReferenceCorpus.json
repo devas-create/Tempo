@@ -50,6 +50,12 @@
       "fen": "not a FEN",
       "expected": null,
       "rationale": "Malformed input must return no classification."
+    },
+    {
+      "id": "bare-kings-not-pawn-ending",
+      "fen": "8/8/8/8/4k3/8/4K3/8 w - - 0 1",
+      "expected": null,
+      "rationale": "Bare kings contain no pawn and must not be labelled a pawn endgame."
     }
   ],
   "opposition": [
