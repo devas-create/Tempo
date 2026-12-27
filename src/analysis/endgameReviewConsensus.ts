@@ -62,6 +62,15 @@ export function resolveFieldReviewConsensus(
     throw new Error('Un même identifiant de réviseur ne peut pas compter deux fois.')
   }
 
+  if (adjudication !== undefined) {
+    if (!validAdjudication(adjudication)) {
+      throw new Error('L’arbitrage doit avoir un réviseur, un label et une justification valide.')
+    }
+    if (reviewerIds.has(adjudication.reviewerId)) {
+      throw new Error('L’arbitre doit être distinct des réviseurs initiaux.')
+    }
+  }
+
   const base = {
     reviewerCount: reviewerIds.size,
     label: 'uncertain' as const,
@@ -85,13 +94,6 @@ export function resolveFieldReviewConsensus(
   if (!adjudication) {
     return { ...base, reviewStatus: 'reviewed' }
   }
-  if (!validAdjudication(adjudication)) {
-    throw new Error('L’arbitrage doit avoir un réviseur, un label et une justification valide.')
-  }
-  if (reviewerIds.has(adjudication.reviewerId)) {
-    throw new Error('L’arbitre doit être distinct des réviseurs initiaux.')
-  }
-
   return {
     reviewStatus: 'adjudicated',
     label: adjudication.label,
