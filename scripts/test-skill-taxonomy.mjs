@@ -28,9 +28,18 @@ try {
     'opposition', 'zugzwang', 'king-activity', 'rook-activity',
     'pawn-race', 'fortress', 'theoretical-endgame',
   ]
+  const partialEndgames = new Set([
+    'pawn-endgame', 'rook-endgame', 'bishop-endgame', 'knight-endgame',
+    'queen-endgame', 'opposition', 'king-activity',
+  ])
   for (const id of expectedEndgames) {
     assert.equal(getSkillTheme(id)?.family, 'endgames', `${id} must be an endgame theme`)
-    assert.equal(getSkillTheme(id)?.availability, 'planned', `${id} must not appear implemented before a detector exists`)
+    const expectedAvailability = partialEndgames.has(id) ? 'partial' : 'planned'
+    assert.equal(
+      getSkillTheme(id)?.availability,
+      expectedAvailability,
+      `${id} must accurately reflect whether a validated partial detector exists`,
+    )
   }
 
   assert.equal(getSkillTheme('winning-conversion')?.family, 'conversion')
