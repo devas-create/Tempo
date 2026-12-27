@@ -189,10 +189,28 @@ const gameCache = new WeakMap<AnalyzedGame, GameCounts>()
 function hasThemeDiagnosticCoverage(game: AnalyzedGame, theme: DiagnosticThemeId): boolean {
   return (game.moves ?? []).some((move) => {
     if (!move.fen || !move.bestUci) return false
-    if (!Boolean(move.playedUci ?? sanToUci(move))) return false
-    if (theme === 'sacrifice') return hasLineData(move) && Array.isArray(move.bestPv) && move.bestPv.length >= 3
+    const playedUci = move.playedUci ?? sanToUci(move)
+    if (!playedUci || !isLegalMove(move.fen, move.bestUci) || !isLegalMove(move.fen, playedUci)) return false
+    if (theme === 'sacrifice') {
+      return hasLineData(move) && (move.bestPv?.length ?? 0) >= 3 &&
+        isValidPrincipalVariation(move.fen, move.bestUci, move.bestPv)
+    }
     return true
   })
+}
+
+function isLegalMove(fen: string, uci: string): boolean {
+  if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return false
+  try {
+    const position = new Chess(fen)
+    return Boolean(position.move({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+      promotion: uci[4],
+    }))
+  } catch {
+    return false
+  }
 }
 
 function diagnoseGame(game: AnalyzedGame): GameCounts {
