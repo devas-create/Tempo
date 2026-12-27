@@ -12,6 +12,7 @@ export const EVAL_THEMES: { angle: string; id: DiagnosticThemeId; fr: string; en
   { angle: 'discoveredAttack', id: 'discovered-attack', fr: 'Attaque à la découverte', en: 'Discovered attack' },
   { angle: 'doubleCheck', id: 'double-check', fr: 'Échec double', en: 'Double check' },
   { angle: 'promotion', id: 'promotion', fr: 'Promotion', en: 'Promotion' },
+  { angle: 'trappedPiece', id: 'trapped-piece', fr: 'Pièce enfermée', en: 'Trapped piece' },
 ]
 
 /** Motifs que Tempo compterait « manqués » si le joueur ratait la solution de ce puzzle. */
