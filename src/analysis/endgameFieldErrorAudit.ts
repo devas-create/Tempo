@@ -1,5 +1,6 @@
 import { isEligibleForFieldMetrics } from './endgameReviewConsensus'
 import type { EndgameFieldCandidate } from './endgameFieldReview'
+import { describeEndgamePosition, type EndgamePositionEvidence } from './endgamePositionEvidence'
 
 export type EndgameErrorKind = 'false-positive' | 'false-negative'
 export type EndgamePositionProfile =
@@ -19,6 +20,7 @@ export interface EndgameFieldErrorExample {
   playedSan?: string
   bestSan?: string
   lossCp?: number
+  evidence: EndgamePositionEvidence
 }
 
 export interface EndgameFieldErrorGroup {
@@ -89,6 +91,8 @@ export function calculateEndgameFieldErrorAudit(
         ? 'false-negative'
         : null
     if (!errorKind) continue
+    const evidence = describeEndgamePosition(item.fen)
+    if (!evidence) continue
     const side = sideToMove === 'w' ? 'white' : 'black'
     const key = [item.theme, errorKind, profile, side].join('|')
     const group = groups.get(key) ?? {
@@ -107,6 +111,7 @@ export function calculateEndgameFieldErrorAudit(
         playedSan: item.playedSan,
         bestSan: item.bestSan,
         lossCp: item.lossCp,
+        evidence,
       })
     }
     groups.set(key, group)
