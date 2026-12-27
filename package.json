@@ -19,7 +19,8 @@
     "test:endgame-blind-review-exchange": "node scripts/test-endgame-blind-review-exchange.mjs",
     "test:endgame-field-metrics": "node scripts/test-endgame-field-metrics.mjs",
     "test:endgame-field-error-audit": "node scripts/test-endgame-field-error-audit.mjs",
-    "test:endgame-position-evidence": "node scripts/test-endgame-position-evidence.mjs"
+    "test:endgame-position-evidence": "node scripts/test-endgame-position-evidence.mjs",
+    "test:endgame-error-feature-breakdown": "node scripts/test-endgame-error-feature-breakdown.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",
