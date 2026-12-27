@@ -47,3 +47,12 @@ Le laboratoire ventile aussi séparément les faux positifs et faux négatifs va
 Chaque dimension est agrégée indépendamment ; elles ne sont pas combinées en profils croisés, afin de limiter la fragmentation de petits corpus. Jusqu'à deux positions illustratives sont conservées par groupe. Les bandes de mobilité concernent uniquement le roi du camp au trait, car le calcul des coups légaux de l'autre roi n'est pas disponible dans cette position.
 
 Ces associations ne sont pas des explications causales. Elles ne démontrent ni que la caractéristique a provoqué l'erreur, ni que sa présence est stratégiquement bonne ou mauvaise. Les exemples doivent être inspectés et annotés avant toute modification du détecteur. Les tests de ce module reposent sur des positions synthétiques et ne mesurent pas la performance réelle.
+
+
+## Profil des couleurs de cases dans les finales de fous
+
+Pour les positions classées matériellement comme finales de fous, Tempo décrit le nombre de fous blancs et noirs sur cases claires et sombres, identifie une paire de fous lorsqu'un camp possède au moins un fou sur chaque couleur, et distingue le cas strict d'un seul fou par camp sur couleurs identiques ou opposées.
+
+La relation « un fou chacun » n'est renseignée que lorsque chaque camp possède exactement un fou. Les positions avec plusieurs fous ne sont pas forcées dans cette catégorie ; la paire de fous est décrite séparément pour chaque camp.
+
+Cette détection ne conclut rien sur la valeur stratégique des fous, la présence d'une forteresse ou le caractère nul de la finale. Le thème « fous de couleurs opposées » reste partiel : seule la configuration matérielle exacte est identifiée. Les tests utilisent des FEN synthétiques et vérifient les cas positifs, négatifs, paires de fous, positions hors thème et FEN invalides.
