@@ -57,7 +57,7 @@ try {
 
   console.log(JSON.stringify({
     label: 'independent endgame review consensus contract; no real-world accuracy estimate',
-    scenarios: 9,
+    scenarios: 10,
     validation: 'passed',
   }, null, 2))
 } finally {
