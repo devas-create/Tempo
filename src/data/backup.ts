@@ -4,6 +4,8 @@ import { loadBotGames, BOT_GAMES_KEY, type BotGameRecord } from './botGames'
 import { setItemsAndWait } from './storage'
 import { isAnalyzedGame } from './gameValidation'
 import { defaultSettings, loadSettings, saveSettings, type Settings } from '../settings'
+import { loadEndgameFieldReview, ENDGAME_FIELD_REVIEW_KEY } from './endgameFieldReview'
+import { isEndgameFieldCandidate, type EndgameFieldCandidate } from '../analysis/endgameFieldReview'
 
 const BACKUP_FORMAT = 'tempo-local-backup'
 const BACKUP_VERSION = 1
@@ -15,6 +17,7 @@ export interface TempoBackup {
   games: ReturnType<typeof loadGames>
   trainingAttempts: TrainingAttempt[]
   botGames?: BotGameRecord[]
+  endgameFieldReview?: EndgameFieldCandidate[]
   settings: Settings
 }
 
@@ -27,6 +30,7 @@ export function createBackup(): TempoBackup {
     games: loadGames(),
     trainingAttempts: loadTrainingAttempts(),
     botGames: loadBotGames(),
+    endgameFieldReview: loadEndgameFieldReview(),
     settings: loadSettings(),
   }
 }
@@ -56,6 +60,7 @@ export async function restoreBackup(value: unknown): Promise<void> {
   }
   const gamesValid = backup.games.every(isAnalyzedGame)
   const botGames = backup.botGames ?? []
+  const endgameFieldReview = backup.endgameFieldReview ?? []
   const botGamesValid = Array.isArray(botGames) && botGames.every((game) => !!game
     && typeof game.id === 'string'
     && typeof game.createdAt === 'number'
@@ -65,7 +70,8 @@ export async function restoreBackup(value: unknown): Promise<void> {
     && typeof game.pgn === 'string'
     && Array.isArray(game.moves)
     && game.moves.every((move) => typeof move === 'string'))
-  if (!gamesValid || !backup.trainingAttempts.every(isTrainingAttempt) || !botGamesValid) {
+  const fieldReviewValid = Array.isArray(endgameFieldReview) && endgameFieldReview.every(isEndgameFieldCandidate)
+  if (!gamesValid || !backup.trainingAttempts.every(isTrainingAttempt) || !botGamesValid || !fieldReviewValid) {
     throw new Error('Certaines données de la sauvegarde sont invalides.')
   }
 
@@ -82,9 +88,10 @@ export async function restoreBackup(value: unknown): Promise<void> {
   const previousGames = loadGames()
   const previousTrainingAttempts = loadTrainingAttempts()
   const previousBotGames = loadBotGames()
+  const previousEndgameFieldReview = loadEndgameFieldReview()
   const previousSettings = loadSettings()
 
-  await setItemsAndWait({ [GAMES_KEY]: backup.games, [TRAINING_KEY]: backup.trainingAttempts, [BOT_GAMES_KEY]: botGames })
+  await setItemsAndWait({ [GAMES_KEY]: backup.games, [TRAINING_KEY]: backup.trainingAttempts, [BOT_GAMES_KEY]: botGames, [ENDGAME_FIELD_REVIEW_KEY]: endgameFieldReview })
   saveSettings(settings)
   if (JSON.stringify(loadSettings()) !== JSON.stringify(settings)) {
     try {
@@ -92,6 +99,7 @@ export async function restoreBackup(value: unknown): Promise<void> {
         [GAMES_KEY]: previousGames,
         [TRAINING_KEY]: previousTrainingAttempts,
         [BOT_GAMES_KEY]: previousBotGames,
+        [ENDGAME_FIELD_REVIEW_KEY]: previousEndgameFieldReview,
       })
       saveSettings(previousSettings)
       if (JSON.stringify(loadSettings()) !== JSON.stringify(previousSettings)) {
