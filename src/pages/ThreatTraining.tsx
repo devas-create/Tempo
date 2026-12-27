@@ -4,12 +4,12 @@ import { Board } from '../components/Board'
 import { useSettings } from '../SettingsProvider'
 import { buildThreatExercises, threatOptionLabel } from '../analysis/threatExercises'
 import { loadTrainingAttempts, recordTrainingAttempt } from '../data/trainingProgress'
-import { buildSpacedReviewQueue, sortByDueReview } from '../analysis/spacedReview'
+import { buildFsrsReviewQueue, sortByDueReview } from '../analysis/spacedReview'
 
 export function ThreatTraining({ onBack }: { onBack: () => void }) {
   const allExercises = useMemo(buildThreatExercises, [])
   const attempts = useMemo(loadTrainingAttempts, [])
-  const dueReviews = useMemo(() => buildSpacedReviewQueue(
+  const dueReviews = useMemo(() => buildFsrsReviewQueue(
     allExercises.map((exercise) => ({ exerciseId: `threat|${exercise.id}`, theme: 'opponent-threat' })),
     attempts,
   ), [allExercises, attempts])

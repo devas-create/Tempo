@@ -12,7 +12,7 @@ import { buildTrainingRecommendations } from '../analysis/trainingRecommendation
 import { buildPlayerProfile } from '../analysis/playerProfile'
 import { rankTrainingThemes, trainingDomainForExercise } from '../analysis/trainingPlan'
 import { buildTrainingFollowUp } from '../analysis/trainingFollowUp'
-import { buildSpacedReviewQueue, exerciseReviewId, sortExercisesByDueReview } from '../analysis/spacedReview'
+import { buildFsrsReviewQueue, exerciseReviewId, sortExercisesByDueReview } from '../analysis/spacedReview'
 import { buildRepertoire } from '../analysis/repertoire'
 import { buildWeeklyPlan } from '../analysis/weeklyPlan'
 import { loadTrainingAttempts, recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
@@ -401,7 +401,7 @@ export function Exercices() {
   const { t, s } = useSettings()
   const allItems = useMemo(build, [])
   const trainingAttempts = useMemo(loadTrainingAttempts, [])
-  const dueReviews = useMemo(() => buildSpacedReviewQueue(
+  const dueReviews = useMemo(() => buildFsrsReviewQueue(
     allItems.map((item) => ({ exerciseId: exerciseReviewId(item.fen, item.bestUci), theme: item.category })),
     trainingAttempts,
   ), [allItems, trainingAttempts])

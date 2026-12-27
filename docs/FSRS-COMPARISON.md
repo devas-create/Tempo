@@ -1,5 +1,12 @@
 # Comparaison du scheduler FSRS avec le scheduler actuel
 
+> **Décision (2026-12-27) : FSRS est activé comme scheduler actif**
+> (`buildFsrsReviewQueue`). L'ancien scheduler à intervalles fixes reste disponible
+> en shadow (`buildSpacedReviewQueue`) pour la comparaison en CI. Aucune migration
+> de données : les cartes FSRS se reconstruisent par rejeu de l'historique
+> append-only `TrainingAttempt`. Le rejeu sur données réelles
+> (`scripts/replay-fsrs-real.mjs`) reste possible a posteriori.
+
 Date : 2026-12-26. Cette analyse suit la règle de la roadmap : comparer FSRS
 avec le scheduler à intervalles fixes sur des fixtures avant toute migration.
 Le scheduler actif (`buildSpacedReviewQueue`) n'est pas modifié.
