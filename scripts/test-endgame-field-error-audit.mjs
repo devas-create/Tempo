@@ -29,7 +29,7 @@ try {
     { ...base, id: 'white-fn', fen: '4k3/8/8/4P3/4K3/8/8/8 w - - 0 1', detectorPrediction: false, fieldConsensus: consensus('positive') },
   ]
   const groups = calculateEndgameFieldErrorAudit(records)
-  assert.equal(groups.length, 3)
+  assert.equal(groups.length, 4)
   const pawnBlack = groups.find((group) => group.positionProfile === 'pawn-only' && group.sideToMove === 'black' && group.errorKind === 'false-positive')
   assert.equal(pawnBlack.count, 1)
   assert.equal(pawnBlack.examples[0].id, 'fp-pawns-black')
