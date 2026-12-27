@@ -27,6 +27,7 @@ try {
   assert.equal(activity?.[0].square, 'e2')
   assert.ok(Number.isInteger(activity?.[0].centerDistance))
   assert.ok(Number.isInteger(activity?.[0].legalMoves))
+  assert.equal(activity?.[1].legalMoves, null, 'do not mistake the inactive king for a king with no legal moves')
   assert.equal(analyzeKingActivity('not a FEN'), null)
 
   const whiteToMove = '8/8/8/8/4k3/8/4K3/8 w - - 0 1'
