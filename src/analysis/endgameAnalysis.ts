@@ -87,7 +87,7 @@ export function analyzeKingActivity(fen: string): KingActivity[] | null {
     const position = new Chess(fen)
     const result: KingActivity[] = []
     for (const [color, chessColor] of [['white', 'w'], ['black', 'b']] as const) {
-      const king = position.board().flat().find((piece) => piece?.type === 'k' && piece.color === chessColor)
+      const king = position.board().flat().filter((piece): piece is NonNullable<typeof piece> => piece !== null).find((piece) => piece.type === 'k' && piece.color === chessColor)
       if (!king) return null
       const legalMoves = position.moves({ square: king.square, verbose: true }).length
       result.push({ color, square: king.square, centerDistance: centerDistance(king.square), legalMoves })
@@ -106,7 +106,7 @@ export function analyzeKingActivity(fen: string): KingActivity[] | null {
 export function detectDirectOpposition(fen: string): DirectOpposition | null {
   try {
     const position = new Chess(fen)
-    const kings = position.board().flat().filter((piece) => piece?.type === 'k')
+    const kings = position.board().flat().filter((piece): piece is NonNullable<typeof piece> => piece !== null).filter((piece) => piece.type === 'k')
     const white = kings.find((piece) => piece.color === 'w')
     const black = kings.find((piece) => piece.color === 'b')
     if (!white || !black) return null
