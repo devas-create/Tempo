@@ -83,3 +83,18 @@ Supprimer l'estimation Elo par domaine basée sur `(score - moyenne) * 8`. Elle 
 - Ne pas changer les écrans statistiques avant validation du contrat.
 - Ne pas modifier les seuils de tactique sans corpus de validation.
 - Ne pas supprimer les données historiques ni recalculer silencieusement les anciennes parties.
+
+## Première implémentation livrée sur `refactor/metrics-v2`
+
+Le module `src/analysis/metricsV2.ts` fournit désormais une première mesure descriptive de la qualité des décisions :
+
+- agrégation en deux temps : décisions par partie, puis moyennes/médianes entre parties ;
+- perte de chances de gain en points de pourcentage, calculée du point de vue du joueur ;
+- couverture d'évaluation explicite et décisions sans évaluation exclues des taux ;
+- gaffes, erreurs et imprécisions dédupliquées par demi-coup, en ne conservant que la catégorie la plus sévère ;
+- fréquences par 100 décisions évaluées ;
+- déduplication des parties par identifiant.
+
+Le résultat est exposé dans `computeMetrics().decisionQuality` et présenté dans le bilan joueur. Les tests couvrent notamment les couleurs, la pondération égale des parties, les données manquantes, les doublons et les catégories d'erreur.
+
+**Limite actuelle :** ce sont des statistiques descriptives, pas des estimations de niveau ni des intervalles de confiance calibrés. Le jeu de tests est écrit et raccordé à `npm test`, mais il reste à l'exécuter dans un environnement de build avant toute fusion.
