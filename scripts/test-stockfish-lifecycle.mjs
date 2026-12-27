@@ -117,6 +117,25 @@ try {
   assert.equal(batchWorker.messages.includes('position fen fen-played'), true, 'the second position must be evaluated after the first')
   console.log('Stockfish live evaluation batch checks: 4 assertions passed')
 
+  // Mat et pat : aucune variante sur la position finale, ce n'est pas une panne.
+  const { toWhiteCp } = await server.ssrLoadModule('/src/engine/stockfish.ts')
+  const terminalEngine = new StockfishEngine()
+  const terminalWorker = FakeWorker.instances.at(-1)
+  for (const [info, mate, whiteCp] of [['info depth 0 score mate 0', 0, -10000], ['info depth 0 score cp 0', null, 0]]) {
+    const terminal = terminalEngine.evalPosition('terminal-fen', 12)
+    terminalWorker.onmessage?.({ data: info })
+    terminalWorker.onmessage?.({ data: 'bestmove (none)' })
+    const score = await terminal
+    assert.equal(score.mate, mate)
+    assert.equal(score.best, undefined)
+    assert.equal(toWhiteCp(score, 'w'), whiteCp)
+  }
+  const silent = terminalEngine.evalPosition('silent-fen', 12)
+  terminalWorker.onmessage?.({ data: 'bestmove (none)' })
+  await assert.rejects(silent, /no score/)
+  terminalEngine.terminate()
+  console.log('Stockfish terminal position checks: 7 assertions passed')
+
   console.log('Stockfish worker lifecycle checks: 8 assertions passed')
 } finally {
   await server.close()

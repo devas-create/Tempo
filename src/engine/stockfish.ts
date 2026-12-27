@@ -125,8 +125,22 @@ export class StockfishEngine {
         return [{ cp: score[1] === 'cp' ? value : 0, mate: score[1] === 'mate' ? value : null, best: pv[0], pv }]
       })
     const primary = lines[0]
-    if (!primary) throw new Error('engine returned no score')
+    if (!primary) {
+      const terminal = bestUci ? null : this.terminalScore()
+      if (terminal) return terminal
+      throw new Error('engine returned no score')
+    }
     return { ...primary, depth: this.lastInfoLines.get(1)?.depth, best: bestUci ?? primary.best, lines }
+  }
+
+  /**
+   * Position finale (mat ou pat) : Stockfish répond « score mate 0 » ou « score cp 0 » sans
+   * variante, puis « bestmove (none) ». C'est une évaluation valide, pas une panne.
+   */
+  private terminalScore(): EngineScore | null {
+    const score = this.lastInfoLines.get(1)?.line.match(/^info depth 0 score (cp|mate) 0\b/)
+    if (!score) return null
+    return { cp: 0, mate: score[1] === 'mate' ? 0 : null, depth: 0, lines: [] }
   }
 
   terminate(): void {

@@ -10,7 +10,7 @@ import { liveEval, formatEval, whiteWinPct, type LiveEval } from '../engine/shar
 import { coachLine } from '../coach'
 import { explainMoveDetailed, motifConcept } from '../analysis/moveExplanations'
 import { findConcept } from '../data/concepts'
-import { moveAccuracy } from '../analysis/metrics'
+import { curveAccuracy } from '../analysis/metrics'
 import { principalVariationSan, rankMoveErrors } from '../analysis/moveReview'
 import type { MsgKey } from '../i18n'
 
@@ -122,11 +122,8 @@ export function Analyse() {
   const myWin = cps.map((c) => winPercent(mine(c)))
   const isMyMove = (ply: number) => (game.allFens && game.allFens[ply] ? game.allFens[ply].split(' ')[1] : game.color === 'white' ? 'w' : 'b') === (game.color === 'white' ? 'w' : 'b')
   const sideAcc = (mineSide: boolean) => {
-    const accs: number[] = []
-    for (let p = 0; p < myWin.length - 1; p++) {
-      if (isMyMove(p) === mineSide) accs.push(moveAccuracy(myWin[p], myWin[p + 1]))
-    }
-    return accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) : null
+    const plies = cps.slice(0, -1).map((_, p) => p).filter((p) => isMyMove(p) === mineSide)
+    return curveAccuracy(cps, plies, (game.color === 'white') === mineSide ? 'white' : 'black')
   }
   const myAcc = sideAcc(true)
   const oppAcc = sideAcc(false)

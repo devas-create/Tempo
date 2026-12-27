@@ -182,6 +182,7 @@ export function Bilan() {
           </div>
         </div>
         <div className="profile-actions">
+          <Link className="btn ghost" to="/stats">{t('import.viewStats')}</Link>
           <span className="sample-note">
             {t('bilan.gamesNote').replace('{n}', String(games.length))}
           </span>

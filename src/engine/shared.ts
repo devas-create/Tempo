@@ -33,7 +33,8 @@ export interface LiveEval {
 async function evaluateWithEngine(e: StockfishEngine, fen: string, depth: number): Promise<LiveEval> {
   const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w'
   const score = await e.evalPosition(fen, depth)
-  const mate = score.mate === null ? null : turn === 'w' ? score.mate : -score.mate
+  // Mat déjà donné (0) : le signe ne tient que dans whiteCp (±10000), pas dans « mat en 0 ».
+  const mate = score.mate === null || score.mate === 0 ? null : turn === 'w' ? score.mate : -score.mate
   return { whiteCp: toWhiteCp(score, turn), mate, bestUci: score.best, turn }
 }
 
@@ -70,6 +71,7 @@ export const isReady = () => engine !== null
 
 export function formatEval(ev: { whiteCp: number; mate: number | null }): string {
   if (ev.mate !== null) return (ev.mate > 0 ? '+' : '−') + 'M' + Math.abs(ev.mate)
+  if (Math.abs(ev.whiteCp) >= 10000) return '#'
   const v = ev.whiteCp / 100
   return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1)
 }

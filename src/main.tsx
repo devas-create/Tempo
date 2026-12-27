@@ -10,6 +10,7 @@ import './index.css'
 // Each page is loaded on demand so the initial bundle stays small.
 const Import = lazy(() => import('./pages/Import').then((m) => ({ default: m.Import })))
 const Bilan = lazy(() => import('./pages/Bilan').then((m) => ({ default: m.Bilan })))
+const Stats = lazy(() => import('./pages/Stats').then((m) => ({ default: m.Stats })))
 const Parties = lazy(() => import('./pages/Parties').then((m) => ({ default: m.Parties })))
 const Play = lazy(() => import('./pages/Play').then((m) => ({ default: m.Play })))
 const Exercices = lazy(() => import('./pages/Exercices').then((m) => ({ default: m.Exercices })))
@@ -37,6 +38,7 @@ const router = createHashRouter([
       { path: '/', element: <Home /> },
       { path: '/import', element: <Import /> },
       { path: '/bilan', element: <Bilan /> },
+      { path: '/stats', element: <Stats /> },
       { path: '/statistiques', element: <StatisticsGuide /> },
       { path: '/parties', element: <Parties /> },
       { path: '/jouer', element: <Play /> },

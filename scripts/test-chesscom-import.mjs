@@ -144,6 +144,42 @@ try {
   const blitzOnly = await fetchRecentGames('player', 1, ['blitz'])
   equal(blitzOnly.map((item) => item.url), ['blitz-2'], 'une seule cadence en tableau reste filtrée sur cette cadence')
 
+  // Historique complet : variantes écartées, nouvelles tentatives, mois manquants et cache.
+  const { fetchHistory } = await server.ssrLoadModule('/src/chess/chesscom.ts')
+  const { isMonthSettled } = await server.ssrLoadModule('/src/data/monthCache.ts')
+  equal(isMonthSettled(older, Date.UTC(2026, 1, 1, 12)), false, 'un mois à peine terminé peut encore changer')
+  equal(isMonthSettled(older, Date.UTC(2026, 1, 4)), true, 'un mois terminé depuis plus de deux jours est définitif')
+
+  const store = new Map()
+  const cache = { get: async (url) => store.get(url), put: async (record) => { store.set(record.url, record) }, clear: async () => store.clear() }
+  const requests = []
+  let newestFailures = 1
+  let newestDown = false
+  globalThis.fetch = async (url) => {
+    requests.push(String(url))
+    if (String(url) === archivesUrl) return response({ archives: [older, newest] })
+    if (String(url) === newest) {
+      if (newestDown || newestFailures-- > 0) return response({}, false, 429)
+      return response({ games: [game('standard', 200), game('960', 201, { rules: 'chess960' }), game('setup', 202, { pgn: '[SetUp "1"]\n\n1. e4 *' })] })
+    }
+    return response({ games: [game('old', 100, { time_class: 'daily' })] })
+  }
+  const history = await fetchHistory('player', { cache, retryDelayMs: 0 })
+  equal(history.games.map((item) => item.url), ['old', 'standard'], 'tout l’historique standard, toutes cadences, sans variantes')
+  equal(history.missing, [], 'une limite de débit passagère est rattrapée')
+
+  requests.length = 0
+  store.get(newest).fetchedAt = 0
+  newestDown = true
+  const degraded = await fetchHistory('player', { cache, retryDelayMs: 0 })
+  check(!requests.includes(older), 'un mois définitif en cache n’est pas retéléchargé')
+  equal(degraded.games.map((item) => item.url), ['old', 'standard'], 'la dernière copie connue reste disponible')
+  equal(degraded.missing, ['2026/02'], 'un mois non actualisé est signalé')
+
+  requests.length = 0
+  await fetchRecentGames('player', 5, 'bullet', { cache, retryDelayMs: 0, maxMonths: 1 })
+  check(!requests.includes(older), 'la mise à jour automatique ne remonte pas au-delà de la limite')
+
   console.log(`Chess.com import regression checks: ${checks} assertions passed`)
 } finally {
   globalThis.fetch = originalFetch
