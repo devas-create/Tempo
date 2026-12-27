@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
-import { fetchHistory } from '../chess/chesscom'
+import { fetchHistory, type ChessComGame } from '../chess/chesscom'
+import { getBackgroundState, pauseBackground, pendingGames, startBackground, subscribeBackground } from '../analysis/backgroundAnalysis'
+import { buildFindings, type Finding } from '../analysis/findings'
+import { computeTimeStats } from '../analysis/timeStats'
 import { computeDeepStats, type KeyGame } from '../analysis/deepStats'
 import { loadGames } from '../data/games'
 import { SMALL_SAMPLE, computeInstantStats, toFact, type GameFact, type Outcome, type Row } from '../analysis/instantStats'
@@ -17,6 +20,14 @@ const TEXT = {
     expectedHelp: '« Attendu » est le score prévu par les classements. Au-dessus, tu fais mieux que prévu.',
     color: 'Couleur', openingWhite: 'Ouvertures avec les Blancs', openingBlack: 'Ouvertures avec les Noirs',
     opponent: 'Classement adverse (écart de plus de 100 points)', hour: 'Heure de fin de partie', weekday: 'Jour', previous: 'Partie précédente (moins d’une heure avant)',
+    summary: 'Ce qu’il faut retenir', nothing: 'Aucun écart assez net pour être affirmé avec ces parties.',
+    summaryHelp: 'Seuls les écarts nets sur au moins 30 parties sont affichés. Ils comparent tes résultats entre eux, pas avec d’autres joueurs.',
+    weak: 'À travailler', strong: 'Point fort', over: 'sur {n} parties : {score} de score, contre {ref} attendu au vu du reste de tes parties.',
+    flag: 'Tu perds au temps {a} de tes {b} défaites.', conversion: 'Tu n’as gagné que {a} de tes {b} parties analysées où tu étais gagnant.',
+    pressure: 'Avec moins de 10 % de ton temps, {a} de tes coups sont des erreurs graves, contre {b} quand tu réfléchis ({n} coups).', train: 'M’entraîner',
+    analyse: 'Analyser mes parties', left: '{n} parties de ce filtre ne sont pas encore analysées.', allDone: 'Toutes les parties de ce filtre sont analysées.',
+    last: 'Les {n} dernières', everything: 'Tout ({n})', pause: 'Mettre en pause', running: 'Analyse en cours : {a} sur {b}. Tu peux changer de page, mais garde Tempo ouvert.',
+    paused: 'En pause après {a} sur {b}.', finished: 'Analyse terminée : {a} parties traitées.', failures: '{n} en échec.', stopped: 'Analyse arrêtée : le moteur ou le stockage a refusé.',
     deep: 'Avec Stockfish', deepNone: 'Aucune partie de ce filtre n’est analysée.', deepGames: 'parties analysées sur', accuracy: 'Précision moyenne',
     converted: 'Avantages convertis', saved: 'Positions perdantes sauvées', wasted: 'Avantages gâchés à revoir', rescued: 'Sauvetages', against: 'contre',
     deepHelp: 'Gagnante : au moins 80 % de chances de gain selon Stockfish, sur deux positions de suite.',
@@ -32,6 +43,14 @@ const TEXT = {
     expectedHelp: '“Expected” is the score the ratings predict. Above it, you are doing better than predicted.',
     color: 'Colour', openingWhite: 'Openings as White', openingBlack: 'Openings as Black',
     opponent: 'Opponent rating (gap over 100 points)', hour: 'Time the game ended', weekday: 'Day', previous: 'Previous game (under an hour before)',
+    summary: 'What to take away', nothing: 'No gap is clear enough to state from these games.',
+    summaryHelp: 'Only clear gaps over at least 30 games are shown. They compare your own results, not other players.',
+    weak: 'To work on', strong: 'Strength', over: 'over {n} games: {score} score, against {ref} expected from the rest of your games.',
+    flag: 'You lost {a} of your {b} losses on time.', conversion: 'You won only {a} of the {b} analyzed games where you were winning.',
+    pressure: 'With less than 10% of your time, {a} of your moves are serious errors, against {b} when you think ({n} moves).', train: 'Train',
+    analyse: 'Analyze my games', left: '{n} games in this filter are not analyzed yet.', allDone: 'Every game in this filter is analyzed.',
+    last: 'Latest {n}', everything: 'All ({n})', pause: 'Pause', running: 'Analyzing: {a} of {b}. You can change page, but keep Tempo open.',
+    paused: 'Paused after {a} of {b}.', finished: 'Analysis done: {a} games processed.', failures: '{n} failed.', stopped: 'Analysis stopped: the engine or storage refused.',
     deep: 'With Stockfish', deepNone: 'No game matching this filter has been analyzed.', deepGames: 'games analyzed out of', accuracy: 'Average accuracy',
     converted: 'Advantages converted', saved: 'Lost positions saved', wasted: 'Wasted advantages to review', rescued: 'Rescues', against: 'vs',
     deepHelp: 'Winning: at least 80% winning chances according to Stockfish, on two positions in a row.',
@@ -59,6 +78,8 @@ export function Stats() {
   const tx = TEXT[s.lang]
   const label = (key: string) => LABELS[key]?.[s.lang === 'fr' ? 0 : 1] ?? key
   const [facts, setFacts] = useState<GameFact[] | null>(null)
+  const [games, setGames] = useState<ChessComGame[]>([])
+  const queue = useSyncExternalStore(subscribeBackground, getBackgroundState)
   const [missing, setMissing] = useState<string[]>([])
   const [progress, setProgress] = useState({ done: 0, total: 0 })
   const [failed, setFailed] = useState(false)
@@ -75,6 +96,7 @@ export function Stats() {
       .then((history) => {
         if (cancelled) return
         setMissing(history.missing)
+        setGames(history.games)
         setFacts(history.games.flatMap((game) => toFact(game, s.pseudo) ?? []))
       })
       .catch(() => { if (!cancelled) setFailed(true) })
@@ -84,12 +106,28 @@ export function Stats() {
   const include = useCallback((fact: GameFact) =>
     (cadence === 'all' || fact.timeClass === cadence) && (!ratedOnly || fact.rated), [cadence, ratedOnly])
   const stats = useMemo(() => facts && computeInstantStats(facts, include), [facts, include])
+  const filtered = useMemo(() => new Set(facts?.filter(include).map((fact) => fact.url)), [facts, include])
   // Seulement les parties analysées présentes dans l'historique filtré : même pseudo, mêmes filtres.
-  const deep = useMemo(() => {
-    if (!facts) return null
-    const urls = new Set(facts.filter(include).map((fact) => fact.url))
-    return computeDeepStats(loadGames().filter((game) => urls.has(game.id)))
-  }, [facts, include])
+  // Recalculé après chaque partie terminée par l'analyse en arrière-plan.
+  const analysed = useMemo(() => {
+    const list = loadGames().filter((game) => filtered.has(game.id))
+    return { deep: computeDeepStats(list), time: computeTimeStats(list) }
+  }, [filtered, queue.done])
+  const deep = facts ? analysed.deep : null
+  const pending = useMemo(() => pendingGames(games.filter((game) => filtered.has(game.url))), [games, filtered, queue.done])
+  const findings = useMemo(() => (stats ? buildFindings(stats, analysed.deep, analysed.time) : []), [stats, analysed])
+
+  const fill = (text: string, values: Record<string, string | number>) =>
+    Object.entries(values).reduce((out, [name, value]) => out.replace(`{${name}}`, String(value)), text)
+  const describe = (finding: Finding) => {
+    if (finding.kind === 'flag') return fill(tx.flag, { a: finding.timeouts, b: finding.losses })
+    if (finding.kind === 'conversion') return fill(tx.conversion, { a: finding.converted, b: finding.winning })
+    if (finding.kind === 'pressure') return fill(tx.pressure, { a: pct(finding.rate), b: pct(finding.reference), n: finding.moves })
+    const titles: Record<string, string> = { openingWhite: tx.openingWhite, openingBlack: tx.openingBlack }
+    const prefix = finding.segment === 'hour' ? 'hour-' : finding.segment === 'weekday' ? 'day-' : ''
+    const name = [titles[finding.segment], label(prefix + finding.key)].filter(Boolean).join(' · ')
+    return `${name}, ${fill(tx.over, { n: finding.games, score: pct(finding.score), ref: pct(finding.reference) })}`
+  }
 
   const keyGames = (title: string, games: KeyGame[]) => games.length > 0 && (
     <>
@@ -161,6 +199,38 @@ export function Stats() {
             <>
               <p><b className="mono">{stats.total.games}</b> {tx.games} · {tx.score} <b className="mono">{pct(stats.total.score)}</b> · {tx.expected} <b className="mono">{pct(stats.total.expected)}</b></p>
               <p className="muted" style={{ fontSize: 14 }}>{tx.expectedHelp} {tx.small}</p>
+              <section className="card" style={{ padding: 20 }}>
+                <h2 style={{ fontSize: 18, marginTop: 0 }}>{tx.summary}</h2>
+                {findings.length === 0 && <p>{tx.nothing}</p>}
+                {findings.map((finding, i) => (
+                  <p key={i}>
+                    <b style={{ color: finding.kind === 'segment' && finding.tone === 'strong' ? 'var(--good)' : 'var(--warn)' }}>
+                      {finding.kind === 'segment' && finding.tone === 'strong' ? tx.strong : tx.weak}
+                    </b>{' — '}{describe(finding)}
+                    {(finding.kind === 'conversion' || finding.kind === 'pressure') && <> <Link to="/exercices">{tx.train}</Link></>}
+                  </p>
+                ))}
+                <p className="muted" style={{ fontSize: 13 }}>{tx.summaryHelp}</p>
+              </section>
+              <section className="card" style={{ padding: 20 }}>
+                <h2 style={{ fontSize: 18, marginTop: 0 }}>{tx.analyse}</h2>
+                <p role="status">
+                  {queue.status === 'running' ? fill(tx.running, { a: queue.done, b: queue.total })
+                    : pending.length > 0 ? fill(tx.left, { n: pending.length }) : tx.allDone}
+                  {queue.status === 'paused' && ` ${fill(tx.paused, { a: queue.done, b: queue.total })}`}
+                  {queue.status === 'done' && ` ${fill(tx.finished, { a: queue.done })}`}
+                  {queue.status === 'error' && ` ${tx.stopped}`}
+                  {queue.failed > 0 && ` ${fill(tx.failures, { n: queue.failed })}`}
+                </p>
+                <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+                  {queue.status === 'running' ? <button className="btn ghost" onClick={pauseBackground}>{tx.pause}</button>
+                    : [...new Set([50, 200, pending.length].map((n) => Math.min(n, pending.length)))].filter((n) => n > 0).map((n) => (
+                      <button key={n} className="btn ghost" onClick={() => { void startBackground(pending.slice(0, n), s.pseudo) }}>
+                        {fill(n === pending.length ? tx.everything : tx.last, { n })}
+                      </button>
+                    ))}
+                </div>
+              </section>
               {deep && (
                 <section className="card" style={{ padding: 20 }}>
                   <h2 style={{ fontSize: 18, marginTop: 0 }}>{tx.deep}</h2>

@@ -119,7 +119,14 @@ export function findGame(id: string): AnalyzedGame | undefined {
 
 
 /** Enregistre les parties et attend la confirmation avant de quitter le parcours d'import. */
-export async function saveGamesAndWait(games: AnalyzedGame[]): Promise<void> {
-  const existing = loadGames().filter((g) => !games.some((n) => n.id === g.id))
-  await setItemAndWait(GAMES_KEY, [...existing, ...games])
+let pendingSave: Promise<void> = Promise.resolve()
+
+export function saveGamesAndWait(games: AnalyzedGame[]): Promise<void> {
+  // À la file : deux écritures simultanées partiraient de la même liste et l'une effacerait l'autre.
+  const save = pendingSave.then(async () => {
+    const existing = loadGames().filter((g) => !games.some((n) => n.id === g.id))
+    await setItemAndWait(GAMES_KEY, [...existing, ...games])
+  })
+  pendingSave = save.catch(() => undefined)
+  return save
 }
