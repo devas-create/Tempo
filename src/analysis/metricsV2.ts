@@ -17,6 +17,15 @@ export interface GameDecisionQuality {
   inaccuraciesPer100Decisions: number | null
 }
 
+export interface GameClusterConfidenceInterval {
+  lower: number
+  upper: number
+  confidenceLevel: 0.95
+  method: 'game-cluster-bootstrap'
+  resamples: number
+  games: number
+}
+
 export interface DecisionQualitySummary {
   games: number
   gamesWithEvaluations: number
@@ -26,17 +35,25 @@ export interface DecisionQualitySummary {
   evaluationCoverage: number | null
   /** Moyenne des moyennes par partie : chaque partie pèse autant. */
   meanGameLossWp: number | null
+  /** Incertitude estimée en rééchantillonnant des parties entières. */
+  meanGameLossWpInterval: GameClusterConfidenceInterval | null
   /** Médiane des moyennes par partie : robuste aux parties atypiques. */
   medianGameLossWp: number | null
   /** Nombre de gaffes / 100 décisions évaluées, agrégé sur les parties. */
   blundersPer100Decisions: number | null
+  blundersPer100DecisionsInterval: GameClusterConfidenceInterval | null
   mistakesPer100Decisions: number | null
+  mistakesPer100DecisionsInterval: GameClusterConfidenceInterval | null
   inaccuraciesPer100Decisions: number | null
+  inaccuraciesPer100DecisionsInterval: GameClusterConfidenceInterval | null
   blunders: number
   mistakes: number
   inaccuracies: number
   byGame: GameDecisionQuality[]
 }
+
+const BOOTSTRAP_RESAMPLES = 2000
+const MIN_GAMES_FOR_INTERVAL = 20
 
 function median(values: number[]): number | null {
   if (values.length === 0) return null
@@ -45,6 +62,66 @@ function median(values: number[]): number | null {
   return sorted.length % 2 === 0
     ? (sorted[middle - 1] + sorted[middle]) / 2
     : sorted[middle]
+}
+
+function percentile(sortedValues: number[], probability: number): number {
+  const position = (sortedValues.length - 1) * probability
+  const lower = Math.floor(position)
+  const upper = Math.ceil(position)
+  if (lower === upper) return sortedValues[lower]
+  const fraction = position - lower
+  return sortedValues[lower] * (1 - fraction) + sortedValues[upper] * fraction
+}
+
+function stableSeed(gameIds: string[]): number {
+  let hash = 2166136261
+  for (const character of gameIds.slice().sort().join('|')) {
+    hash ^= character.charCodeAt(0)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0 || 1
+}
+
+function randomGenerator(initialSeed: number): () => number {
+  let state = initialSeed >>> 0 || 1
+  return () => {
+    state ^= state << 13
+    state ^= state >>> 17
+    state ^= state << 5
+    return (state >>> 0) / 0x100000000
+  }
+}
+
+/**
+ * Percentile bootstrap par grappes : chaque unité rééchantillonnée est une partie,
+ * jamais un demi-coup. Les intervalles restent absents sous 20 parties exploitables.
+ */
+function gameClusterInterval<T>(
+  games: T[],
+  gameIds: string[],
+  statistic: (sample: T[]) => number | null,
+): GameClusterConfidenceInterval | null {
+  if (games.length < MIN_GAMES_FOR_INTERVAL) return null
+  const random = randomGenerator(stableSeed(gameIds))
+  const estimates: number[] = []
+  for (let iteration = 0; iteration < BOOTSTRAP_RESAMPLES; iteration += 1) {
+    const sample: T[] = []
+    for (let index = 0; index < games.length; index += 1) {
+      sample.push(games[Math.floor(random() * games.length)])
+    }
+    const estimate = statistic(sample)
+    if (estimate !== null && Number.isFinite(estimate)) estimates.push(estimate)
+  }
+  if (estimates.length < BOOTSTRAP_RESAMPLES * 0.95) return null
+  estimates.sort((a, b) => a - b)
+  return {
+    lower: percentile(estimates, 0.025),
+    upper: percentile(estimates, 0.975),
+    confidenceLevel: 0.95,
+    method: 'game-cluster-bootstrap',
+    resamples: estimates.length,
+    games: games.length,
+  }
 }
 
 function lossForPlayer(move: MoveRecord, color: 'white' | 'black'): number | null {
@@ -97,11 +174,19 @@ function summarizeGame(game: AnalyzedGame): GameDecisionQuality {
   }
 }
 
+function ratePer100(games: GameDecisionQuality[], key: 'blunders' | 'mistakes' | 'inaccuracies'): number | null {
+  const decisions = games.reduce((sum, game) => sum + game.evaluatedDecisions, 0)
+  if (decisions === 0) return null
+  const count = games.reduce((sum, game) => sum + game[key], 0)
+  return count / decisions * 100
+}
+
 /**
  * V2 descriptive decision-quality metrics.
  *
  * The independent unit is a game: first summarize each game, then aggregate
  * game-level means so a long game does not automatically outweigh a short one.
+ * Confidence intervals use a deterministic cluster bootstrap over whole games.
  * Missing evaluations remain missing; blunders are counted only when their
  * decision has a valid evaluation. This does not claim calibrated skill/Elo.
  */
@@ -114,20 +199,41 @@ export function summarizeDecisionQuality(games: AnalyzedGame[]): DecisionQuality
   const blunders = byGame.reduce((sum, game) => sum + game.blunders, 0)
   const mistakes = byGame.reduce((sum, game) => sum + game.mistakes, 0)
   const inaccuracies = byGame.reduce((sum, game) => sum + game.inaccuracies, 0)
-  const gameMeans = byGame.flatMap((game) => game.meanLossWp === null ? [] : [game.meanLossWp])
+  const gameMeans = byGame.filter((game) => game.meanLossWp !== null)
+  const rateGames = byGame.filter((game) => game.evaluatedDecisions > 0)
+  const gameMeanValues = gameMeans.map((game) => game.meanLossWp as number)
+  const meanGameLossWp = gameMeanValues.length
+    ? gameMeanValues.reduce((sum, value) => sum + value, 0) / gameMeanValues.length
+    : null
+  const intervalSeedIds = rateGames.map((game) => game.gameId)
+
+  const meanGameLossWpInterval = gameClusterInterval(
+    gameMeans,
+    gameMeans.map((game) => game.gameId),
+    (sample) => sample.reduce((sum, game) => sum + (game.meanLossWp ?? 0), 0) / sample.length,
+  )
+  const intervalForRate = (key: 'blunders' | 'mistakes' | 'inaccuracies') => gameClusterInterval(
+    rateGames,
+    intervalSeedIds,
+    (sample) => ratePer100(sample, key),
+  )
 
   return {
     games: distinctGames.length,
-    gamesWithEvaluations: byGame.filter((game) => game.evaluatedDecisions > 0).length,
+    gamesWithEvaluations: rateGames.length,
     expectedDecisions: expected,
     evaluatedDecisions: evaluated,
     missingEvaluations: byGame.reduce((sum, game) => sum + game.missingEvaluations, 0),
     evaluationCoverage: expected > 0 ? evaluated / expected : null,
-    meanGameLossWp: gameMeans.length ? gameMeans.reduce((sum, value) => sum + value, 0) / gameMeans.length : null,
-    medianGameLossWp: median(gameMeans),
+    meanGameLossWp,
+    meanGameLossWpInterval,
+    medianGameLossWp: median(gameMeanValues),
     blundersPer100Decisions: evaluated > 0 ? blunders / evaluated * 100 : null,
+    blundersPer100DecisionsInterval: intervalForRate('blunders'),
     mistakesPer100Decisions: evaluated > 0 ? mistakes / evaluated * 100 : null,
+    mistakesPer100DecisionsInterval: intervalForRate('mistakes'),
     inaccuraciesPer100Decisions: evaluated > 0 ? inaccuracies / evaluated * 100 : null,
+    inaccuraciesPer100DecisionsInterval: intervalForRate('inaccuracies'),
     blunders,
     mistakes,
     inaccuracies,
