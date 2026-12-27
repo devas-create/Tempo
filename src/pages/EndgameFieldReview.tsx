@@ -7,7 +7,7 @@ import { createBlindReviewPacket, importBlindReviewResponse } from '../analysis/
 import { isEligibleForFieldMetrics, resolveFieldReviewConsensus, type FieldAdjudication } from '../analysis/endgameReviewConsensus'
 import { calculateEndgameFieldMetrics } from '../analysis/endgameFieldMetrics'
 import { calculateEndgameFieldErrorAudit } from '../analysis/endgameFieldErrorAudit'
-import { calculateEndgameErrorFeatureBreakdown } from '../analysis/endgameErrorFeatureBreakdown'
+import { calculateEndgameErrorFeatureBreakdown, type EndgameErrorFeature } from '../analysis/endgameErrorFeatureBreakdown'
 import { loadGames } from '../data/games'
 import { loadEndgameFieldReview, saveEndgameFieldReview } from '../data/endgameFieldReview'
 
@@ -304,7 +304,7 @@ export function EndgameFieldReview() {
         {errorFeatureBreakdown.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>{fr ? 'Aucune erreur validée ne permet encore cette analyse.' : 'No validated errors are available for this analysis yet.'}</p>
         ) : errorFeatureBreakdown.map((group) => {
-          const featureLabels = {
+          const featureLabels: Record<EndgameErrorFeature, string> = {
             'king-centralization': fr ? 'Centralisation relative des rois' : 'Relative king centralization',
             'side-to-move-king-mobility': fr ? 'Coups légaux du roi au trait' : 'Legal moves for side-to-move king',
             'direct-opposition': fr ? 'Opposition directe' : 'Direct opposition',
