@@ -69,7 +69,7 @@ try {
     url: '',
     timeClass: 'rapid',
     errors: over.errors ?? [],
-    allSans: over.allSans ?? ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'c3', 'Nf6', 'd3', 'd6'],
+    allSans: over.allSans ?? ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'],
   })
   const reports = buildOpeningReport([
     game({ id: 'a', result: 'win', errors: [{ ply: 4, san: 'Bc4', lossCp: 120, category: 'mistake' }] }),
