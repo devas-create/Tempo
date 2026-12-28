@@ -1,13 +1,7 @@
 import { Chess } from 'chess.js'
-import type { AnalyzedGame } from '../data/games'
+import type { AnalyzedGame, MoveRecord } from '../data/games'
 
-/**
- * Répertoire personnel : les lignes d'ouverture que le joueur rejoue vraiment.
- * Une ligne est identifiée par la couleur du joueur et le préfixe SAN commun
- * (6 demi-coups) ; elle n'existe que si au moins 2 parties la partagent.
- * La fiche de révision est la position de divergence : le premier coup du
- * joueur après le préfixe, avec le meilleur coup Stockfish de la partie source.
- */
+/** Nombre de demi-coups communs utilisés pour identifier une ligne de répertoire. */
 export const REPERTOIRE_LINE_PLIES = 6
 export const REPERTOIRE_MIN_GAMES = 2
 
@@ -57,50 +51,72 @@ function playedUciOf(fen: string, san: string, known?: string): string | undefin
   }
 }
 
+function divergenceMove(game: AnalyzedGame): MoveRecord | undefined {
+  return (game.moves ?? []).find((move) =>
+    move.ply >= REPERTOIRE_LINE_PLIES && !!move.fen && !!move.bestUci,
+  )
+}
+
+function playerLoss(game: AnalyzedGame, move: MoveRecord): number {
+  const before = game.color === 'white' ? move.beforeCp : -move.beforeCp
+  const after = game.color === 'white' ? move.afterCp : -move.afterCp
+  return Math.max(0, before - after)
+}
+
+/**
+ * Construit les branches réellement jouées après un préfixe commun.
+ * Chaque réponse du joueur devient une branche distincte ; les statistiques
+ * ne mélangent donc plus des coups différents issus de la même position.
+ */
 export function buildRepertoire(games: AnalyzedGame[]): RepertoireLine[] {
-  const groups = new Map<string, { color: 'white' | 'black'; sans: string[]; games: AnalyzedGame[] }>()
+  const groups = new Map<string, {
+    color: 'white' | 'black'
+    sans: string[]
+    games: Array<{ game: AnalyzedGame; move: MoveRecord; playedUci: string; bestSan: string; loss: number }>
+  }>()
+
   for (const game of games) {
     const sans = gameSans(game)
     if (sans.length <= REPERTOIRE_LINE_PLIES) continue
     const prefix = sans.slice(0, REPERTOIRE_LINE_PLIES)
-    const key = `${game.color}|${prefix.join(' ')}`
+    const move = divergenceMove(game)
+    if (!move?.fen || !move.bestUci) continue
+
+    const playedUci = playedUciOf(move.fen, move.san, move.playedUci)
+    const best = moveFromUci(move.fen, move.bestUci)
+    if (!playedUci || !best) continue
+
+    // La position est identique grâce au préfixe ; l'UCI distingue les branches.
+    const key = `${game.color}|${prefix.join(' ')}|${playedUci}`
+    const candidate = { game, move, playedUci, bestSan: best.san, loss: playerLoss(game, move) }
     const group = groups.get(key)
-    if (group) group.games.push(game)
-    else groups.set(key, { color: game.color, sans: prefix, games: [game] })
+    if (group) group.games.push(candidate)
+    else groups.set(key, { color: game.color, sans: prefix, games: [candidate] })
   }
 
   const lines: RepertoireLine[] = []
   for (const [key, group] of groups) {
     if (group.games.length < REPERTOIRE_MIN_GAMES) continue
-    for (const game of group.games) {
-      const move = (game.moves ?? []).find((item) => item.ply >= REPERTOIRE_LINE_PLIES && item.fen && item.bestUci)
-      if (!move?.fen || !move.bestUci) continue
-      const best = moveFromUci(move.fen, move.bestUci)
-      if (!best) continue
-      const playedUci = playedUciOf(move.fen, move.san, move.playedUci)
-      if (!playedUci) continue
-      const playerBefore = game.color === 'white' ? move.beforeCp : -move.beforeCp
-      const playerAfter = game.color === 'white' ? move.afterCp : -move.afterCp
-      lines.push({
-        key,
-        color: group.color,
-        sans: group.sans,
-        games: group.games.length,
-        wins: group.games.filter((item) => item.result === 'win').length,
-        draws: group.games.filter((item) => item.result === 'draw').length,
-        losses: group.games.filter((item) => item.result === 'loss').length,
-        fen: move.fen,
-        bestSan: best.san,
-        bestUci: move.bestUci,
-        playedSan: move.san,
-        playedUci,
-        opponent: game.opponent,
-        sourceGameId: game.id,
-        sourcePly: move.ply,
-        loss: Math.max(0, playerBefore - playerAfter),
-      })
-      break
-    }
+    const representative = group.games.reduce((worst, item) => item.loss > worst.loss ? item : worst)
+    const { game, move, playedUci, bestSan, loss } = representative
+    lines.push({
+      key,
+      color: group.color,
+      sans: group.sans,
+      games: group.games.length,
+      wins: group.games.filter((item) => item.game.result === 'win').length,
+      draws: group.games.filter((item) => item.game.result === 'draw').length,
+      losses: group.games.filter((item) => item.game.result === 'loss').length,
+      fen: move.fen!,
+      bestSan,
+      bestUci: move.bestUci!,
+      playedSan: move.san,
+      playedUci,
+      opponent: game.opponent,
+      sourceGameId: game.id,
+      sourcePly: move.ply,
+      loss,
+    })
   }
 
   return lines.sort((a, b) => b.games - a.games || a.key.localeCompare(b.key))
