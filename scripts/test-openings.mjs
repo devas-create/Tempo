@@ -42,6 +42,9 @@ try {
   equal(ruy?.eco, 'C60', 'la partie espagnole doit être reconnue malgré les coups suivants')
   const italian = detectOpening(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'])
   equal(italian?.eco, 'C50', 'la partie italienne doit être distinguée de l’espagnole')
+  const italianTransposition = detectOpening(['e4', 'e5', 'Bc4', 'Nc6', 'Nf3'])
+  equal(italianTransposition?.eco, 'C50', 'la partie italienne est reconnue après transposition')
+
   const sicilian = detectOpening(['e4', 'c5', 'Nf3', 'd6'])
   equal(sicilian?.eco, 'B20', 'une sicilienne non listée retombe sur la famille')
   const najdorf = detectOpening(['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6', 'Be2'])
@@ -81,6 +84,13 @@ try {
   equal(italianReport.blunders, 1, 'une gaffe')
   equal(italianReport.worst.gameId, 'b', 'la pire erreur vient de la partie b (260 cp)')
   equal(italianReport.worst.bestSan, 'd4', 'le meilleur coup proposé est d4')
+
+  const londonVariants = buildOpeningReport([
+    game({ id: 'london-d02', allSans: ['d4', 'd5', 'Nf3', 'Nf6', 'Bf4', 'e6'] }),
+    game({ id: 'london-a45', allSans: ['d4', 'Nf6', 'Bf4', 'd5'] }),
+  ])
+  equal(londonVariants.length, 2, 'two different ECO codes with the same display name stay separate')
+  equal(new Set(londonVariants.map((report) => report.eco)).size, 2, 'same-named opening families retain their ECO codes')
 
   // 5. Les erreurs hors fenêtre d'ouverture sont ignorées.
   const late = buildOpeningReport([game({ id: 'late', errors: [{ ply: OPENING_PLIES + 2, san: 'Qg5', lossCp: 400, category: 'blunder' }] })])

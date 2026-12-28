@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js'
 import type { Lang } from '../i18n'
 import type { AnalyzedGame } from '../data/games'
 
@@ -73,12 +74,42 @@ export const openingBook: OpeningEntry[] = [
   { sans: ['e3'], eco: 'A00', name: { fr: 'Ouverture Van ’t Kruijs', en: 'Van ’t Kruijs Opening' } },
 ]
 
-/** Retourne l'entrée du livre qui correspond le plus longtemps aux coups joués. */
+/**
+ * Identifie une ouverture par la position atteinte, pas uniquement par l'ordre
+ * exact des coups. Les quatre premiers champs FEN conservent pièces, trait,
+ * droits de roque et prise en passant.
+ */
+function positionKey(fen: string): string {
+  return fen.split(' ').slice(0, 4).join(' ')
+}
+
+const openingPositions = new Map<string, OpeningEntry[]>()
+for (const entry of openingBook) {
+  try {
+    const chess = new Chess()
+    for (const san of entry.sans) chess.move(san)
+    const key = positionKey(chess.fen())
+    const matches = openingPositions.get(key) ?? []
+    matches.push(entry)
+    openingPositions.set(key, matches)
+  } catch {
+    // Une entrée invalide ne doit pas empêcher le chargement du livre.
+  }
+}
+
+/** Retourne la meilleure ouverture reconnue, y compris par transposition. */
 export function detectOpening(sans: string[]): OpeningEntry | null {
+  const chess = new Chess()
   let best: OpeningEntry | null = null
-  for (const entry of openingBook) {
-    if (entry.sans.length > sans.length) continue
-    if (entry.sans.every((san, i) => san === sans[i])) {
+  for (const san of sans) {
+    try {
+      chess.move(san)
+    } catch {
+      break
+    }
+    const matches = openingPositions.get(positionKey(chess.fen()))
+    if (!matches) continue
+    for (const entry of matches) {
       if (!best || entry.sans.length > best.sans.length) best = entry
     }
   }
@@ -125,7 +156,7 @@ export function buildOpeningReport(games: AnalyzedGame[]): OpeningReport[] {
     if (sans.length < 2) continue
     const entry = detectOpening(sans)
     if (!entry) continue
-    const key = entry.name.fr
+    const key = entry.eco ? `${entry.eco}|${entry.name.fr}` : entry.name.fr
     let report = map.get(key)
     if (!report) {
       report = {
