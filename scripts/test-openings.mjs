@@ -42,6 +42,9 @@ try {
   equal(ruy?.eco, 'C60', 'la partie espagnole doit être reconnue malgré les coups suivants')
   const italian = detectOpening(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'])
   equal(italian?.eco, 'C50', 'la partie italienne doit être distinguée de l’espagnole')
+  const italianTransposition = detectOpening(['e4', 'e5', 'Bc4', 'Nc6', 'Nf3'])
+  equal(italianTransposition?.eco, 'C50', 'la partie italienne est reconnue après transposition')
+
   const sicilian = detectOpening(['e4', 'c5', 'Nf3', 'd6'])
   equal(sicilian?.eco, 'B20', 'une sicilienne non listée retombe sur la famille')
   const najdorf = detectOpening(['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6', 'Be2'])
