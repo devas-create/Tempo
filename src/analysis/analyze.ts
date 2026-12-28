@@ -2,9 +2,11 @@ import { Chess } from 'chess.js'
 import { parsePgn, type ParsedGame } from '../chess/parse'
 import { toWhiteCp, type StockfishEngine } from '../engine/stockfish'
 import type { ChessComGame } from '../chess/chesscom'
-import type { AnalysisProfile, AnalyzedGame, MoveError, MoveRecord } from '../data/games'
+import type { AnalysisProfile, AnalyzedGame, AnalyzedPly, MoveError, MoveRecord } from '../data/games'
 import { buildMoveReviews, type MovePositionAnalysis } from './moveReview'
 import { winPercent } from './winPercent'
+
+type MoveReview = ReturnType<typeof buildMoveReviews>[number]
 import { findCalmMoveSet, isCalmPosition } from './calmPositions'
 
 export const ANALYSIS_DEPTH = 12
@@ -43,10 +45,147 @@ export const ANALYSIS_PROFILE: AnalysisProfile = {
   calmMaxPositions: CALM_MAX_POSITIONS,
 }
 
+// La profondeur 12 sous-estime des erreurs sérieuses : mesuré sur 20 parties, 11 sur 30
+// n'apparaissaient que comme imprécisions, donc jamais ré-analysées. Un second passage,
+// en arrière-plan, reprend tous les coups un peu suspects à profondeur 18.
+export const REFINE_MIN_DROP_WP = 7
+/** Garde-fou de durée ; en pratique une partie a une dizaine de coups suspects. */
+export const REFINE_MAX_PLIES = 40
+
+export const REFINED_PROFILE: AnalysisProfile = {
+  ...ANALYSIS_PROFILE,
+  id: 'tempo-v4',
+  deepMinDropWinPct: REFINE_MIN_DROP_WP,
+  deepMaxPositions: REFINE_MAX_PLIES,
+}
+
+/** Analyse rapide terminée, mais pas encore affinée. */
+export function needsRefine(game: AnalyzedGame): boolean {
+  return game.analysisProfile?.id === ANALYSIS_PROFILE.id
+    && Boolean(game.allMoves?.length && game.allSans?.length && game.allFens?.length && game.allCp?.length)
+}
+
+/**
+ * Second passage sur une partie enregistrée. Lève si le moteur échoue : la partie reste
+ * alors « à affiner » au lieu d'être marquée à tort comme affinée.
+ */
+export async function refineGame(engine: StockfishEngine, game: AnalyzedGame): Promise<AnalyzedGame> {
+  const { allSans: sans, allFens: fens, allCp: cps } = game
+  const stored = game.allMoves as (AnalyzedPly & { beforeDepth?: number; afterDepth?: number })[] | undefined
+  if (!sans || !fens || !cps || !stored || stored.length !== sans.length || cps.length !== fens.length) {
+    throw new Error('incomplete stored analysis')
+  }
+  const turnOf = (index: number) => fens[index].split(' ')[1] as 'w' | 'b'
+  const positions: MovePositionAnalysis[] = fens.map((_, index) => {
+    const move = stored[index]
+    const previous = stored[index - 1]
+    return {
+      cp: cps[index],
+      turn: turnOf(index),
+      best: move?.bestUci,
+      pv: move?.bestPv,
+      mate: move ? move.bestMate : previous?.afterMate == null ? null : -previous.afterMate,
+      depth: move ? move.beforeDepth : previous?.afterDepth,
+    }
+  })
+
+  const targets = stored
+    .filter((move) => move.color === game.color && move.dropWinPct >= REFINE_MIN_DROP_WP
+      && !((move.beforeDepth ?? 0) >= DEEP_ANALYSIS_DEPTH && (move.afterDepth ?? 0) >= DEEP_ANALYSIS_DEPTH))
+    .sort((a, b) => b.dropWinPct - a.dropWinPct)
+    .slice(0, REFINE_MAX_PLIES)
+
+  const seconds = new Map<number, { secondUci: string; secondGapWp: number }>()
+  for (const target of targets) {
+    const before = await engine.evalPosition(fens[target.ply], DEEP_ANALYSIS_DEPTH, ANALYSIS_SKILL_LEVEL, DEEP_MULTIPV)
+    const after = await engine.evalPosition(fens[target.ply + 1], DEEP_ANALYSIS_DEPTH, ANALYSIS_SKILL_LEVEL, ANALYSIS_MULTIPV)
+    const position = (score: typeof before, index: number) => ({
+      cp: toWhiteCp(score, turnOf(index)), turn: turnOf(index), best: score.best, pv: score.pv, mate: score.mate, depth: score.depth,
+    })
+    positions[target.ply] = position(before, target.ply)
+    positions[target.ply + 1] = position(after, target.ply + 1)
+    // Jouer le coup que le moteur recommande n'est jamais une erreur : l'écart vient de la profondeur.
+    if (before.best && before.best === target.playedUci) positions[target.ply + 1].cp = positions[target.ply].cp
+    const second = secondLineOf(before)
+    if (second) seconds.set(target.ply, second)
+  }
+
+  const allMoves = buildMoveReviews(sans, fens, positions, MAX_STORED_PV_PLIES)
+  const previous = new Map((game.moves ?? []).map((move) => [move.ply, move]))
+  const refined = new Set(targets.map((target) => target.ply))
+  const own = allMoves.filter((move) => move.color === game.color)
+  const moves = own.map((review): MoveRecord => {
+    const kept = { ...previous.get(review.ply) }
+    if (refined.has(review.ply)) {
+      delete kept.secondUci
+      delete kept.secondGapWp
+    }
+    if (review.category) {
+      delete kept.goodMoveUcis
+      delete kept.calmMoveGapCp
+    }
+    return { ...kept, ...recordOf(review), ...seconds.get(review.ply) }
+  })
+
+  return {
+    ...game,
+    analysisProfile: { ...REFINED_PROFILE },
+    moves,
+    allMoves,
+    errors: errorsOf(own),
+    allCp: positions.map((position) => position.cp),
+  }
+}
+
+function recordOf(move: MoveReview): MoveRecord {
+  return {
+    ply: move.ply,
+    san: move.san,
+    beforeCp: move.beforeCp,
+    afterCp: move.afterCp,
+    fen: move.fen,
+    bestUci: move.bestUci,
+    bestPv: move.bestPv,
+    bestMate: move.bestMate,
+    afterMate: move.afterMate,
+    beforeDepth: move.beforeDepth,
+    afterDepth: move.afterDepth,
+    playedUci: move.playedUci,
+  }
+}
+
+function errorsOf(reviews: MoveReview[]): MoveError[] {
+  return reviews.flatMap((move) =>
+    move.category
+      ? [{
+          ply: move.ply,
+          san: move.san,
+          lossCp: move.lossCp,
+          category: move.category,
+          fen: move.fen,
+          bestUci: move.bestUci,
+          bestSan: move.bestSan,
+          playedUci: move.playedUci,
+        }]
+      : [],
+  )
+}
+
+/** Deuxième ligne du moteur : un seul coup marchait-il, ou plusieurs se valaient-ils ? */
+function secondLineOf(score: { lines?: { cp: number; mate: number | null; best: string }[] }) {
+  const [first, second] = score.lines ?? []
+  if (!first || !second) return undefined
+  // Scores des lignes : point de vue du camp au trait, c'est-à-dire le mien.
+  const wp = (line: { cp: number; mate: number | null }) =>
+    winPercent(line.mate === null ? line.cp : line.mate > 0 ? 10000 : -10000)
+  return { secondUci: second.best, secondGapWp: Math.max(0, wp(first) - wp(second)) }
+}
+
 /** Analyse déjà faite avec les réglages actuels : inutile de la recalculer. */
 export function reusableAnalysis(stored: AnalyzedGame[], url: string): AnalyzedGame | undefined {
   if (!url) return undefined
-  return stored.find((game) => game.id === url && game.analysisProfile?.id === ANALYSIS_PROFILE.id)
+  return stored.find((game) => game.id === url
+    && (game.analysisProfile?.id === ANALYSIS_PROFILE.id || game.analysisProfile?.id === REFINED_PROFILE.id))
 }
 
 export async function analyzeGame(
@@ -120,13 +259,8 @@ export async function analyzeGame(
           mate: after.mate,
           depth: after.depth,
         }
-        const [first, second] = before.lines ?? []
-        if (first && second) {
-          // Scores des lignes : point de vue du camp au trait, c'est-à-dire le mien.
-          const wp = (line: { cp: number; mate: number | null }) =>
-            winPercent(line.mate === null ? line.cp : line.mate > 0 ? 10000 : -10000)
-          seconds.set(target.ply, { secondUci: second.best, secondGapWp: Math.max(0, wp(first) - wp(second)) })
-        }
+        const second = secondLineOf(before)
+        if (second) seconds.set(target.ply, second)
       } catch {
         // Une ré-analyse bloquée ne doit pas faire échouer la partie : on garde la profondeur 12.
         break
@@ -166,36 +300,12 @@ export async function analyzeGame(
   const allCp = positions.map((position) => position.cp)
   const ownReviews = allMoves.filter((move) => move.color === myColor)
   const moves: MoveRecord[] = ownReviews.map((move) => ({
-    ply: move.ply,
-    san: move.san,
-    beforeCp: move.beforeCp,
-    afterCp: move.afterCp,
-    fen: move.fen,
-    bestUci: move.bestUci,
-    bestPv: move.bestPv,
-    bestMate: move.bestMate,
-    afterMate: move.afterMate,
-    beforeDepth: move.beforeDepth,
-    afterDepth: move.afterDepth,
-    playedUci: move.playedUci,
+    ...recordOf(move),
     ...seconds.get(move.ply),
     ...calmMoves.get(move.ply),
     ...clockOf(parsed, move.ply),
   }))
-  const errors: MoveError[] = ownReviews.flatMap((move) =>
-    move.category
-      ? [{
-          ply: move.ply,
-          san: move.san,
-          lossCp: move.lossCp,
-          category: move.category,
-          fen: move.fen,
-          bestUci: move.bestUci,
-          bestSan: move.bestSan,
-          playedUci: move.playedUci,
-        }]
-      : [],
-  )
+  const errors = errorsOf(ownReviews)
 
   const myHeader = myColor === 'white' ? 'WhiteElo' : 'BlackElo'
   const oppHeader = myColor === 'white' ? 'BlackElo' : 'WhiteElo'
