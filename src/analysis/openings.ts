@@ -77,12 +77,17 @@ export const openingBook: OpeningEntry[] = [
 
 // Complete offline ECO catalog (Lichess CC0 data). The hand-curated entries
 // above stay first so their French display names take precedence on exact ties.
+const knownOpeningLines = new Set(openingBook.map((entry) => entry.sans.join(' ')))
 for (const row of ecoOpeningRows) {
   try {
     const chess = new Chess()
     chess.loadPgn(row.pgn)
+    const sans = chess.history()
+    const lineKey = sans.join(' ')
+    if (!sans.length || sans.length > OPENING_PLIES || knownOpeningLines.has(lineKey)) continue
+    knownOpeningLines.add(lineKey)
     openingBook.push({
-      sans: chess.history(),
+      sans,
       eco: row.eco,
       name: { fr: row.name, en: row.name },
     })
