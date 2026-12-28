@@ -6,7 +6,7 @@ Tempo est un professeur d'échecs personnel, local et progressif. Il ne se conte
 
 **Promesse :** comprendre le joueur, choisir le bon travail au bon moment, et rendre les progrès visibles et fiables.
 
-Tempo doit rester utile sans compte ni serveur. Les analyses et l'historique restent sur l'appareil. Aucun LLM n'est requis à ce stade : Stockfish, les règles des échecs, des heuristiques explicables et des statistiques suffisent. Un LLM ne sera envisagé que si un besoin pédagogique précis ne peut pas être couvert autrement et si son coût, sa confidentialité et sa fiabilité sont justifiés.
+Tempo doit rester utile sans compte ni serveur obligatoire. Les analyses, l'historique et les annotations restent sur l'appareil ; les imports Chess.com, les puzzles Lichess et la tablebase optionnelle utilisent des services publics réseau. Aucun LLM n'est requis à ce stade : Stockfish, les règles des échecs, des heuristiques explicables et des statistiques suffisent. Un LLM ne sera envisagé que si un besoin pédagogique précis ne peut pas être couvert autrement et si son coût, sa confidentialité et sa fiabilité sont justifiés.
 
 ## 2. Le cycle pédagogique central
 
@@ -156,7 +156,9 @@ Tempo progresse dans la bonne direction si :
 - les données restent exportables et utilisables localement ;
 - l'interface validée reste intacte.
 
-## 8. État de travail au 19 décembre 2026
+Les sections 8 et 9 sont des archives. L'état courant et les priorités actualisées sont dans la section 10.
+
+## 8. Archives — état de travail au 19 décembre 2026
 
 - PR #94 à #104 : fondations du profil, plan adaptatif, diagnostics et mesure du transfert — fusionnées.
 - PR #105 : retrait des pseudo-Elo transversaux au profit des scores descriptifs et du profil longitudinal — fusionnée, CI réussi.
@@ -165,7 +167,7 @@ Tempo progresse dans la bonne direction si :
 - Aucun diagnostic stratégique dédié n'est actuellement suffisamment défini pour être présenté comme une mesure.
 - La suite immédiate est d'étendre prudemment les diagnostics tactiques, puis d'étudier des indicateurs stratégiques validables sans détourner les mesures de précision Stockfish.
 
-## 9. État de travail au 24 décembre 2026
+## 9. Archives — état de travail au 24 décembre 2026
 
 - Le coach d'analyse commente chaque coup sans LLM (~60 types de messages, filtrés par niveau visé), jusqu'à 10 messages par coup.
 - L'analyse d'une partie transforme une erreur en exercice jouable immédiatement (« Transformer en exercice »).
@@ -181,3 +183,12 @@ Tempo progresse dans la bonne direction si :
   1. Fiabiliser la détection tactique : déviation et attraction sont détectées de façon conservative ; les valider sur un corpus de parties annotées avant d'en faire des faiblesses récurrentes.
   2. Bots : adapter aussi la difficulté en cours de partie (alléger la pression si le joueur est dépassé, la renforcer s'il s'en sort).
   3. Ouvertures : situer les sorties de théorie (plus tard, par conception).
+
+## 10. État de travail au 28 décembre 2026
+
+- Les diagnostics tactiques recensent 14 thèmes et le lab de fiabilité en couvre 10. Les détecteurs restent conservateurs ; leur présence ne vaut pas validation de précision sur les parties réelles.
+- Les statistiques comparent les décisions aux adversaires, documentent les intervalles d'incertitude par partie et distinguent les mesures observées des estimations.
+- Le catalogue ECO est embarqué pour fonctionner hors ligne, et le répertoire personnel d'ouvertures est pris en compte.
+- Les pilotes `/fiabilite-tactique` et `/fiabilite-finales` existent. Le corpus de finales est encore vide et aucune mesure terrain représentative n'est disponible sans annotations indépendantes ; un réviseur unique ne permet pas de conclure un consensus.
+- Le déploiement GitHub Pages est configuré et les PR comme les push sur `main` passent par la CI. La maintenance des dépendances reste un chantier séparé.
+- Prochaines priorités : constituer un corpus annoté de parties réelles avec revue indépendante ou arbitrage, actualiser la documentation d'utilisation, puis traiter séparément la maintenance des dépendances et la lisibilité du code.
