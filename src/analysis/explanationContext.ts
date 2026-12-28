@@ -51,14 +51,20 @@ export function buildExplanationContext(
   const pawnsOnly = !/[qrbn]/i.test(placement)
 
   const diff = materialBalancePawns(afterFen, myColor)
-  if (diff >= 2 && diff <= 3 && advanced) {
+  // « L'échange » veut dire une tour contre un fou ou un cavalier, pas seulement deux points d'écart.
+  const count = (letters: string) => [...placement].filter((piece) => letters.includes(piece)).length
+  const sign = myColor === 'w' ? 1 : -1
+  const rooks = sign * (count('R') - count('r'))
+  const minors = sign * (count('BN') - count('bn'))
+
+  if (rooks === 1 && minors === -1 && diff >= 0 && advanced) {
     pushContext(
       true,
       lang === 'fr'
         ? 'Tu as gagné l\'échange : la stratégie est simple — échange les pièces (pas les pions) et gagne avec ta tour contre sa pièce mineure.'
         : 'You are up the exchange: the plan is simple — trade pieces (not pawns) and win with your rook against their minor piece.',
     )
-  } else if (diff <= -2 && diff >= -3 && advanced) {
+  } else if (rooks === -1 && minors === 1 && diff <= 0 && advanced) {
     pushContext(
       true,
       lang === 'fr'
@@ -332,8 +338,8 @@ export function buildExplanationContext(
         true,
         lang === 'fr'
           ? majority === 'queenside'
-            ? 'Tu as une majorité de pions à gauche : avance-la méthodiquement pour créer un pion passé pendant que l\'adversaire regarde ailleurs.'
-            : 'Tu as une majorité de pions à droite : avance-la méthodiquement pour créer un pion passé pendant que l\'adversaire regarde ailleurs.'
+            ? 'Tu as une majorité de pions à l’aile dame : avance-la méthodiquement pour créer un pion passé pendant que l\'adversaire regarde ailleurs.'
+            : 'Tu as une majorité de pions à l’aile roi : avance-la méthodiquement pour créer un pion passé pendant que l\'adversaire regarde ailleurs.'
           : majority === 'queenside'
             ? 'You have a queenside pawn majority: advance it methodically to create a passed pawn while the opponent looks elsewhere.'
             : 'You have a kingside pawn majority: advance it methodically to create a passed pawn while the opponent looks elsewhere.',
