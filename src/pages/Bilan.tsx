@@ -23,9 +23,22 @@ import { loadBotGames } from '../data/botGames'
 import { LICHESS_ANGLE, PUZZLE_THEMES } from '../analysis/puzzleSelection'
 import { loadTrainingAttempts } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
+import { compareDomains, comparisonFor, MIN_COMPARE_GAMES, type DomainComparison } from '../analysis/domainComparison'
 
 /** Nombre de parties les plus récentes prises en compte dans les stats. */
 const RECENT_GAMES = 50
+
+function DomainVersus({ item }: { item: DomainComparison | undefined }) {
+  const { t } = useSettings()
+  if (!item || item.games < MIN_COMPARE_GAMES || item.me === null || item.opponent === null) return null
+  const color = item.verdict === 'better' ? 'var(--good)' : item.verdict === 'worse' ? 'var(--bad)' : 'var(--muted)'
+  return (
+    <span style={{ gridColumn: '1 / -1', fontSize: 14 }}>
+      <strong style={{ color }}>{t(`bilan.versus.${item.verdict}` as MsgKey)}</strong>
+      {' · '}{t('bilan.versus.line').replace('{me}', String(item.me)).replace('{opp}', String(item.opponent))}
+    </span>
+  )
+}
 
 function fmtPct(value: number | null): string {
   return value === null ? '—' : `${Math.round(value * 100)} %`
@@ -47,6 +60,7 @@ export function Bilan() {
   // Les stats portent sur les parties récentes, pour suivre ton niveau actuel ; la courbe d'Elo garde tout.
   const recent = useMemo(() => games.slice(0, RECENT_GAMES), [games])
   const metrics = useMemo(() => computeMetrics(recent), [recent])
+  const comparison = useMemo(() => compareDomains(recent), [recent])
   const playerProfile = useMemo(() => buildPlayerProfile(games), [games])
   const counts = useMemo(() => categoryCounts(recent), [recent])
   const series = useMemo(() => ratingSeries(games), [games])
@@ -515,6 +529,11 @@ export function Bilan() {
             {t('bilan.skills.sub')}
           </span>
         </div>
+        <p style={{ margin: '12px 0 0', fontSize: 14 }}>
+          {comparison.games >= MIN_COMPARE_GAMES
+            ? t('bilan.versus.intro').replace('{n}', String(comparison.games))
+            : t('bilan.versus.wait').replace('{n}', String(comparison.games)).replace('{min}', String(MIN_COMPARE_GAMES))}
+        </p>
         <div className="ranking" style={{ marginTop: 14 }}>
           {observedDomains
             .map((d) => {
@@ -526,6 +545,7 @@ export function Bilan() {
                   <div className="ranking-bar">
                     <div style={{ height: '100%', width: `${width}%`, background: 'var(--accent)', borderRadius: 99 }} />
                   </div>
+                  <DomainVersus item={comparisonFor(comparison.domains, d.key)} />
                   <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 13 }}>
                     {t(`domainDetail.${d.key}` as MsgKey)}
                   </span>

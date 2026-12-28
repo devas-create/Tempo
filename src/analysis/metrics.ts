@@ -57,7 +57,7 @@ export function moveAccuracy(wpBefore: number, wpAfter: number): number {
   return accuracyFromDrop(Math.max(0, wpBefore - wpAfter))
 }
 
-function accuracyFromDrop(dropWp: number): number {
+export function accuracyFromDrop(dropWp: number): number {
   return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * dropWp) - 3.1669))
 }
 
@@ -202,6 +202,30 @@ export function computeMetrics(games: AnalyzedGame[]): PlayerMetrics {
   }
 }
 
+export type GamePhase = 'opening' | 'middlegame' | 'endgame'
+
+/** La phase dépend d'abord du matériel réellement présent ; les anciennes analyses sans FEN gardent un repli temporel. */
+export function phaseOf(move: { fen?: string; ply: number }): GamePhase {
+  if (!move.fen) {
+    if (move.ply < 10) return 'opening'
+    if (move.ply >= 25) return 'endgame'
+    return 'middlegame'
+  }
+  const placement = move.fen.split(' ')[0]
+  const phaseWeight = [...placement].reduce((total, piece) => {
+    switch (piece.toLowerCase()) {
+      case 'q': return total + 4
+      case 'r': return total + 2
+      case 'b':
+      case 'n': return total + 1
+      default: return total
+    }
+  }, 0)
+  if (phaseWeight <= 6) return 'endgame'
+  if (phaseWeight >= 18 && move.ply < 20) return 'opening'
+  return 'middlegame'
+}
+
 function domainOfMoves(moves: PlayerMove[]): number | null {
   const accs = moves
     .map(({ move, color }) => {
@@ -225,28 +249,6 @@ function computeDomains(
   const inPhase = (test: (move: MoveRecord) => boolean) =>
     allMoves.filter(({ move }) => test(move))
 
-  // La phase dépend d'abord du matériel réellement présent, pas d'un seuil de coups.
-  // Les anciennes analyses sans FEN gardent un repli temporel explicite.
-  const phaseOf = (move: MoveRecord): 'opening' | 'middlegame' | 'endgame' => {
-    if (!move.fen) {
-      if (move.ply < 10) return 'opening'
-      if (move.ply >= 25) return 'endgame'
-      return 'middlegame'
-    }
-    const placement = move.fen.split(' ')[0]
-    const phaseWeight = [...placement].reduce((total, piece) => {
-      switch (piece.toLowerCase()) {
-        case 'q': return total + 4
-        case 'r': return total + 2
-        case 'b':
-        case 'n': return total + 1
-        default: return total
-      }
-    }, 0)
-    if (phaseWeight <= 6) return 'endgame'
-    if (phaseWeight >= 18 && move.ply < 20) return 'opening'
-    return 'middlegame'
-  }
   const openingMoves = inPhase((move) => phaseOf(move) === 'opening')
   const middlegameMoves = inPhase((move) => phaseOf(move) === 'middlegame')
   const endgameMoves = inPhase((move) => phaseOf(move) === 'endgame')

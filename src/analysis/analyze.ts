@@ -49,19 +49,27 @@ export const ANALYSIS_PROFILE: AnalysisProfile = {
 // n'apparaissaient que comme imprécisions, donc jamais ré-analysées. Un second passage,
 // en arrière-plan, reprend tous les coups un peu suspects à profondeur 18.
 export const REFINE_MIN_DROP_WP = 7
-/** Garde-fou de durée ; en pratique une partie a une dizaine de coups suspects. */
+/** Garde-fou de durée, par camp ; en pratique un camp a une dizaine de coups suspects. */
 export const REFINE_MAX_PLIES = 40
 
 export const REFINED_PROFILE: AnalysisProfile = {
   ...ANALYSIS_PROFILE,
-  id: 'tempo-v4',
+  id: 'tempo-v5',
   deepMinDropWinPct: REFINE_MIN_DROP_WP,
   deepMaxPositions: REFINE_MAX_PLIES,
 }
 
-/** Analyse rapide terminée, mais pas encore affinée. */
+/** Ancien affinage (tes coups seulement) : à compléter pour les coups adverses. */
+const PLAYER_ONLY_REFINE_ID = 'tempo-v4'
+
+/** Affinée pour les deux camps : la seule base qui permet de te comparer à tes adversaires. */
+export function isRefinedBothSides(game: AnalyzedGame): boolean {
+  return game.analysisProfile?.id === REFINED_PROFILE.id && Boolean(game.allMoves?.length)
+}
+
+/** Analyse rapide terminée, mais pas encore affinée pour les deux camps. */
 export function needsRefine(game: AnalyzedGame): boolean {
-  return game.analysisProfile?.id === ANALYSIS_PROFILE.id
+  return (game.analysisProfile?.id === ANALYSIS_PROFILE.id || game.analysisProfile?.id === PLAYER_ONLY_REFINE_ID)
     && Boolean(game.allMoves?.length && game.allSans?.length && game.allFens?.length && game.allCp?.length)
 }
 
@@ -89,30 +97,37 @@ export async function refineGame(engine: StockfishEngine, game: AnalyzedGame): P
     }
   })
 
-  const targets = stored
-    .filter((move) => move.color === game.color && move.dropWinPct >= REFINE_MIN_DROP_WP
+  // Les deux camps : vérifier tes erreurs sans vérifier celles d'en face fausserait la comparaison.
+  const targets = (['white', 'black'] as const).flatMap((color) => stored
+    .filter((move) => move.color === color && move.dropWinPct >= REFINE_MIN_DROP_WP
       && !((move.beforeDepth ?? 0) >= DEEP_ANALYSIS_DEPTH && (move.afterDepth ?? 0) >= DEEP_ANALYSIS_DEPTH))
     .sort((a, b) => b.dropWinPct - a.dropWinPct)
-    .slice(0, REFINE_MAX_PLIES)
+    .slice(0, REFINE_MAX_PLIES))
 
+  // Deux coups voisins partagent une position : chacune n'est calculée qu'une fois.
+  const played = new Set(targets.map((target) => target.ply))
+  const shallow = [...new Set(targets.flatMap((target) => [target.ply, target.ply + 1]))]
+    .filter((index) => (positions[index].depth ?? 0) < DEEP_ANALYSIS_DEPTH)
+    .sort((a, b) => a - b)
   const seconds = new Map<number, { secondUci: string; secondGapWp: number }>()
-  for (const target of targets) {
-    const before = await engine.evalPosition(fens[target.ply], DEEP_ANALYSIS_DEPTH, ANALYSIS_SKILL_LEVEL, DEEP_MULTIPV)
-    const after = await engine.evalPosition(fens[target.ply + 1], DEEP_ANALYSIS_DEPTH, ANALYSIS_SKILL_LEVEL, ANALYSIS_MULTIPV)
-    const position = (score: typeof before, index: number) => ({
+  for (const index of shallow) {
+    const score = await engine.evalPosition(fens[index], DEEP_ANALYSIS_DEPTH, ANALYSIS_SKILL_LEVEL, played.has(index) ? DEEP_MULTIPV : ANALYSIS_MULTIPV)
+    positions[index] = {
       cp: toWhiteCp(score, turnOf(index)), turn: turnOf(index), best: score.best, pv: score.pv, mate: score.mate, depth: score.depth,
-    })
-    positions[target.ply] = position(before, target.ply)
-    positions[target.ply + 1] = position(after, target.ply + 1)
-    // Jouer le coup que le moteur recommande n'est jamais une erreur : l'écart vient de la profondeur.
-    if (before.best && before.best === target.playedUci) positions[target.ply + 1].cp = positions[target.ply].cp
-    const second = secondLineOf(before)
-    if (second) seconds.set(target.ply, second)
+    }
+    const second = played.has(index) ? secondLineOf(score) : null
+    if (second) seconds.set(index, second)
+  }
+  // Jouer le coup que le moteur recommande n'est jamais une erreur : l'écart vient de la profondeur.
+  // Appliqué une fois toutes les positions calculées, dans l'ordre de la partie.
+  for (const target of [...targets].sort((a, b) => a.ply - b.ply)) {
+    const before = positions[target.ply]
+    if (before.best && before.best === target.playedUci) positions[target.ply + 1].cp = before.cp
   }
 
   const allMoves = buildMoveReviews(sans, fens, positions, MAX_STORED_PV_PLIES)
   const previous = new Map((game.moves ?? []).map((move) => [move.ply, move]))
-  const refined = new Set(targets.map((target) => target.ply))
+  const refined = new Set(shallow.filter((index) => played.has(index)))
   const own = allMoves.filter((move) => move.color === game.color)
   const moves = own.map((review): MoveRecord => {
     const kept = { ...previous.get(review.ply) }
@@ -185,7 +200,8 @@ function secondLineOf(score: { lines?: { cp: number; mate: number | null; best: 
 export function reusableAnalysis(stored: AnalyzedGame[], url: string): AnalyzedGame | undefined {
   if (!url) return undefined
   return stored.find((game) => game.id === url
-    && (game.analysisProfile?.id === ANALYSIS_PROFILE.id || game.analysisProfile?.id === REFINED_PROFILE.id))
+    && (game.analysisProfile?.id === ANALYSIS_PROFILE.id || game.analysisProfile?.id === REFINED_PROFILE.id
+      || game.analysisProfile?.id === PLAYER_ONLY_REFINE_ID))
 }
 
 export async function analyzeGame(
