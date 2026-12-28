@@ -85,6 +85,13 @@ try {
   equal(italianReport.worst.gameId, 'b', 'la pire erreur vient de la partie b (260 cp)')
   equal(italianReport.worst.bestSan, 'd4', 'le meilleur coup proposé est d4')
 
+  const londonVariants = buildOpeningReport([
+    game({ id: 'london-d02', allSans: ['d4', 'd5', 'Nf3', 'Nf6', 'Bf4', 'e6'] }),
+    game({ id: 'london-a45', allSans: ['d4', 'Nf6', 'Bf4', 'd5'] }),
+  ])
+  equal(londonVariants.length, 2, 'two different ECO codes with the same display name stay separate')
+  equal(new Set(londonVariants.map((report) => report.eco)).size, 2, 'same-named opening families retain their ECO codes')
+
   // 5. Les erreurs hors fenêtre d'ouverture sont ignorées.
   const late = buildOpeningReport([game({ id: 'late', errors: [{ ply: OPENING_PLIES + 2, san: 'Qg5', lossCp: 400, category: 'blunder' }] })])
   equal(late[0].errors, 0, 'une erreur après le 10ᵉ coup ne compte pas comme erreur d’ouverture')
