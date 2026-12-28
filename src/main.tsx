@@ -21,13 +21,15 @@ const Concept = lazy(() => import('./pages/Concept').then((m) => ({ default: m.C
 const Analyse = lazy(() => import('./pages/Analyse').then((m) => ({ default: m.Analyse })))
 const Reliability = lazy(() => import('./pages/Reliability').then((m) => ({ default: m.Reliability })))
 const EndgameFieldReview = lazy(() => import('./pages/EndgameFieldReview').then((m) => ({ default: m.EndgameFieldReview })))
+const TacticalFieldReview = lazy(() => import('./pages/TacticalFieldReview').then((m) => ({ default: m.TacticalFieldReview })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 const StatisticsGuide = lazy(() => import('./pages/StatisticsGuide').then((m) => ({ default: m.StatisticsGuide })))
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
+    navigator.serviceWorker.register('./sw.js').catch((error: unknown) => {
       // L'app reste utilisable sans service worker (cache indisponible).
+      console.warn('Service worker registration failed:', error)
     })
   })
 }
@@ -51,6 +53,7 @@ const router = createHashRouter([
       { path: '/ouvertures', element: <Openings /> },
       { path: '/fiabilite', element: <Reliability /> },
       { path: '/fiabilite-finales', element: <EndgameFieldReview /> },
+      { path: '/fiabilite-tactique', element: <TacticalFieldReview /> },
       { path: '/reglages', element: <SettingsPage /> },
     ],
   },

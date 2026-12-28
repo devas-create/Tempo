@@ -4,8 +4,8 @@ App d'entraînement aux échecs : entre ton pseudo Chess.com, Stockfish analyse 
 
 ## Stack
 
-- React 18 + TypeScript + Vite
-- react-router-dom (routing en mode hash, pas de serveur requis)
+- React 19 + TypeScript + Vite
+- react-router-dom 7 (routing en mode hash, pas de serveur requis)
 - Moteur : Stockfish.js (WebAssembly, avec repli asm.js), tournant dans un Web Worker
 - chess.js (règles, PGN) + react-chessboard (échiquier)
 - Stockage local, sans serveur : réglages dans `localStorage` (`tempo.settings` : langue fr/en, thème auto/clair/sombre, ton du coach, classement visé, pseudo, thème d'échiquier) ; parties analysées et progression d'entraînement dans IndexedDB, avec migration automatique depuis `localStorage` et repli sur `localStorage` si IndexedDB est indisponible

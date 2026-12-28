@@ -78,6 +78,10 @@ export function Reliability() {
           <span>{fr ? 'Valider les finales sur de vraies parties Chess.com' : 'Validate endgames on real Chess.com games'}</span>
           <Link to="/fiabilite-finales" className="btn ghost">{fr ? 'Ouvrir le laboratoire' : 'Open lab'}</Link>
         </div>
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>{fr ? 'Références tactiques sur des parties analysées' : 'Tactical references from analysed games'}</span>
+          <Link to="/fiabilite-tactique" className="btn ghost">{fr ? 'Fourchettes · ouvrir le laboratoire' : 'Forks · open the lab'}</Link>
+        </div>
         <h2 style={{ fontSize: 18, margin: 0 }}>{fr ? 'Thèmes à tester' : 'Themes to test'}</h2>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button className="btn ghost" type="button" disabled={running} onClick={() => setSelected(EVAL_THEMES.map((theme) => theme.id))}>
