@@ -33,23 +33,30 @@ try {
     }
   }
 
-  // 2. Pas de doublon de séquence.
+  // 2. Le catalogue ECO complet est embarqué et exploitable hors ligne.
+  check(openingBook.length >= 3500, 'le catalogue doit contenir plusieurs milliers de lignes ECO')
+  check(new Set(openingBook.map((entry) => entry.eco).filter(Boolean)).size >= 480, 'le catalogue doit couvrir presque tous les codes ECO')
+  const amar = detectOpening(['Nh3'])
+  equal(amar?.eco, 'A00', 'une ouverture rare du catalogue étendu doit être reconnue')
+
+  // 3. Pas de doublon de séquence.
   const keys = openingBook.map((entry) => entry.sans.join(' '))
   equal(new Set(keys).size, keys.length, 'chaque séquence du livre doit être unique')
 
   // 3. Correspondance la plus longue gagne.
   const ruy = detectOpening(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Ba4'])
-  equal(ruy?.eco, 'C60', 'la partie espagnole doit être reconnue malgré les coups suivants')
+  equal(ruy?.eco, 'C70', 'la variante Morphy de la partie espagnole doit être reconnue après 3...a6')
   const italian = detectOpening(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'])
   equal(italian?.eco, 'C50', 'la partie italienne doit être distinguée de l’espagnole')
   const italianTransposition = detectOpening(['e4', 'e5', 'Bc4', 'Nc6', 'Nf3'])
   equal(italianTransposition?.eco, 'C50', 'la partie italienne est reconnue après transposition')
 
   const sicilian = detectOpening(['e4', 'c5', 'Nf3', 'd6'])
-  equal(sicilian?.eco, 'B20', 'une sicilienne non listée retombe sur la famille')
+  equal(sicilian?.eco, 'B50', 'la sicilienne avec 2...d6 doit recevoir son code ECO plus précis')
   const najdorf = detectOpening(['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6', 'Be2'])
-  equal(najdorf?.eco, 'B90', 'la Najdorf prime sur la sicilienne générique')
-  equal(detectOpening(['h3', 'g3']), null, 'un début inconnu ne doit pas être classé')
+  equal(najdorf?.eco, 'B92', 'la Najdorf avec 6.Be2 reçoit son code ECO précis')
+  equal(detectOpening(['h3'])?.eco, 'A00', 'une ouverture rare du catalogue doit être reconnue')
+  equal(detectOpening(['not-a-legal-move']), null, 'une séquence SAN invalide ne doit pas être classée')
   equal(detectOpening([]), null, 'une liste vide ne doit pas être classée')
 
   // 4. Agrégation par ouverture.
@@ -62,7 +69,7 @@ try {
     url: '',
     timeClass: 'rapid',
     errors: over.errors ?? [],
-    allSans: over.allSans ?? ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'c3', 'Nf6', 'd3', 'd6'],
+    allSans: over.allSans ?? ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'],
   })
   const reports = buildOpeningReport([
     game({ id: 'a', result: 'win', errors: [{ ply: 4, san: 'Bc4', lossCp: 120, category: 'mistake' }] }),
