@@ -45,7 +45,7 @@ try {
 
   // 3. Correspondance la plus longue gagne.
   const ruy = detectOpening(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Ba4'])
-  equal(ruy?.eco, 'C60', 'la partie espagnole doit être reconnue malgré les coups suivants')
+  equal(ruy?.eco, 'C70', 'la variante Morphy de la partie espagnole doit être reconnue après 3...a6')
   const italian = detectOpening(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'])
   equal(italian?.eco, 'C50', 'la partie italienne doit être distinguée de l’espagnole')
   const italianTransposition = detectOpening(['e4', 'e5', 'Bc4', 'Nc6', 'Nf3'])
