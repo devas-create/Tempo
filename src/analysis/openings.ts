@@ -156,7 +156,7 @@ export function buildOpeningReport(games: AnalyzedGame[]): OpeningReport[] {
     if (sans.length < 2) continue
     const entry = detectOpening(sans)
     if (!entry) continue
-    const key = entry.name.fr
+    const key = entry.eco ? `${entry.eco}|${entry.name.fr}` : entry.name.fr
     let report = map.get(key)
     if (!report) {
       report = {
