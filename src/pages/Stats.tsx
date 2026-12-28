@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { fetchHistory, type ChessComGame } from '../chess/chesscom'
-import { getBackgroundState, pauseBackground, pendingGames, startBackground, subscribeBackground } from '../analysis/backgroundAnalysis'
+import { getBackgroundState, pauseBackground, pendingGames, startBackground, startRefine, subscribeBackground, unrefinedCount } from '../analysis/backgroundAnalysis'
 import { buildFindings, type Finding } from '../analysis/findings'
 import { computeTimeStats } from '../analysis/timeStats'
 import { computeDeepStats, type KeyGame } from '../analysis/deepStats'
@@ -27,7 +27,7 @@ const TEXT = {
     flag: 'Tu perds au temps {a} de tes {b} défaites.', conversion: 'Tu n’as gagné que {a} de tes {b} parties analysées où tu étais gagnant.',
     pressure: 'Avec moins de 10 % de ton temps, {a} de tes coups sont des erreurs graves, contre {b} quand tu réfléchis ({n} coups).', train: 'M’entraîner',
     analyse: 'Analyser mes parties', left: '{n} parties de ce filtre ne sont pas encore analysées.', allDone: 'Toutes les parties de ce filtre sont analysées.',
-    last: 'Les {n} dernières', everything: 'Tout ({n})', pause: 'Mettre en pause', running: 'Analyse en cours : {a} sur {b}. Tu peux changer de page, mais garde Tempo ouvert.',
+    refining: 'Vérification des coups douteux : {a} parties sur {b}. Les verdicts et les stats se précisent au fur et à mesure.', toRefine: '{n} parties ont seulement une analyse rapide : certaines erreurs y sont sous-estimées.', refine: 'Affiner les analyses', last: 'Les {n} dernières', everything: 'Tout ({n})', pause: 'Mettre en pause', running: 'Analyse en cours : {a} sur {b}. Tu peux changer de page, mais garde Tempo ouvert.',
     paused: 'En pause après {a} sur {b}.', finished: 'Analyse terminée : {a} parties traitées.', failures: '{n} en échec.', stopped: 'Analyse arrêtée : le moteur ou le stockage a refusé.',
     deep: 'Avec Stockfish', deepNone: 'Aucune partie de ce filtre n’est analysée.', deepGames: 'parties analysées sur', accuracy: 'Précision moyenne',
     converted: 'Avantages convertis', saved: 'Positions perdantes sauvées', wasted: 'Avantages gâchés à revoir', rescued: 'Sauvetages', against: 'contre',
@@ -51,7 +51,7 @@ const TEXT = {
     flag: 'You lost {a} of your {b} losses on time.', conversion: 'You won only {a} of the {b} analyzed games where you were winning.',
     pressure: 'With less than 10% of your time, {a} of your moves are serious errors, against {b} when you think ({n} moves).', train: 'Train',
     analyse: 'Analyze my games', left: '{n} games in this filter are not analyzed yet.', allDone: 'Every game in this filter is analyzed.',
-    last: 'Latest {n}', everything: 'All ({n})', pause: 'Pause', running: 'Analyzing: {a} of {b}. You can change page, but keep Tempo open.',
+    refining: 'Double-checking doubtful moves: {a} of {b} games. Verdicts and stats get more precise as it goes.', toRefine: '{n} games only have a quick analysis: some errors there are underrated.', refine: 'Refine analyses', last: 'Latest {n}', everything: 'All ({n})', pause: 'Pause', running: 'Analyzing: {a} of {b}. You can change page, but keep Tempo open.',
     paused: 'Paused after {a} of {b}.', finished: 'Analysis done: {a} games processed.', failures: '{n} failed.', stopped: 'Analysis stopped: the engine or storage refused.',
     deep: 'With Stockfish', deepNone: 'No game matching this filter has been analyzed.', deepGames: 'games analyzed out of', accuracy: 'Average accuracy',
     converted: 'Advantages converted', saved: 'Lost positions saved', wasted: 'Wasted advantages to review', rescued: 'Rescues', against: 'vs',
@@ -118,6 +118,8 @@ export function Stats() {
     return { list, deep: computeDeepStats(list), time: computeTimeStats(list) }
   }, [filtered, queue.done])
   const deep = facts ? analysed.deep : null
+  const refining = queue.status === 'running' && queue.phase === 'refine'
+  const unrefined = unrefinedCount()
   const pending = useMemo(() => pendingGames(games.filter((game) => filtered.has(game.url))), [games, filtered, queue.done])
   const findings = useMemo(() => (stats ? buildFindings(stats, analysed.deep, analysed.time) : []), [stats, analysed])
 
@@ -263,16 +265,20 @@ export function Stats() {
               <section className="card" style={{ padding: 20 }}>
                 <h2 style={{ fontSize: 18, marginTop: 0 }}>{tx.analyse}</h2>
                 <p role="status">
-                  {queue.status === 'running' ? fill(tx.running, { a: queue.done, b: queue.total })
+                  {queue.status === 'running' ? fill(refining ? tx.refining : tx.running, { a: queue.done, b: queue.total })
                     : pending.length > 0 ? fill(tx.left, { n: pending.length }) : tx.allDone}
-                  {queue.status === 'paused' && ` ${fill(tx.paused, { a: queue.done, b: queue.total })}`}
-                  {queue.status === 'done' && ` ${fill(tx.finished, { a: queue.done })}`}
+                  {queue.status !== 'running' && unrefined > 0 && ` ${fill(tx.toRefine, { n: unrefined })}`}
+                  {queue.status === 'paused' && queue.phase === 'analyze' && ` ${fill(tx.paused, { a: queue.done, b: queue.total })}`}
+                  {queue.status === 'done' && queue.phase === 'analyze' && ` ${fill(tx.finished, { a: queue.done })}`}
                   {queue.status === 'error' && ` ${tx.stopped}`}
                   {queue.failed > 0 && ` ${fill(tx.failures, { n: queue.failed })}`}
                 </p>
                 <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-                  {queue.status === 'running' ? <button className="btn ghost" onClick={pauseBackground}>{tx.pause}</button>
-                    : [...new Set([50, 200, pending.length].map((n) => Math.min(n, pending.length)))].filter((n) => n > 0).map((n) => (
+                  {queue.status !== 'running' && unrefined > 0 && (
+                    <button className="btn ghost" onClick={() => { void startRefine({ resume: true }) }}>{tx.refine}</button>
+                  )}
+                  {queue.status === 'running' && <button className="btn ghost" onClick={pauseBackground}>{tx.pause}</button>}
+                  {(queue.status !== 'running' || refining) && [...new Set([50, 200, pending.length].map((n) => Math.min(n, pending.length)))].filter((n) => n > 0).map((n) => (
                       <button key={n} className="btn ghost" onClick={() => { void startBackground(pending.slice(0, n), s.pseudo) }}>
                         {fill(n === pending.length ? tx.everything : tx.last, { n })}
                       </button>

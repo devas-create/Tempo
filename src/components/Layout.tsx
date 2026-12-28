@@ -1,4 +1,6 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { interruptRefine, startRefine } from '../analysis/backgroundAnalysis'
 import { useSettings } from '../SettingsProvider'
 import { Logo } from './Logo'
 import { AutoRefresh } from './AutoRefresh'
@@ -47,6 +49,12 @@ const NAV_ITEMS = [
 ] as const
 
 export function Layout() {
+  const { pathname } = useLocation()
+  // L'affinage des analyses tourne seul, sauf là où le moteur sert déjà au joueur.
+  useEffect(() => {
+    if (pathname === '/import' || pathname === '/jouer') interruptRefine()
+    else void startRefine()
+  }, [pathname])
   const { s, set, t, themeClass } = useSettings()
   const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? 'active' : '')
 
