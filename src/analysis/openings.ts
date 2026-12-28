@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js'
+import { ecoOpeningRows } from './openings-eco'
 import type { Lang } from '../i18n'
 import type { AnalyzedGame } from '../data/games'
 
@@ -73,6 +74,22 @@ export const openingBook: OpeningEntry[] = [
   { sans: ['b3'], eco: 'A01', name: { fr: 'Ouverture larsen', en: 'Larsen’s Opening' } },
   { sans: ['e3'], eco: 'A00', name: { fr: 'Ouverture Van ’t Kruijs', en: 'Van ’t Kruijs Opening' } },
 ]
+
+// Complete offline ECO catalog (Lichess CC0 data). The hand-curated entries
+// above stay first so their French display names take precedence on exact ties.
+for (const row of ecoOpeningRows) {
+  try {
+    const chess = new Chess()
+    chess.loadPgn(row.pgn)
+    openingBook.push({
+      sans: chess.history(),
+      eco: row.eco,
+      name: { fr: row.name, en: row.name },
+    })
+  } catch {
+    // Invalid upstream rows are skipped rather than breaking opening analysis.
+  }
+}
 
 /**
  * Identifie une ouverture par la position atteinte, pas uniquement par l'ordre
