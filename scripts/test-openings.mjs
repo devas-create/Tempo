@@ -52,7 +52,7 @@ try {
   equal(italianTransposition?.eco, 'C50', 'la partie italienne est reconnue après transposition')
 
   const sicilian = detectOpening(['e4', 'c5', 'Nf3', 'd6'])
-  equal(sicilian?.eco, 'B20', 'une sicilienne non listée retombe sur la famille')
+  equal(sicilian?.eco, 'B50', 'la sicilienne avec 2...d6 doit recevoir son code ECO plus précis')
   const najdorf = detectOpening(['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6', 'Be2'])
   equal(najdorf?.eco, 'B90', 'la Najdorf prime sur la sicilienne générique')
   equal(detectOpening(['h3', 'g3']), null, 'un début inconnu ne doit pas être classé')
