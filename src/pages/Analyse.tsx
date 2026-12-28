@@ -16,7 +16,6 @@ import type { MsgKey } from '../i18n'
 
 const CAT_COLOR = { blunder: 'var(--bad)', mistake: 'var(--warn)', inaccuracy: 'var(--muted)' } as const
 const CAT_KEY = { blunder: 'a.blunder', mistake: 'a.mistake', inaccuracy: 'a.inaccuracy' } as const
-const CONCEPT_FOR: Record<string, string> = { blunder: 'hanging', mistake: 'threat', inaccuracy: 'threat' }
 
 const moveLabel = (ply: number, san: string) => `${Math.floor(ply / 2) + 1}${ply % 2 ? '...' : '.'} ${san}`
 
@@ -127,7 +126,9 @@ export function Analyse() {
   }
   const myAcc = sideAcc(true)
   const oppAcc = sideAcc(false)
-  const cur = moments.find((m) => m.ply === pos)
+  // L'explication reste affichée quand on avance d'un coup pour voir le coup joué.
+  const cur = moments.find((m) => m.ply === pos) ?? moments.find((m) => m.ply === pos - 1)
+  const beforeMove = cur?.ply === pos
   const storedReview = cur ? game.moves?.find((move) => move.ply === cur.ply) : undefined
   // Explication riche : on a besoin de l'éval avant/après le coup (point de vue des Blancs).
   const beforeCp = cur ? cps[cur.ply] : undefined
@@ -152,8 +153,8 @@ export function Analyse() {
   const pvSan = cur ? principalVariationSan(cur.fen ?? fens[cur.ply], storedReview?.bestPv) : []
   const arrows: Arrow[] = []
   const hl: string[] = []
-  if (cur?.bestUci) arrows.push({ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'good' })
-  if (cur?.playedUci) {
+  if (beforeMove && cur?.bestUci) arrows.push({ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'good' })
+  if (beforeMove && cur?.playedUci) {
     arrows.push({ from: cur.playedUci.slice(0, 2), to: cur.playedUci.slice(2, 4), color: 'bad' })
     hl.push(cur.playedUci.slice(0, 2))
   }
@@ -270,7 +271,7 @@ export function Analyse() {
             </div>
             <p className="muted" style={{ margin: 0, fontSize: 14 }}>{branch ? t('a.continueHint') : t('a.freeHint')}</p>
             <div className="tabrow">
-              {!branch && cur?.bestUci && (
+              {!branch && beforeMove && cur?.bestUci && (
                 <button className="btn" style={{ padding: '8px 14px', fontSize: 14 }} onClick={playBestMove}>
                   {t('a.playBest')}
                 </button>
@@ -351,7 +352,9 @@ export function Analyse() {
               )}
               {(() => {
                 const motifSlug = explanation?.motif ? motifConcept(explanation.motif) : undefined
-                const k = findConcept(motifSlug ?? CONCEPT_FOR[cur.category])
+                // Sans motif établi, mieux vaut ne proposer aucun concept qu'un concept au hasard.
+                if (!motifSlug) return null
+                const k = findConcept(motifSlug)
                 if (!k) return null
                 return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--bg)', borderRadius: 12, padding: 16 }}>
@@ -365,7 +368,7 @@ export function Analyse() {
                   </div>
                 )
               })()}
-              {!branch && cur.bestUci && (
+              {!branch && beforeMove && cur.bestUci && (
                 <button className="btn block" onClick={playBestMove}>{t('a.playBest')}</button>
               )}
               {branch && (

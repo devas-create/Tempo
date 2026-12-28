@@ -441,7 +441,7 @@ check('winPercent(300)∈[70,80]', winPercent(300), (v) => v > 70 && v < 80)
 {
   const fen = '4k3/8/8/8/8/8/PPP2P1P/4K3 w - - 0 1'
   const out = explainMoveDetailed('fr', { fen, san: 'Kd2', bestUci: undefined, bestSan: undefined, beforeCp: 0, afterCp: 0, color: 'white', ply: 30, level: 1300 })
-  check('majorité de pions: message dédié', out.text, (s) => s.includes('majorité de pions') && s.includes('gauche'))
+  check('majorité de pions: message dédié', out.text, (s) => s.includes('majorité de pions') && s.includes('aile dame'))
 }
 
 // 53. Contexte : îlots de pions (niveau débutant).
@@ -596,6 +596,22 @@ await server.close()
 
   const trade = { fen: 'k7/8/4p3/3p4/4P3/8/8/K7 w - - 0 1', san: 'exd5', bestSan: undefined, bestUci: undefined, beforeCp: 0, afterCp: -300, color: 'white', strict: true, replyPv: ['e6d5'] }
   check('strict: un échange égal n’est pas une perte', explainMove('fr', trade), (s) => !s.includes('perd du matériel'))
+}
+
+// Retours d'un joueur : prise d'une pièce défendue, conseils généraux, « pourquoi ».
+{
+  const defended = { fen: 'k7/8/8/1p6/2n5/4N3/8/K7 w - - 0 1', san: 'Kb1', bestSan: 'Nxc4', bestUci: undefined, beforeCp: 200, afterCp: -200, color: 'white', strict: true, bestPv: ['e3c4', 'b5c4'] }
+  const out = explainMove('fr', defended)
+  check('pièce défendue : un échange, pas un gain', out, (s) => s.includes('échange') && s.includes('défendu'))
+  check('strict : pas de conseil général', out, (s) => !s.includes('Avant'))
+  const why = explainMove('fr', { fen: 'k7/8/8/8/8/5N2/8/K6B w - - 0 1', san: 'Kb1', bestSan: 'Kb2', bestUci: undefined, beforeCp: 100, afterCp: -100, color: 'white', strict: true, replyPv: ['a8b8', 'b1c1'] })
+  check('erreur sans motif : la suite est montrée', why, (s) => s.includes('L’adversaire peut répondre Kb8') && s.includes('pas de matériel'))
+}
+
+// Le bilan d'une suite compte la pièce prise par le coup joué.
+{
+  const out = explainMoveDetailed('fr', { fen: 'k7/8/8/1p6/2n5/4N3/8/K7 w - - 0 1', san: 'Nxc4', bestSan: 'Kb2', bestUci: undefined, beforeCp: 200, afterCp: -200, color: 'white', strict: true, replyPv: ['b5c4'] })
+  check('échange égal : aucune perte annoncée', out.text, (s) => s.includes('pas de matériel'))
 }
 
 console.log(`${passed} assertions passed, ${failed} failed`)

@@ -69,6 +69,7 @@ import { PIECE_NAMES, MOTIF_LABELS, TIPS, targetLabel, myPiece, aPiece } from '.
 import type { PieceType } from './explanationText'
 import { buildExplanationContext } from './explanationContext'
 import { followLine } from './claimProof'
+import { describeReply } from './replyDescription'
 export { MOTIF_LABELS, motifConcept, PIECE_NAMES } from './explanationText'
 
 export interface ExplanationInput {
@@ -506,7 +507,18 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     }
 
     // 5. Prise gagnante ignorée / 6. mauvaise cible de prise.
-    if (best?.captured && !played?.captured) {
+    // Une pièce défendue n'est pas « en prise » : sans gain montré par le moteur, c'est un échange.
+    const onlyTrade = Boolean(input.strict && best?.captured && !bestWins
+      && new Chess(input.fen).attackers(best.to as Square, foe).length > 0)
+    if (best?.captured && onlyTrade) {
+      if (!played?.captured || PIECE_VALUE[best.captured] > PIECE_VALUE[played.captured]) {
+        addFact(
+          lang === 'fr'
+            ? `Le moteur préférait ${bestLabel}, qui prenait ${aPiece(lang, best.captured)} défendu${best.captured === 'q' || best.captured === 'r' ? 'e' : ''} : c’est un échange, pas une pièce gratuite.`
+            : `The engine preferred ${bestLabel}, which captured a defended ${PIECE_NAMES.en[best.captured as PieceType]}: that is a trade, not a free piece.`,
+        )
+      }
+    } else if (best?.captured && !played?.captured) {
       addFact(
         lang === 'fr'
           ? `Le moteur préférait ${bestLabel}, qui prenait ${aPiece(lang, best.captured)}.`
@@ -523,12 +535,11 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     }
 
     // 5b. Échange égal en retard matériel : chaque échange simple rapproche l'adversaire de la victoire.
-    if (played?.captured && PIECE_VALUE[played.captured] === PIECE_VALUE[played.piece] && materialBalancePawns(input.fen, myColor) < 0) {
+    if (!input.strict && played?.captured && PIECE_VALUE[played.captured] === PIECE_VALUE[played.piece] && materialBalancePawns(input.fen, myColor) < 0) {
       addFact(
         lang === 'fr'
           ? 'Chaque échange simple arrange l’adversaire : tu es déjà en retard au matériel, il fallait garder les pièces et chercher des complications.'
           : 'Every even trade helps your opponent: you are already behind in material, keep the pieces and look for complications.',
-        'exchange',
       )
     }
 
@@ -726,6 +737,18 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       )
     }
 
+    // 13b. Rien de concret trouvé : montrer ce que la suite du moteur fait réellement.
+    const proven = facts.some((fact) => fact.motif === 'hanging' || fact.motif === 'mate' || fact.motif === 'mateThreat' || fact.motif === 'fork')
+    if (input.strict && !proven && afterGame) {
+      const why = describeReply(lang, afterFen, myColor, reply, taken)
+      if (why) {
+        if (facts.length === 0 && input.bestSan) {
+          addFact(lang === 'fr' ? `Le moteur préférait ${bestLabel}.` : `The engine preferred ${bestLabel}.`)
+        }
+        addFact(why)
+      }
+    }
+
     // 14. Repli : ce que le meilleur coup faisait, d'après la notation seule.
     if (facts.length === 0 && input.bestSan) {
       addFact(
@@ -752,7 +775,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     ...context.map((text) => ({ text })),
   ]
   // Le conseil de méthode ne peut jamais être coupé par le contexte.
-  if (primaryMotif && TIPS[primaryMotif]) {
+  if (!input.strict && primaryMotif && TIPS[primaryMotif]) {
     finalFacts.push({ text: TIPS[primaryMotif]![lang] })
   }
 
