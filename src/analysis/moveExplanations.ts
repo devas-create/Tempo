@@ -68,6 +68,7 @@ import {
 import { PIECE_NAMES, MOTIF_LABELS, TIPS, targetLabel, myPiece, aPiece } from './explanationText'
 import type { PieceType } from './explanationText'
 import { buildExplanationContext } from './explanationContext'
+import { followLine } from './claimProof'
 export { MOTIF_LABELS, motifConcept, PIECE_NAMES } from './explanationText'
 
 export interface ExplanationInput {
@@ -82,6 +83,15 @@ export interface ExplanationInput {
   ply?: number // demi-coups joués depuis le début de la partie
   withMeasure?: boolean // ajouter la phrase « chances de gain » (défaut : oui)
   level?: number // Elo estimé du joueur : sert à ne jamais dire l'évident
+  /**
+   * Mode utilisé par l'application : une conséquence n'est affirmée que si la variante du moteur
+   * la montre, et seules les remarques nouvelles à ce coup sont ajoutées (deux au plus).
+   */
+  strict?: boolean
+  /** Variante du moteur à partir de la position avant le coup (commence par le meilleur coup). */
+  bestPv?: string[]
+  /** Variante du moteur après le coup joué (commence par la réponse adverse). */
+  replyPv?: string[]
 }
 
 export type MotifId =
@@ -145,6 +155,17 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
   const afterFen = afterGame?.fen() ?? input.fen
   const myColor: 'w' | 'b' = input.color === 'white' ? 'w' : 'b'
   const facts: ExplanationFact[] = []
+  const foe: 'w' | 'b' = myColor === 'w' ? 'b' : 'w'
+  // Ce que les variantes du moteur montrent réellement : sans preuve, pas d'affirmation.
+  const reply = followLine(afterFen, input.replyPv, myColor)
+  const bestLine = followLine(input.fen, input.bestPv, myColor)
+  const loose = !input.strict
+  // Une reprise après ma prise n'est une perte que si je rends plus que ce que j'ai pris.
+  const taken = played?.captured ? PIECE_VALUE[played.captured] : 0
+  const replyLoses = loose || reply.gain + taken <= -1 || reply.mated === myColor
+  const replyWins = loose || reply.gain >= 1 || reply.mated === foe
+  const bestWins = loose || bestLine.gain >= 1 || bestLine.mated === foe
+  const getsMated = loose || reply.mated === myColor
   const seenMotifs = new Set<MotifId>()
   const setMotif = (id: MotifId) => {
     seenMotifs.add(id)
@@ -168,7 +189,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       const playedPin = detectPinsAfterMove(input.fen, playedUci).find(
         (candidate) => candidate.pinner === played.to || betweenOnLine(candidate.pinner, candidate.pinned, played.from),
       )
-      if (playedFork) {
+      if (playedFork && replyWins) {
         addFact(
           lang === 'fr'
             ? `Fourchette ! Ton coup attaque à la fois ${playedFork.map((target) => targetLabel(lang, target)).join(' et ')} : ce qui crée deux menaces simultanées.`
@@ -177,7 +198,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
         )
       }
       const playedSkewer = !playedFork && detectSkewerAfterMove(input.fen, playedUci)
-      if (!playedFork && playedSkewer && afterGame) {
+      if (!playedFork && playedSkewer && afterGame && replyWins) {
         const front = afterGame.get(playedSkewer.front as Square)
         const back = afterGame.get(playedSkewer.back as Square)
         addFact(
@@ -188,7 +209,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
         )
       }
       const playedDiscovered = !playedFork && !playedSkewer && detectDiscoveredAttackAfterMove(input.fen, playedUci)
-      if (!playedFork && !playedSkewer && playedDiscovered && afterGame && playedDiscovered.targets.length > 0) {
+      if (!playedFork && !playedSkewer && playedDiscovered && afterGame && replyWins && playedDiscovered.targets.length > 0) {
         const target = afterGame.get(playedDiscovered.targets[0] as Square)
         addFact(
           lang === 'fr'
@@ -197,11 +218,12 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           'discoveredAttack',
         )
       }
-      if (!playedFork && !playedSkewer && !playedDiscovered && playedPin) {
+      // Clouer un pion n'apprend presque rien et noyait les clouages qui comptent.
+      if (!playedFork && !playedSkewer && !playedDiscovered && playedPin && afterGame?.get(playedPin.pinned as Square)?.type !== 'p') {
         const pinnedPiece = afterGame?.get(playedPin.pinned as Square)
         addFact(
           lang === 'fr'
-            ? `Bien vu : ce coup cloue ${pinnedPiece ? `${aPiece(lang, pinnedPiece.type)} en ${playedPin.pinned}` : 'une pièce adverse'} — elle ne peut plus bouger sans conséquence.`
+            ? `Bien vu : ce coup cloue ${pinnedPiece ? `${aPiece(lang, pinnedPiece.type)} en ${playedPin.pinned}` : 'une pièce adverse'} — bouger cette pièce a un prix.`
             : `Well played: this move pins ${pinnedPiece ? `${aPiece(lang, pinnedPiece.type)} on ${playedPin.pinned}` : 'an enemy piece'} — it can no longer move without consequences.`,
           'pin',
         )
@@ -217,7 +239,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           )
         }
       }
-      if (afterGame && !played.san.includes('#') && kingNoAir(afterGame.fen(), otherColor(myColor))) {
+      if (afterGame && !played.san.includes('#') && (loose || reply.mated === foe) && kingNoAir(afterGame.fen(), otherColor(myColor))) {
         addFact(
           lang === 'fr'
             ? 'Le roi adverse manque de cases de fuite : elles sont occupées ou contrôlées. Cela peut créer des motifs d’attaque, mais ne signifie pas à lui seul qu’un mat existe.'
@@ -355,13 +377,16 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
         try {
           const beforeGame = new Chess(input.fen)
           const wasAttacked = beforeGame.attackers(played.from as Square, otherColor(played.color)).length > 0
-          if (wasAttacked && afterGame) {
+          // Sortir le roi d'un échec est obligatoire : rien à féliciter.
+          if (wasAttacked && afterGame && played.piece !== 'k') {
             const stillAttacked = afterGame.attackers(played.to as Square, otherColor(played.color)).length > 0
             if (!stillAttacked) {
               saved = true
               addFact(
                 lang === 'fr'
-                  ? `Bien vu : ${myPiece(lang, played.piece)} était attaquée, tu l’as mise en sécurité.`
+                  ? (played.piece === 'q' || played.piece === 'r'
+                    ? `Bien vu : ${myPiece(lang, played.piece)} était attaquée, tu l’as mise en sécurité.`
+                    : `Bien vu : ${myPiece(lang, played.piece)} était attaqué, tu l’as mis en sécurité.`)
                   : `Well spotted: ${myPiece(lang, played.piece)} was attacked and you moved it to safety.`,
                 'savedPiece',
               )
@@ -441,7 +466,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     // 4. Fourchette ratée.
     if (best) {
       const fork = findForkTargets(input.fen, best)
-      if (fork) {
+      if (fork && bestWins) {
         addFact(
           lang === 'fr'
             ? `${bestLabel} était une fourchette : ta pièce attaquait à la fois ${fork.map((target) => targetLabel(lang, target)).join(' et ')}.`
@@ -454,7 +479,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     // 4b. Enfilade ratée.
     if (best) {
       const skewer = detectSkewerAfterMove(input.fen, `${best.from}${best.to}${best.promotion ?? ''}`)
-      if (skewer && bestGame) {
+      if (skewer && bestGame && bestWins) {
         const front = bestGame.get(skewer.front as Square)
         const back = bestGame.get(skewer.back as Square)
         addFact(
@@ -469,7 +494,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     // 4c. Attaque à la découverte ratée.
     if (best) {
       const discovered = detectDiscoveredAttackAfterMove(input.fen, `${best.from}${best.to}${best.promotion ?? ''}`)
-      if (discovered && bestGame && discovered.targets.length > 0) {
+      if (discovered && bestGame && bestWins && discovered.targets.length > 0) {
         const target = bestGame.get(discovered.targets[0] as Square)
         addFact(
           lang === 'fr'
@@ -550,7 +575,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     // 10. Pièces devenues vulnérables (ou échange perdant).
     if (played) {
       const vulnerable = vulnerableAfter(input.fen, played)
-      if (vulnerable.length > 0) {
+      if (vulnerable.length > 0 && replyLoses) {
         const movedHanging = vulnerable.some((item) => item.square === (played.to as Square))
         if (played.captured && movedHanging) {
           const item = vulnerable.find((entry) => entry.square === (played.to as Square))!
@@ -593,7 +618,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     // 10b. Pièce surchargée après le coup.
     if (afterGame) {
       const over = findOverloaded(afterGame.fen(), myColor)
-      if (over) {
+      if (over && replyLoses) {
         const targets = over.targets.map((item) => `${aPiece(lang, item.type)} en ${item.square}`)
         addFact(
           lang === 'fr'
@@ -617,7 +642,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     // 10d. Pièce adverse prisonnière (aucune fuite sûre) : une cible à venir.
     if (afterGame) {
       const trapped = findTrappedPiece(afterGame.fen(), otherColor(myColor))
-      if (trapped) {
+      if (trapped && (loose || reply.moves.some((move) => move.color === myColor && move.captured && move.to === trapped.square))) {
         addFact(
           lang === 'fr'
             ? `${aPiece(lang, trapped.type)[0].toUpperCase() + aPiece(lang, trapped.type).slice(1)} adverse en ${trapped.square} est prisonnier : toutes ses cases de fuite restent contrôlées — attaque-le ou ignore-le, il ne peut plus bouger sans se perdre.`
@@ -641,7 +666,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     }
 
     // 10e-bis. Le roi n'a plus aucune case de fuite.
-    if (afterGame && kingNoAir(afterGame.fen(), myColor)) {
+    if (afterGame && getsMated && kingNoAir(afterGame.fen(), myColor)) {
       addFact(
         lang === 'fr'
           ? 'Ton roi n’a plus aucune case de fuite : toutes les cases autour de lui sont occupées ou contrôlées par l’adversaire. Un simple échec peut être fatal — donne-lui de l’air ou défends ces cases.'
@@ -680,7 +705,8 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     // 12. Fourchette imminente de l'adversaire.
     if (afterGame) {
       const threat = opponentForkThreat(afterGame.fen())
-      if (threat) {
+      // La menace n'est signalée que si le moteur la jouerait vraiment.
+      if (threat && (loose || reply.moves.slice(0, 5).some((move) => move.color === foe && move.san === threat.san))) {
         addFact(
           lang === 'fr'
             ? `Attention : l’adversaire prépare une fourchette — ${threat.san} attaquerait ${threat.targets.map((target) => targetLabel(lang, target)).join(' et ')}.`
@@ -691,7 +717,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     }
 
     // 13. Roi bloqué sur sa dernière rangée.
-    if (backRankWeak(afterFen, myColor)) {
+    if (getsMated && backRankWeak(afterFen, myColor)) {
       addFact(
         lang === 'fr'
           ? 'Ton roi manque d’air : bloqué sur sa dernière rangée, un échec vertical serait fatal.'
@@ -710,7 +736,14 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     }
   }
 
-  const context = buildExplanationContext(lang, input, afterFen, myColor, afterGame)
+  let context = buildExplanationContext(lang, input, afterFen, myColor, afterGame)
+  if (input.strict) {
+    // Seulement ce que ce coup change : une remarque déjà vraie avant lui a déjà été dite.
+    const already = new Set(buildExplanationContext(lang, input, input.fen, myColor, null))
+    context = context.filter((text) => !already.has(text)).slice(0, 2)
+  } else {
+    context = context.slice(0, 4)
+  }
 
   const primaryMotif = facts.find((fact) => fact.motif && fact.motif !== 'goodMove')?.motif ?? facts.find((fact) => fact.motif)?.motif
 

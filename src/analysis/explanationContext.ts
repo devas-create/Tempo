@@ -30,7 +30,7 @@ import type { PieceType } from './explanationText'
 
 export function buildExplanationContext(
   lang: Lang,
-  input: { level?: number; ply?: number },
+  input: { level?: number; ply?: number; strict?: boolean },
   afterFen: string,
   myColor: 'w' | 'b',
   afterGame: Chess | null,
@@ -43,8 +43,12 @@ export function buildExplanationContext(
 
   const contextCandidates: string[] = []
   const pushContext = (guard: boolean, text: string) => {
-    if (guard && contextCandidates.length < 8) contextCandidates.push(text)
+    if (guard && contextCandidates.length < 30) contextCandidates.push(text)
   }
+
+  const [placement, , rights] = afterFen.split(' ')
+  const canCastle = (myColor === 'w' ? /[KQ]/ : /[kq]/).test(rights ?? '')
+  const pawnsOnly = !/[qrbn]/i.test(placement)
 
   const diff = materialBalancePawns(afterFen, myColor)
   if (diff >= 2 && diff <= 3 && advanced) {
@@ -76,7 +80,7 @@ export function buildExplanationContext(
     )
   }
 
-  const stalemateMoves = stalemateRiskMoves(afterGame as Chess, Math.abs(diff))
+  const stalemateMoves = afterGame ? stalemateRiskMoves(afterGame, Math.abs(diff)) : null
   if (stalemateMoves !== null) {
     pushContext(
       true,
@@ -215,7 +219,7 @@ export function buildExplanationContext(
             : `You have a passed pawn (${myPawns[0]}): it is your asset — push it or support it with a piece.`,
         )
       }
-      const race = promotionRace(afterFen, myColor)
+      const race = pawnsOnly ? promotionRace(afterFen, myColor) : null
       if (race) {
         pushContext(
           lvl === undefined || lvl >= 900,
@@ -295,7 +299,7 @@ export function buildExplanationContext(
       )
     }
   } else if ((input.ply ?? 99) < 24) {
-    if (basics && kingIsCentered(afterFen, myColor)) {
+    if (basics && (!input.strict || canCastle) && (!input.strict || (input.ply ?? 99) >= 12) && kingIsCentered(afterFen, myColor)) {
       pushContext(
         true,
         lang === 'fr'
@@ -361,5 +365,5 @@ export function buildExplanationContext(
         : 'The endgame is near: activate your king, it becomes a full attacking piece.',
     )
   }
-  return contextCandidates.slice(0, 4)
+  return contextCandidates
 }
