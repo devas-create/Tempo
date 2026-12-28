@@ -13,26 +13,35 @@ try {
   assert.ok(situationsOf(move('4k3/8/8/8/8/8/4r3/4K3 w - - 0 1', 'e1e2'), 'white').includes('inCheck'))
   assert.deepEqual(situationsOf({ ply: 0, san: 'x', beforeCp: 0, afterCp: 0 }, 'white'), [])
 
-  // Des erreurs concentrées dans les finales de pions, sur plusieurs parties.
   const pawn = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1'
   const middle = 'r1bqkbnr/pppppppp/2n5/8/8/2N5/PPPPPPPP/R1BQKBNR w KQkq - 0 1'
-  const games = Array.from({ length: 6 }, (_, g) => ({
-    id: String(g), color: 'white', result: 'loss', date: `2026-01-0${g + 1}`, opponent: 'x', errors: [],
-    moves: [
-      ...Array.from({ length: 6 }, (_, i) => move(pawn, 'e2e4', i < 3 ? -900 : 0, i)),
-      ...Array.from({ length: 30 }, (_, i) => move(middle, 'c3e4', i < 1 ? -900 : 0, 6 + i)),
-    ],
+  const side = (color, pawnErrors, middleErrors) => {
+    const bad = color === 'white' ? -900 : 900
+    return [
+      ...Array.from({ length: 10 }, (_, i) => ({ ...move(pawn, 'e2e4', i < pawnErrors ? bad : 0, i), color })),
+      ...Array.from({ length: 30 }, (_, i) => ({ ...move(middle, 'c3e4', i < middleErrors ? bad : 0, 10 + i), color })),
+    ]
+  }
+  const make = (own, opposite) => Array.from({ length: 6 }, (_, g) => ({
+    id: String(g), color: 'white', result: 'loss', date: `2026-01-0${g + 1}`, opponent: 'x', errors: [], moves: [],
+    allMoves: [...side('white', ...own), ...side('black', ...opposite)],
   }))
-  const board = buildThemeBoard(games)
+
+  // Des erreurs en finale de pions que les adversaires ne font pas : c'est personnel.
+  const board = buildThemeBoard(make([5, 1], [1, 5]))
   assert.equal(board.games, 6)
-  assert.equal(board.moves, 216)
+  assert.equal(board.moves, 240)
   const leak = biggestLeak(board)
   assert.equal(leak.key, 'pawnEnd')
   assert.equal(leak.verdict, 'weak')
   assert.equal(leak.examples.length, 5)
   assert.equal(new Set(leak.examples.map((e) => e.gameId)).size, 5)
-  // Une seule partie ne suffit pas pour conclure.
-  assert.equal(biggestLeak(buildThemeBoard(games.slice(0, 1))), null)
+
+  // Les mêmes erreurs chez les adversaires : la situation est difficile, pas le joueur.
+  assert.equal(biggestLeak(buildThemeBoard(make([5, 1], [5, 1]))), null)
+  // Une seule partie ne suffit pas pour conclure ; sans les coups adverses, rien n'est comparé.
+  assert.equal(biggestLeak(buildThemeBoard(make([5, 1], [1, 5]).slice(0, 1))), null)
+  assert.equal(buildThemeBoard(make([5, 1], [1, 5]).map(({ allMoves, ...game }) => game)).moves, 0)
   assert.equal(buildThemeBoard([]).moves, 0)
   assert.deepEqual(buildThemeBoard([]).families, [])
 
