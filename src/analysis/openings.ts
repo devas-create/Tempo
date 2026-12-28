@@ -76,11 +76,15 @@ export const openingBook: OpeningEntry[] = [
 
 /**
  * Identifie une ouverture par la position atteinte, pas uniquement par l'ordre
- * exact des coups. Les quatre premiers champs FEN conservent pièces, trait,
- * droits de roque et prise en passant.
+ * exact des coups. La prise en passant n'est conservée que si une capture
+ * en passant légale existe : une cible FEN non capturable ne change pas la
+ * position échiquéenne et ne doit pas bloquer une transposition.
  */
-function positionKey(fen: string): string {
-  return fen.split(' ').slice(0, 4).join(' ')
+function positionKey(chess: Chess): string {
+  const fields = chess.fen().split(' ')
+  const hasLegalEnPassant = chess.moves({ verbose: true }).some((move) => move.flags.includes('e'))
+  if (!hasLegalEnPassant) fields[3] = '-'
+  return fields.slice(0, 4).join(' ')
 }
 
 const openingPositions = new Map<string, OpeningEntry[]>()
@@ -88,7 +92,7 @@ for (const entry of openingBook) {
   try {
     const chess = new Chess()
     for (const san of entry.sans) chess.move(san)
-    const key = positionKey(chess.fen())
+    const key = positionKey(chess)
     const matches = openingPositions.get(key) ?? []
     matches.push(entry)
     openingPositions.set(key, matches)
@@ -107,7 +111,7 @@ export function detectOpening(sans: string[]): OpeningEntry | null {
     } catch {
       break
     }
-    const matches = openingPositions.get(positionKey(chess.fen()))
+    const matches = openingPositions.get(positionKey(chess))
     if (!matches) continue
     for (const entry of matches) {
       if (!best || entry.sans.length > best.sans.length) best = entry
