@@ -33,7 +33,13 @@ try {
     }
   }
 
-  // 2. Pas de doublon de séquence.
+  // 2. Le catalogue ECO complet est embarqué et exploitable hors ligne.
+  check(openingBook.length >= 3500, 'le catalogue doit contenir plusieurs milliers de lignes ECO')
+  check(new Set(openingBook.map((entry) => entry.eco).filter(Boolean)).size >= 480, 'le catalogue doit couvrir presque tous les codes ECO')
+  const amar = detectOpening(['Nh3'])
+  equal(amar?.eco, 'A00', 'une ouverture rare du catalogue étendu doit être reconnue')
+
+  // 3. Pas de doublon de séquence.
   const keys = openingBook.map((entry) => entry.sans.join(' '))
   equal(new Set(keys).size, keys.length, 'chaque séquence du livre doit être unique')
 
