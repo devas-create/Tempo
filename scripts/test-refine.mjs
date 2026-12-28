@@ -28,13 +28,27 @@ try {
   calls.length = 0
   const refined = await a.refineGame(engine, quick)
   assert.equal(refined.errors.find((e) => e.ply === 2)?.category, 'blunder')
-  assert.equal(refined.analysisProfile.id, 'tempo-v4')
+  assert.equal(refined.analysisProfile.id, 'tempo-v5')
+  assert.equal(a.isRefinedBothSides(refined), true)
   assert.equal(a.needsRefine(refined), false)
   assert.equal(a.reusableAnalysis([refined], game.url)?.id, game.url, 'une partie affinée n’est pas réanalysée')
-  assert.deepEqual(calls, [18, 18], 'seul le coup suspect est recalculé')
+  assert.deepEqual(calls, [18, 18, 18], 'les coups suspects des deux camps (2. Nf3 et 2... Nc6) sont recalculés, pas les autres ; la position partagée une seule fois')
   assert.equal(refined.moves.length, 3)
   assert.equal(refined.allCp[3], -400)
   assert.equal(refined.allMoves.length, 6)
+
+  // Un ancien affinage (tes coups seulement) est à compléter, sans réanalyse complète.
+  const old = { ...refined, analysisProfile: { ...refined.analysisProfile, id: 'tempo-v4' } }
+  assert.equal(a.needsRefine(old), true)
+  assert.equal(a.isRefinedBothSides(old), false)
+  assert.equal(a.reusableAnalysis([old], game.url)?.id, game.url)
+
+  // Les coups adverses douteux sont vérifiés comme les tiens : ici on joue les Noirs, 2. Nf3 est à l'adversaire.
+  const asBlack = await a.analyzeGame(engine, game, 'black', () => {})
+  calls.length = 0
+  const both = await a.refineGame(engine, asBlack)
+  assert.deepEqual(calls, [18, 18, 18])
+  assert.equal(Math.round(both.allMoves[2].dropWinPct) >= 30, true, 'la gaffe adverse est confirmée en profondeur')
 
   // Le coup joué est celui que recommande l'analyse profonde : ce n'est pas une erreur.
   const agrees = { ...engine, async evalPosition(fen, depth) { return { ...(await engine.evalPosition(fen, depth)), best: depth >= 18 ? 'g1f3' : 'd2d4' } } }
