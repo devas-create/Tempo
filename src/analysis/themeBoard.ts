@@ -10,10 +10,20 @@ import type { AnalyzedGame, MoveRecord } from '../data/games'
  * autres coups du même joueur, seule référence honnête tant qu'on n'a pas d'autres joueurs.
  */
 
+/**
+ * La référence d'une situation est l'adversaire, pas la moyenne du joueur. Tout le monde se
+ * trompe davantage en avantage et moins en difficulté (il n'y a plus grand-chose à perdre) :
+ * comparer à sa propre moyenne signalait ces effets universels comme des faiblesses
+ * personnelles. Les adversaires, appariés par le classement et dans les mêmes parties,
+ * les annulent.
+ */
+
 /** Une erreur sérieuse : au moins 20 points de chances de gain perdus. */
 export const ERROR_DROP = 20
 export const MIN_ROW_MOVES = 30
 export const MIN_ROW_GAMES = 5
+/** Erreurs observées, joueur et adversaires réunis, avant de conclure quoi que ce soit. */
+export const MIN_ROW_ERRORS = 10
 /** En écarts-types : élevé, car on regarde beaucoup de lignes à la fois. */
 export const MIN_Z = 2.5
 
@@ -33,10 +43,10 @@ export interface SituationRow {
   moves: number
   errors: number
   rate: number
-  /** Taux d'erreurs sur tous les autres coups. */
+  /** Taux attendu : celui des adversaires dans la même situation, ramené au niveau du joueur. */
   reference: number
   verdict: 'weak' | 'strong' | 'normal' | 'unknown'
-  /** Erreurs en plus de ce qu'aurait donné le taux habituel. */
+  /** Erreurs en plus de ce qui était attendu. */
   excess: number
   examples: Example[]
 }
@@ -94,6 +104,8 @@ export const SITUATIONS: [key: string, group: GroupKey][] = [
   ['ahead', 'position'], ['even', 'position'], ['behind', 'position'],
 ]
 
+type PlayedMove = MoveRecord & { color: 'white' | 'black' }
+
 /** Situations présentes avant ce coup. */
 export function situationsOf(move: MoveRecord, color: 'white' | 'black'): string[] {
   if (!move.fen) return []
@@ -128,46 +140,60 @@ export function situationsOf(move: MoveRecord, color: 'white' | 'black'): string
   return found
 }
 
-export function buildThemeBoard(games: AnalyzedGame[]): ThemeBoard {
-  const ordered = games.filter((g) => (g.moves?.length ?? 0) > 0).sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
-  const buckets = new Map(SITUATIONS.map(([key]) => [key, { moves: 0, errors: 0, games: new Set<string>(), examples: [] as Example[] }]))
-  let moves = 0
-  let errors = 0
+interface Count { moves: number; errors: number }
+const count = (): Count => ({ moves: 0, errors: 0 })
+const add = (target: Count, failed: boolean) => {
+  target.moves += 1
+  if (failed) target.errors += 1
+}
+/** Part d'erreurs dans la situation, rapportée à la part habituelle (lissée pour les petits nombres). */
+const relative = (part: Count, total: Count) =>
+  ((part.errors + 0.5) / (part.moves + 1)) / ((total.errors + 0.5) / (total.moves + 1))
 
-  for (const game of ordered) {
-    const sign = game.color === 'white' ? 1 : -1
-    for (const move of game.moves ?? []) {
+export function buildThemeBoard(games: AnalyzedGame[]): ThemeBoard {
+  const byDate = games.slice().sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+  const ordered = byDate.filter((g) => (g.moves?.length ?? 0) > 0)
+  // Sans les coups des deux camps, pas de référence : la partie ne compte pas dans les situations.
+  const compared = byDate.filter((g) => (g.allMoves?.length ?? 0) > 0)
+  const buckets = new Map(SITUATIONS.map(([key]) => [key, { mine: count(), theirs: count(), games: new Set<string>(), examples: [] as Example[] }]))
+  const mine = count()
+  const theirs = count()
+
+  for (const game of compared) {
+    for (const move of (game.allMoves ?? []) as PlayedMove[]) {
       if (!move.fen || !Number.isFinite(move.beforeCp) || !Number.isFinite(move.afterCp)) continue
+      const own = move.color === game.color
+      const sign = move.color === 'white' ? 1 : -1
       const failed = winPercent(move.beforeCp * sign) - winPercent(move.afterCp * sign) >= ERROR_DROP
-      moves += 1
-      if (failed) errors += 1
-      for (const key of situationsOf(move, game.color)) {
+      add(own ? mine : theirs, failed)
+      for (const key of situationsOf(move, move.color)) {
         const bucket = buckets.get(key)!
-        bucket.moves += 1
+        add(own ? bucket.mine : bucket.theirs, failed)
+        if (!own) continue
         bucket.games.add(game.id)
-        if (!failed) continue
-        bucket.errors += 1
         // Une seule position par partie, pour varier les exemples.
-        if (bucket.examples.length < 5 && !bucket.examples.some((e) => e.gameId === game.id)) {
+        if (failed && bucket.examples.length < 5 && !bucket.examples.some((e) => e.gameId === game.id)) {
           bucket.examples.push({ gameId: game.id, ply: move.ply, san: move.san, opponent: game.opponent, date: game.date })
         }
       }
     }
   }
 
+  const usual = mine.moves ? mine.errors / mine.moves : 0
   const situations = SITUATIONS.map(([key, group]): SituationRow => {
     const bucket = buckets.get(key)!
-    const rest = moves - bucket.moves
-    const rate = bucket.moves ? bucket.errors / bucket.moves : 0
-    const reference = rest ? (errors - bucket.errors) / rest : 0
-    const pooled = moves ? errors / moves : 0
-    const spread = Math.sqrt(pooled * (1 - pooled) * (1 / bucket.moves + 1 / rest))
-    const enough = bucket.moves >= MIN_ROW_MOVES && rest >= MIN_ROW_MOVES && bucket.games.size >= MIN_ROW_GAMES
-    const z = enough && spread > 0 ? (rate - reference) / spread : 0
+    const { mine: part, theirs: other } = bucket
+    const rate = part.moves ? part.errors / part.moves : 0
+    const reference = Math.min(1, usual * relative(other, theirs))
+    const enough = part.moves >= MIN_ROW_MOVES && other.moves >= MIN_ROW_MOVES
+      && part.errors + other.errors >= MIN_ROW_ERRORS && bucket.games.size >= MIN_ROW_GAMES
+    // Écart entre les deux « parts relatives », avec l'incertitude des deux côtés.
+    const spread = Math.sqrt((1 - rate) / (part.errors + 0.5) + (1 - other.errors / Math.max(1, other.moves)) / (other.errors + 0.5))
+    const z = enough ? Math.log(relative(part, mine) / relative(other, theirs)) / spread : 0
     return {
-      key, group, moves: bucket.moves, errors: bucket.errors, rate, reference,
+      key, group, moves: part.moves, errors: part.errors, rate, reference,
       verdict: !enough ? 'unknown' : z >= MIN_Z ? 'weak' : z <= -MIN_Z ? 'strong' : 'normal',
-      excess: bucket.errors - reference * bucket.moves,
+      excess: part.errors - reference * part.moves,
       examples: bucket.examples,
     }
   }).filter((row) => row.moves > 0)
@@ -185,7 +211,7 @@ export function buildThemeBoard(games: AnalyzedGame[]): ThemeBoard {
     }))
     .sort((a, b) => b.missed - a.missed || b.found - a.found)
 
-  return { games: ordered.length, moves, errors, situations, families, motifs }
+  return { games: compared.length, moves: mine.moves, errors: mine.errors, situations, families, motifs }
 }
 
 /** La situation où le plus d'erreurs en trop sont commises, s'il y en a une de nette. */

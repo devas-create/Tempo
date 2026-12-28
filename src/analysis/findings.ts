@@ -13,8 +13,12 @@ export type Finding =
   | { kind: 'pressure'; moves: number; rate: number; reference: number }
 
 export const MIN_SEGMENT_GAMES = 30
-/** En écarts-types. Élevé, car on examine beaucoup de découpages à la fois. */
-export const MIN_Z = 2.5
+/**
+ * En écarts-types. Élevé, car on examine beaucoup de découpages à la fois. À 2,5, les constats
+ * d'un lot de parties ne se retrouvaient sur le lot suivant qu'une fois sur deux, comme au
+ * hasard (mesuré sur 9 400 parties de deux joueurs). À 3, ils deviennent cinq fois plus rares.
+ */
+export const MIN_Z = 3
 export const MAX_FINDINGS = 6
 
 /**

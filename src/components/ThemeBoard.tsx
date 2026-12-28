@@ -9,13 +9,13 @@ const TEXT = {
   fr: {
     title: 'Par thème', recent: 'Les 30 dernières', all: 'Toutes les analysées', none: 'Analyse des parties pour remplir ce tableau.',
     base: 'Ta moyenne : {rate} de coups sont des erreurs sérieuses ({moves} coups, {games} parties).',
-    leak: 'Ta plus grosse fuite : {name}. {rate} d’erreurs, contre {ref} le reste du temps.',
-    noLeak: 'Aucune situation ne ressort nettement de ta moyenne.',
-    weak: 'Plus d’erreurs que d’habitude', strong: 'Mieux que d’habitude', normal: 'Dans ta moyenne', unknown: 'Pas assez de coups',
+    leak: 'Ta plus grosse fuite : {name}. {rate} d’erreurs, contre {ref} attendus.',
+    noLeak: 'Aucune faiblesse particulière ne ressort : dans ces situations, rien ne te distingue nettement de tes adversaires.',
+    weak: 'Point faible', strong: 'Point fort', normal: 'Comme tes adversaires', unknown: 'Pas assez de recul', expected: 'attendu : {ref}',
     errors: '{errors} erreurs sur {moves} coups', see: 'Revoir des positions', against: 'contre', move: 'coup',
     families: 'Par famille de jeu', familyDetail: '{found} occasions bien jouées · {missed} manquées · {games} parties · {themes} motifs suivis', familyHelp: 'Ces compteurs regroupent uniquement les motifs actuellement détectés. Un coup peut compter dans plusieurs motifs ; une famille absente n’est pas encore mesurée.',
     motifs: 'Détail des motifs détectés', motifsHelp: 'Indications : la détection ne voit pas tout et peut se tromper.',
-    help: `Erreur sérieuse : au moins ${ERROR_DROP} points de chances de gain perdus. Chaque ligne est comparée à tes autres coups.`,
+    help: `Erreur sérieuse : au moins ${ERROR_DROP} points de chances de gain perdus. « Attendu » : le taux de tes adversaires dans la même situation, ramené à ton niveau.`,
     groups: { endgame: 'Finales', toFind: 'Quand le meilleur coup est…', position: 'Selon la position' } as Record<GroupKey, string>,
     keys: {
       pawnEnd: 'Finale de pions', rookEnd: 'Finale de tours', minorEnd: 'Finale de fous et cavaliers', queenEnd: 'Finale de dames',
@@ -26,13 +26,13 @@ const TEXT = {
   en: {
     title: 'By theme', recent: 'Latest 30', all: 'All analyzed', none: 'Analyze some games to fill this board.',
     base: 'Your average: {rate} of moves are serious errors ({moves} moves, {games} games).',
-    leak: 'Your biggest leak: {name}. {rate} errors, against {ref} the rest of the time.',
-    noLeak: 'No situation clearly stands out from your average.',
-    weak: 'More errors than usual', strong: 'Better than usual', normal: 'Around your average', unknown: 'Not enough moves',
+    leak: 'Your biggest leak: {name}. {rate} errors, against {ref} expected.',
+    noLeak: 'No particular weakness stands out: in these situations nothing clearly sets you apart from your opponents.',
+    weak: 'Weak point', strong: 'Strong point', normal: 'Like your opponents', unknown: 'Not enough data', expected: 'expected: {ref}',
     errors: '{errors} errors in {moves} moves', see: 'Review positions', against: 'vs', move: 'move',
     families: 'By skill family', familyDetail: '{found} opportunities played well · {missed} missed · {games} games · {themes} tracked motifs', familyHelp: 'These counts include only motifs currently detected. One move may count in multiple motifs; a missing family is not measured yet.',
     motifs: 'Detected motif details', motifsHelp: 'Indications only: detection does not see everything and can be wrong.',
-    help: `Serious error: at least ${ERROR_DROP} points of winning chances lost. Each row is compared with your other moves.`,
+    help: `Serious error: at least ${ERROR_DROP} points of winning chances lost. “Expected”: your opponents’ rate in the same situation, scaled to your level.`,
     groups: { endgame: 'Endgames', toFind: 'When the best move is…', position: 'By position' } as Record<GroupKey, string>,
     keys: {
       pawnEnd: 'Pawn endgame', rookEnd: 'Rook endgame', minorEnd: 'Bishop and knight endgame', queenEnd: 'Queen endgame',
@@ -97,7 +97,7 @@ export function ThemeBoard({ games }: { games: AnalyzedGame[] }) {
                       <div style={{ width: `${Math.min(100, (row.rate / scale) * 100)}%`, height: '100%', borderRadius: 99, background: COLORS[row.verdict] }} />
                     </div>
                     <div className="muted" style={{ fontSize: 13 }}>
-                      <span style={{ color: COLORS[row.verdict] }}>{tx[row.verdict]}</span> · {fill(tx.errors, { errors: row.errors, moves: row.moves })}
+                      <span style={{ color: COLORS[row.verdict] }}>{tx[row.verdict]}</span> · {fill(tx.errors, { errors: row.errors, moves: row.moves })} · {fill(tx.expected, { ref: pct(row.reference, s.lang) })}
                     </div>
                     {row.examples.length > 0 && (
                       <details>
