@@ -585,5 +585,18 @@ check('winPercent(300)∈[70,80]', winPercent(300), (v) => v > 70 && v < 80)
 }
 
 await server.close()
+// Mode strict (application) : pas d'affirmation que la variante du moteur ne montre pas.
+{
+  const base = { fen: 'k7/8/8/2n5/8/8/8/K3R3 w - - 0 1', san: 'Re4', bestSan: 'Rd1', bestUci: undefined, beforeCp: 500, afterCp: 0, color: 'white', strict: true }
+  check('strict: perte non montrée, non annoncée', explainMove('fr', base), (s) => !s.includes('en danger'))
+  check('strict: perte montrée par la variante', explainMove('fr', { ...base, replyPv: ['c5e4'] }), (s) => s.includes('tour en e4'))
+
+  const opening = { fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', san: 'd4', bestSan: 'e4', bestUci: undefined, beforeCp: 30, afterCp: -100, color: 'white', ply: 0, strict: true }
+  check('strict: ni roque ni manque d’air au premier coup', explainMove('fr', opening), (s) => !s.includes('roque') && !s.includes('manque d’air'))
+
+  const trade = { fen: 'k7/8/4p3/3p4/4P3/8/8/K7 w - - 0 1', san: 'exd5', bestSan: undefined, bestUci: undefined, beforeCp: 0, afterCp: -300, color: 'white', strict: true, replyPv: ['e6d5'] }
+  check('strict: un échange égal n’est pas une perte', explainMove('fr', trade), (s) => !s.includes('perd du matériel'))
+}
+
 console.log(`${passed} assertions passed, ${failed} failed`)
 if (failed > 0) process.exit(1)
