@@ -90,7 +90,7 @@ export function Openings() {
           <div className="grid3">
             {repertoire.map((line) => (
               <div key={line.key} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <h3 style={{ fontSize: 16, margin: 0 }}>{line.sans.join(' ')}</h3>
+                <h3 style={{ fontSize: 16, margin: 0 }}>{line.sans.join(' ')} → {line.playedSan}</h3>
                 <span className="muted" style={{ fontSize: 14 }}>
                   {t(line.color === 'white' ? 'op.repertoire.white' : 'op.repertoire.black')} · {line.games} {t('op.games')} · <b style={{ color: 'var(--ink)' }}>{line.wins}</b> {t('op.wins')} · {line.draws} {t('op.draws')} · {line.losses} {t('op.losses')}
                 </span>

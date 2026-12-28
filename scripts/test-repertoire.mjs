@@ -70,6 +70,16 @@ try {
   assert.equal(line.playedSan, 'Ba4')
   assert.ok(line.fen && line.bestUci && line.bestSan && line.playedUci, 'review card carries a playable position and solution')
 
+  const alternateBranches = buildRepertoire([
+    makeGame('white', ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Ba4', 'Nf6']),
+    makeGame('white', ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Ba4', 'Bc5']),
+    makeGame('white', ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Bxc6', 'dxc6']),
+    makeGame('white', ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Bxc6', 'dxc6']),
+  ])
+  assert.equal(alternateBranches.length, 2, 'different moves after the shared prefix form distinct branches')
+  assert.deepEqual(alternateBranches.map((item) => item.playedSan).sort(), ['Ba4', 'Bxc6'])
+  assert.ok(alternateBranches.every((item) => item.games === 2), 'branch statistics count only games that played that move')
+
   const solo = buildRepertoire([makeGame('white', ['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'Bf4', 'Bb4'])])
   assert.equal(solo.length, 0, 'a line played once is not a repertoire line')
 
