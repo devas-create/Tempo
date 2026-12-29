@@ -24,11 +24,12 @@ try {
   const { detectSkillDiagnostics, DIAGNOSTIC_THEME_IDS } = await server.ssrLoadModule('/src/analysis/skillDiagnostics.ts')
   const { getSkillTheme } = await server.ssrLoadModule('/src/analysis/skillTaxonomy.ts')
 
+  // L'ancienne forme « offre punissable » (prise qui laisse le preneur vulnérable)
+  // est supprimée : mesurée au labo, 1/50 de rappel puzzle contre 241/1056
+  // d'inondations en parties réelles. Une offre avec reprise gagnante mais sans
+  // force (pas d'échec, preneur non roi) n'est plus une attraction.
   const attraction = detectAttractionAfterMove(BASE, 'b7a6')
-  assert.ok(attraction, 'b7a6 doit être une attraction : offre en a6 punissable par a8a6')
-  assert.equal(attraction.square, 'a6')
-  assert.equal(attraction.punishingCapture, 'a8a6')
-  assert.equal(attraction.moveUci, 'b7a6')
+  assert.equal(attraction, null, 'une offre punissable sans force (forme 1 supprimée) n’est plus une attraction')
 
   assert.equal(detectAttractionAfterMove(BASE, 'h2h3'), null, 'un coup sans offre ne compte pas')
   assert.equal(detectAttractionAfterMove(SAFE_CAPTURE, 'b7a6'), null, 'une capture adverse sûre ne compte pas')
@@ -36,9 +37,7 @@ try {
   assert.equal(detectAttractionAfterMove(BASE, undefined), null)
 
   const mirror = detectAttractionAfterMove(MIRROR_BASE, 'b2a3')
-  assert.ok(mirror, 'miroir : b2a3 doit être une attraction en a3')
-  assert.equal(mirror.square, 'a3')
-  assert.equal(mirror.punishingCapture, 'a1a3')
+  assert.equal(mirror, null, 'miroir : même forme 1 supprimée, pas d’attraction')
 
   const kingLure = detectAttractionAfterMove(KING_LURE, 'a6f1')
   assert.ok(kingLure, 'Qxf1+ attire le roi en f1 (forme par échec)')
@@ -64,10 +63,10 @@ try {
     result: 'win', date: '2026-01-01', url: '', timeClass: 'rapid', errors: [],
     moves: [{ ply: 0, san: 'move', beforeCp: 0, afterCp: 0, fen, bestUci: uci, bestPv, playedUci: uci }],
   })
-  const diagnostics = detectSkillDiagnostics([game(BASE, 'b7a6', ['b7a6', 'a8a6', 'b5a6']), game(SAFE_CAPTURE, 'b7a6')])
+  const diagnostics = detectSkillDiagnostics([game(KING_LURE, 'a6f1', ['a6f1', 'g1f1', 'e8e1']), game(SAFE_CAPTURE, 'b7a6')])
   const theme = diagnostics.find((item) => item.themeId === 'attraction')
   assert.ok(theme, 'le theme attraction doit apparaître dans les diagnostics')
-  assert.equal(theme.found, 1, "seule l'offre punissable compte comme trouvée")
+  assert.equal(theme.found, 1, "seule l'attraction du roi par échec compte comme trouvée")
   assert.equal(theme.missed, 0)
 
   // Taxonomie : attraction passe de planned à partial.

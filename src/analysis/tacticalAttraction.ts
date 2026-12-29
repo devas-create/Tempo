@@ -11,20 +11,22 @@ export interface AttractionCandidate {
 }
 
 /**
- * Détecte une attraction (decoy) : le coup offre une pièce sur une case
- * où l'adversaire peut la capturer, et au moins une de ces captures laisse
- * la pièce capturée vulnérable (attaquée par une pièce moins chère ou non
- * défendue). La pièce offerte était en sécurité avant le coup.
- * Deuxième forme, par échec : le coup attire le roi adverse sur la case
+ * Détecte une attraction (decoy) : deux formes, toutes deux forcées.
+ * Première forme, par échec : le coup attire le roi adverse sur la case
  * offerte (le roi peut y capturer), et après cette capture mon camp a un
  * échec qui poursuit le roi attiré (Rxh6+ Kxh6, puis Qh4+).
- * Troisième forme, par sacrifice suivi : la pièce se pose en prise sans
+ * Deuxième forme, par sacrifice suivi : la pièce se pose en prise sans
  * aucun défenseur (un échange normal en garde un, qui permet la reprise),
  * la capture adverse est suivie d'un échec de mon camp — la combinaison
  * force le preneur à reculer vers la case où la reprise l'attend.
- * Détection géométrique conservative : elle ne prouve pas que l'adversaire
- * jouera cette capture ; côté Bilan, motifProven exige offre → prise →
- * reprise (ou mat) avec gain.
+ * L'ancienne forme « offre punissable » (pièce posée en prise dont une
+ * capture adverse laisse le preneur vulnérable) a été supprimée : mesurée
+ * au labo, elle ne retrouvait qu'1 puzzle d'attraction sur 50 mais
+ * s'allumait sur 241 des 1 056 positions réelles — de la simple tension
+ * de pièces (échanges ordinaires, prises de pions). Détection
+ * géométrique conservative : elle ne prouve pas que l'adversaire jouera
+ * cette capture ; côté Bilan, motifProven exige offre → prise → reprise
+ * (ou mat) avec gain.
  */
 export function detectAttractionAfterMove(fen: string, uci?: string): AttractionCandidate | null {
   if (!uci || uci.length < 4) return null
@@ -37,19 +39,6 @@ export function detectAttractionAfterMove(fen: string, uci?: string): Attraction
   // La pièce offerte doit être en prise sur sa case d'arrivée.
   const opponentAttackers = played.after.attackers(to, opponent)
   if (opponentAttackers.length === 0) return null
-  // Offre délibérée : la pièce était en sécurité sur sa case de départ.
-  if (!isSafe(played.before, played.from, mover)) return null
-  for (const from of opponentAttackers) {
-    try {
-      const capture = new Chess(played.after.fen())
-      capture.move({ from, to })
-      if (!isSafe(capture, to, opponent)) {
-        return { moveUci, square: to, punishingCapture: `${from}${to}` }
-      }
-    } catch {
-      // Capture illégale (exe. roi adverse exposé) : on ignore.
-    }
-  }
   // Attraction du roi : le roi peut capturer l'offre, et le roi attiré
   // encaisse ensuite un échec de mon camp.
   if (!played.after.isCheckmate() && played.after.isCheck()) {
