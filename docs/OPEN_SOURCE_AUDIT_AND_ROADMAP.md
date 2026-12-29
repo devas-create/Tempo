@@ -130,9 +130,9 @@ Original prototype scope, kept for reference:
 
 Only ship if false positives can be bounded with tests and representative fixtures.
 
-### P3 — Evidence-linked positional explanations — IN PROGRESS
+### P3 — Evidence-linked positional explanations — DONE
 
-The descriptive pawn-structure profile is delivered. Next: extend deterministic explanations with a small set of verifiable features (e.g. open file, outpost, bishop pair, weak king, passed pawn). Every claim must link to the source position and be labelled as a heuristic where appropriate. Avoid free-form AI explanations until evidence coverage is strong.
+Delivered through the move-explanations refactor (deterministic detectors, text layer and position context split) and proven-claims explanations: each statement links to verifiable position facts (open file, outpost, bishop pair, passed pawn, pawn-structure profile). Free-form AI prose remains excluded until evidence coverage justifies it.
 
 ### P3-bis — Compare FSRS with the current scheduler — DONE
 
@@ -158,4 +158,11 @@ Later, consider:
 
 Tempo remains publicly hosted for development convenience for now, without granting an open-source license to Tempo's own application code. Competitor code may be reused selectively only after a component-level license and obligations check. Product ideas can be studied and independently implemented where copying code is not permitted.
 
-The personal exercise/review pipeline and quiet-position drills are now delivered. The next coding tasks are the FSRS shadow comparison (P3-bis) and evidence-linked positional explanations (P3), not a brand-new generic trainer.
+The personal exercise/review pipeline and quiet-position drills are now delivered. Since then: FSRS became the active scheduler after a shadow comparison, decision-quality metrics V2 landed, opponent benchmarks reached the Bilan, tactical motifs require causal engine proof, proven-claims explanations cover the verifiable positional facts, and the opening repertoire gained transpositions and the full offline ECO catalog.
+
+Remaining priorities, in order (kept in sync with the vision roadmap):
+1. Build an annotated corpus of real games with independent review or adjudication: the annotation labs exist, the corpus is still empty. This is the precondition for validating deflection, attraction and endgame diagnostics on real games rather than Lichess puzzles.
+2. Lichess game import and direct PGN import (today only Chess.com games are importable), to widen the funnel without touching the measurement core.
+3. Bots: adjust difficulty mid-game (ease pressure when the player is overwhelmed, increase it when they cope); theory-exit detection stays a later, by-design item.
+4. Usage documentation refresh and a docs index.
+5. Product discoverability: the promise (measured training transfer, honest measurements, local and free) appears nowhere on the landing page.
