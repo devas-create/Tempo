@@ -89,12 +89,14 @@ try {
   assert.equal(quiet.recall, 1)
   assert.equal(quiet.f1, 1)
 
-  // Fixtures synthétiques du theme attraction.
-  const ATTRACTION_BASE = 'r5k1/1B3ppp/8/1P6/8/8/5PPP/6K1 w - - 0 1'
+  // Fixtures synthétiques du theme attraction : la forme « offre punissable »
+  // (b7a6) a été supprimée après mesure labo ; la forme de référence est
+  // désormais l'attraction du roi par échec (Qxf1+ Rxf1, puis Re1).
+  const KING_LURE = '4r1k1/5pp1/q6p/8/8/2R5/2Qp1PPP/5RK1 b - - 0 33'
   const SAFE_CAPTURE = 'r5k1/1B3ppp/8/8/8/8/5PPP/6K1 w - - 0 1'
   const attractionFixtures = [
-    { id: 'A1', fen: ATTRACTION_BASE, uci: 'b7a6', expected: ['attraction'] },
-    { id: 'A2', fen: ATTRACTION_BASE, uci: 'h2h3', expected: [] },
+    { id: 'A1', fen: KING_LURE, uci: 'a6f1', expected: ['attraction'] },
+    { id: 'A2', fen: 'r5k1/1B3ppp/8/1P6/8/8/5PPP/6K1 w - - 0 1', uci: 'b7a6', expected: [] },
     { id: 'A3', fen: SAFE_CAPTURE, uci: 'b7a6', expected: [] },
   ]
   const attractionMetrics = evaluateTacticalDetectors(attractionFixtures, ['attraction'])
