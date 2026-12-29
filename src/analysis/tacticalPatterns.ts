@@ -210,8 +210,11 @@ export function detectSkewerAfterMove(fen: string, uci?: string): SkewerCandidat
 
   for (const skewer of findSkewers(after, color)) {
     if (existing.has(key(skewer))) continue
+    // Enfilade par échec : le roi adverse est la pièce de devant, forcé de bouger
+    // par l'échec. Même défendue, la pièce derrière lui est le gain naturel du coup.
+    const frontIsKing = after.get(skewer.front)?.type === 'k'
     const defenders = after.attackers(skewer.back, enemy).filter((sq) => sq !== skewer.front)
-    if (defenders.length > 0) continue
+    if (defenders.length > 0 && !frontIsKing) continue
     if (!isSafe(after, skewer.slider, color)) continue
     return { moveUci: uci!.slice(0, 4) + (uci![4] ?? ''), ...skewer }
   }

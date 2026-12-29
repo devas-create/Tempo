@@ -110,6 +110,13 @@ try {
   equal(patterns.detectSkewerAfterMove(skewerPosition, 'a2b2'), null, 'un coup sans alignement ne doit pas être une enfilade')
   const unsafeSkewerPosition = '7K/8/8/8/8/8/R1n5/4k1q1 w - - 0 1'
   equal(patterns.detectSkewerAfterMove(unsafeSkewerPosition, 'a2a1'), null, 'une enfilade portée par une pièce attaquée doit être rejetée')
+  // Position réelle (puzzle Lichess xNn4l) : Bf4+ échec au roi e5, la tour b8 derrière
+  // lui est défendue par la tour b7 — l'enfilade par échec reste un candidat valide.
+  const defendedBackSkewer = '1r6/1r6/4p2P/4k3/4p2R/2K1B1P1/5P2/8 w - - 5 50'
+  const defendedBack = patterns.detectSkewerAfterMove(defendedBackSkewer, 'e3f4')
+  check(defendedBack, 'l’enfilade par échec reste détectée même si la pièce arrière est défendue')
+  equal(defendedBack.front, 'e5', 'le roi forcé de bouger doit être la première cible')
+  equal(defendedBack.back, 'b8', 'la tour derrière le roi doit être la seconde cible')
 
   // 9. Pièce nouvellement exposée : signal géométrique testé séparément des diagnostics.
   const exposedPosition = '4r2k/8/8/8/8/8/4B3/K3R3 w - - 0 1'
