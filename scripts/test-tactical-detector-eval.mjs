@@ -15,6 +15,7 @@ const ALREADY_OVERLOADED = '1n1q1nk1/5ppp/8/8/8/B7/5PPP/1R4K1 w - - 0 1'
 
 try {
   const { evaluateTacticalDetectors, summarizeCounts } = await server.ssrLoadModule('/src/analysis/tacticalDetectorEval.ts')
+  const { evaluatePrecision } = await server.ssrLoadModule('/src/analysis/detectorEval.ts')
 
   // Calcul des métriques à partir de compteurs arbitraires (validation du calcul).
   const mixed = summarizeCounts('fork', { tp: 2, fp: 1, fn: 1, tn: 4, coverage: 8 })
@@ -130,6 +131,27 @@ try {
   assert.equal(deflection.f1, 1)
 
   console.log('tactical detector eval: all assertions passed')
+
+  // Précision : les puzzles étiquetés avec un thème sont exclus de ses négatifs,
+  // les autres comptent comme négatifs avec détection éventuelle (faux positif).
+  const FORK_FEN = '3r3k/8/8/4N3/8/8/8/4K3 w - - 0 1'
+  const FORK_SOLUTION = ['e5f7', 'h8g8', 'f7d8']
+  const QUIET_FEN = '7k/8/P7/8/8/8/8/4K3 w - - 0 1'
+  const QUIET_SOLUTION = ['e1e2', 'h8g7', 'e2e3']
+  const precision = evaluatePrecision([
+    { fen: FORK_FEN, solution: FORK_SOLUTION, lichessThemes: ['fork'] },
+    { fen: QUIET_FEN, solution: QUIET_SOLUTION, lichessThemes: [] },
+    { fen: QUIET_FEN, solution: QUIET_SOLUTION, lichessThemes: ['promotion'] },
+    { fen: QUIET_FEN, solution: QUIET_SOLUTION, lichessThemes: ['promotion'] },
+    { fen: 'illégale', solution: ['e1e2'], lichessThemes: [] },
+  ])
+  assert.equal(precision.fork.negatives, 3, 'le puzzle fourchette est exclu des négatifs de fork, l’illégale est ignorée')
+  assert.equal(precision.fork.falsePositives, 0, 'aucune fourchette dans la position calme')
+  assert.equal(precision.promotion.negatives, 2, 'seuls les puzzles étiquetés promotion sont exclus des négatifs de promotion')
+  assert.equal(precision.promotion.falsePositives, 0)
+  assert.equal(precision['quiet-move'].negatives, 4)
+  assert.equal(precision['quiet-move'].falsePositives, 0, 'une marche royale calme ne crée aucune menace')
+  console.log('precision eval: all assertions passed')
 } finally {
   await server.close()
 }

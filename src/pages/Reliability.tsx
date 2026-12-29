@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
-import { detectedInPuzzle, EVAL_THEMES, RELIABILITY_SAMPLE_SIZES } from '../analysis/detectorEval'
+import { detectedInPuzzle, evaluatePrecision, EVAL_THEMES, RELIABILITY_SAMPLE_SIZES, type PrecisionRow } from '../analysis/detectorEval'
 import { fetchNextPuzzle, PuzzleError } from '../data/lichessPuzzles'
 
 /** Pause entre deux demandes, pour rester raisonnable avec Lichess. */
@@ -157,6 +157,11 @@ export function Reliability() {
     URL.revokeObjectURL(url)
   }
 
+  const precision = useMemo(() => {
+    if (!manifest || manifest.samples.length === 0) return null
+    return evaluatePrecision(manifest.samples)
+  }, [manifest])
+
   return (
     <main className="page" style={{ maxWidth: 800 }}>
       <h1 style={{ fontSize: 32 }}>{fr ? 'Fiabilité de la détection' : 'Detection reliability'}</h1>
@@ -252,6 +257,29 @@ export function Reliability() {
           <p className="muted">{fr ? 'Aucun résultat pour le moment.' : 'No results yet.'}</p>
         )}
       </section>
+
+      {precision && (
+        <section className="card">
+          <h2 style={{ fontSize: 18, marginTop: 0 }}>{fr ? 'Précision — faux positifs' : 'Precision — false positives'}</h2>
+          {EVAL_THEMES.filter((theme) => selected.includes(theme.id) && precision[theme.id].negatives > 0).map((theme) => {
+            const row: PrecisionRow = precision[theme.id]
+            const rate = Math.round((row.falsePositives / row.negatives) * 100)
+            return (
+              <div className="ranking-row" key={theme.id}>
+                <span className="ranking-name">{theme[s.lang]}</span>
+                <span className="mono strong">
+                  {fr ? `${row.falsePositives} / ${row.negatives} · ${rate} %` : `${row.falsePositives} / ${row.negatives} · ${rate}%`}
+                </span>
+              </div>
+            )
+          })}
+          <p className="muted" style={{ marginBottom: 0 }}>
+            {fr
+              ? 'Part des puzzles étiquetés avec un autre thème où le détecteur s’allume quand même. Un taux bas protège le Bilan : un faux « occasion manquée » coûte plus cher qu’un motif raté. Ce taux est un maximum : Lichess n’étiquette pas tous les motifs présents, certains croisements sont de vrais motifs non étiquetés.'
+              : 'Share of puzzles labelled with another theme where the detector still fires. A low rate protects the Bilan: a false “missed opportunity” costs more than a missed motif. This rate is an upper bound: Lichess does not label every motif present, some cross-fires are real unlabelled motifs.'}
+          </p>
+        </section>
+      )}
 
       {manifest && manifest.samples.length > 0 && (
         <section className="card">
