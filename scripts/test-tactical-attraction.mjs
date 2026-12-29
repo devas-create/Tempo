@@ -45,6 +45,18 @@ try {
   assert.equal(kingLure.square, 'f1')
   assert.equal(kingLure.punishingCapture, 'g1f1')
 
+  // Troisième forme, par sacrifice suivi : la dame se pose en g5 sans défenseur,
+  // hxg5 est sûr immédiatement, mais la combinaison poursuit par Nh3+ (position
+  // réelle de puzzle). Un échange normal garde un défenseur : il ne déclenche pas.
+  const SAC_FOLLOW_UP = 'r2q1rk1/1p3p1p/p1bp2pQ/4p1N1/5nP1/3B3P/PPP2P2/RN3RK1 b - - 5 18'
+  const PLAIN_EXCHANGE = '4r1k1/5p1p/1p6/2n5/8/4Q3/5PPP/6K1 w - - 0 1'
+  const sacOffer = detectAttractionAfterMove(SAC_FOLLOW_UP, 'd8g5')
+  assert.ok(sacOffer, 'Qxg5 sans défenseur avec échec de suivi est une offre par sacrifice')
+  assert.equal(sacOffer.square, 'g5')
+  assert.equal(sacOffer.punishingCapture, 'h6g5')
+  assert.equal(detectAttractionAfterMove(PLAIN_EXCHANGE, 'e3c5'), null,
+    'un échange normal contre une pièce défendue, sans suivi forcé, n’est pas une attraction')
+
   // Intégration : le theme est enregistré et compté dans les diagnostics.
   assert.ok(DIAGNOSTIC_THEME_IDS.includes('attraction'))
   const game = (fen, uci, bestPv) => ({

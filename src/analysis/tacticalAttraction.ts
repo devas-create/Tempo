@@ -18,8 +18,13 @@ export interface AttractionCandidate {
  * Deuxième forme, par échec : le coup attire le roi adverse sur la case
  * offerte (le roi peut y capturer), et après cette capture mon camp a un
  * échec qui poursuit le roi attiré (Rxh6+ Kxh6, puis Qh4+).
+ * Troisième forme, par sacrifice suivi : la pièce se pose en prise sans
+ * aucun défenseur (un échange normal en garde un, qui permet la reprise),
+ * la capture adverse est suivie d'un échec de mon camp — la combinaison
+ * force le preneur à reculer vers la case où la reprise l'attend.
  * Détection géométrique conservative : elle ne prouve pas que l'adversaire
- * jouera cette capture.
+ * jouera cette capture ; côté Bilan, motifProven exige offre → prise →
+ * reprise (ou mat) avec gain.
  */
 export function detectAttractionAfterMove(fen: string, uci?: string): AttractionCandidate | null {
   if (!uci || uci.length < 4) return null
@@ -64,6 +69,29 @@ export function detectAttractionAfterMove(fen: string, uci?: string): Attraction
         if (keepsPressing) return { moveUci, square: to, punishingCapture: `${king.square}${to}` }
       } catch {
         // Capture du roi illégale (case défendue) : pas d'attraction du roi.
+      }
+    }
+  }
+  // Troisième forme, par sacrifice : la pièce se pose en prise sans aucun défenseur
+  // sur la case d'arrivée. Un échange normal garde un défenseur qui permet la reprise ;
+  // une offre sans défenseur est un sacrifice délibéré dont le gain différé (reprise
+  // avec intérêt ou mat) est prouvé côté Bilan par motifProven.
+  if (played.after.attackers(to, mover).length === 0
+    && (played.moved.piece !== 'p')
+    && isSafe(played.before, played.from, mover)) {
+    for (const from of opponentAttackers) {
+      try {
+        const capture = new Chess(played.after.fen())
+        capture.move({ from, to })
+        const hasFollowUp = capture.moves({ verbose: true }).some((reply) => {
+          capture.move(reply)
+          const check = capture.isCheck()
+          capture.undo()
+          return check
+        })
+        if (hasFollowUp) return { moveUci, square: to, punishingCapture: `${from}${to}` }
+      } catch {
+        // Capture illégale : on ignore ce preneur.
       }
     }
   }
