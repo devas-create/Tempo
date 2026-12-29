@@ -14,7 +14,7 @@ import { TimeCard } from '../components/TimeCard'
 import { FocusCard } from '../components/FocusCard'
 import { getSkillTheme } from '../analysis/skillTaxonomy'
 import { trainingDomainForExercise } from '../analysis/trainingPlan'
-import { buildPlayerProfile } from '../analysis/playerProfile'
+import { buildPlayerProfile, MIN_GAMES } from '../analysis/playerProfile'
 import { computeTacticalRatings } from '../analysis/tacticalRating'
 import { estimateRealLevel } from '../analysis/realLevel'
 import { detectPlayerStyle } from '../analysis/playerStyle'
@@ -64,9 +64,9 @@ export function Bilan() {
   const playerProfile = useMemo(() => buildPlayerProfile(games), [games])
   const counts = useMemo(() => categoryCounts(recent), [recent])
   const series = useMemo(() => ratingSeries(games), [games])
-  const plan = playerProfile.trainingFocus.slice(0, 3)
-  // Une mesure stable n'est pas une priorité : sans recul ni progrès, pas de carte.
-  const priority = plan[0]?.kind === 'maintain' ? undefined : plan[0]
+  // Une mesure sans changement ni retard n'est pas un axe : ni carte, ni « priorité ».
+  const plan = playerProfile.trainingFocus.filter((focus) => focus.kind !== 'maintain').slice(0, 3)
+  const priority = plan[0]
   // Un exemple concret de la priorité, pris dans les parties : la plus grosse erreur du domaine concerné.
   const priorityExample = useMemo(() => {
     if (!priority) return null
@@ -102,16 +102,8 @@ export function Bilan() {
     .filter((item) => item.themeId !== 'hanging-piece')
     .sort((a, b) => evidenceRank[a.evidence] - evidenceRank[b.evidence] || b.missed - a.missed || b.opportunities - a.opportunities)
   const translate = (key: string) => t(key as MsgKey)
-  const focusLabel = (focus: (typeof plan)[number]) => s.lang === 'fr'
-    ? focus.kind === 'target' ? 'À vérifier' : focus.kind === 'consolidate' ? 'Consolider' : 'Suivre'
-    : focus.kind === 'target' ? 'Review' : focus.kind === 'consolidate' ? 'Consolidate' : 'Track'
-  const focusReason = (focus: (typeof plan)[number]) => s.lang === 'fr'
-    ? focus.reason
-    : focus.kind === 'target'
-      ? 'A recent decline appeared across two comparable periods; review it before treating it as a weakness.'
-      : focus.kind === 'consolidate'
-        ? 'The measure is improving; consolidate it and check that the trend continues.'
-        : 'The measure is stable; keep tracking it without treating it as a proven strength.'
+  const focusLabel = (focus: (typeof plan)[number]) => t(`bilan.focus.${focus.cause}.label` as MsgKey)
+  const focusReason = (focus: (typeof plan)[number]) => t(`bilan.focus.${focus.cause}.reason` as MsgKey)
   const moveLabel = (ply: number, san: string) => `${Math.floor(ply / 2) + 1}${ply % 2 ? '...' : '.'} ${san}`
 
   if (games.length === 0) {
@@ -468,58 +460,30 @@ export function Bilan() {
 
       <section className="card">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <h2 className="section-title">{s.lang === 'fr' ? 'Ton profil de progression' : 'Your development profile'}</h2>
+          <h2 className="section-title">{t('bilan.trend.title')}</h2>
           <span className="muted" style={{ fontSize: 14 }}>
-            {s.lang === 'fr'
-              ? `Comparaison des ${playerProfile.recentGames} parties rapides les plus récentes avec les ${playerProfile.previousGames} précédentes. Une tendance n’est affichée qu’avec assez de données dans les deux périodes.`
-              : `Comparing your ${playerProfile.recentGames} most recent rapid games with the ${playerProfile.previousGames} before them. Trends appear only when both periods have enough data.`}
-          </span>
-          <span className="muted" style={{ fontSize: 12 }}>
-            {s.lang === 'fr'
-              ? 'La stabilité des pertes est volontairement exclue : elle ne mesure pas la qualité du jeu.'
-              : 'Loss stability is intentionally excluded: it does not measure playing strength.'}
+            {playerProfile.skills.some((skill) => skill.status !== 'insufficient')
+              ? t('bilan.trend.sub').replace(/\{n\}/g, String(playerProfile.recentGames))
+              : t('bilan.trend.wait').replace('{n}', String(playerProfile.analyzedGames)).replace('{min}', String(MIN_GAMES * 2))}
           </span>
         </div>
-        <div className="ranking" style={{ marginTop: 14 }}>
-          {playerProfile.skills.map((skill) => {
-            const statusLabels = {
-              declining: s.lang === 'fr' ? 'Mesure en recul' : 'Measure declining',
-              progressing: s.lang === 'fr' ? 'Mesure en progression' : 'Measure improving',
-              stable: s.lang === 'fr' ? 'Stable' : 'Stable',
-              insufficient: s.lang === 'fr' ? 'Données insuffisantes' : 'Not enough data',
-            }
-            return (
+        {playerProfile.skills.some((skill) => skill.status !== 'insufficient') && (
+          <div className="ranking" style={{ marginTop: 14 }}>
+            {playerProfile.skills.map((skill) => (
               <div key={skill.key} className="ranking-row">
                 <span className="ranking-name">{t(`domain.${skill.key}` as MsgKey)}</span>
-                <span className="mono strong">{skill.score === null ? '—' : `${skill.score}/100`}</span>
-                <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 13 }}>
-                  {statusLabels[skill.status]}
-                  {skill.change !== null ? ` · ${skill.change > 0 ? '+' : ''}${skill.change} pts` : ''}
+                <span className="mono strong">
+                  {skill.status === 'progressing' || skill.status === 'declining' ? `${skill.previousScore} → ${skill.score}` : ''}
                 </span>
-                <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
-                  {s.lang === 'fr'
-                    ? `${skill.recentPositions} positions récentes · ${skill.previousPositions} dans la période précédente`
-                    : `${skill.recentPositions} recent positions · ${skill.previousPositions} in the previous period`}
+                <span
+                  style={{ gridColumn: '1 / -1', fontSize: 14, color: skill.status === 'progressing' ? 'var(--good)' : skill.status === 'declining' ? 'var(--bad)' : 'var(--muted)' }}
+                >
+                  {t(`bilan.trend.${skill.status}` as MsgKey)}
                 </span>
               </div>
-            )
-          })}
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 18 }}>
-          <h3 style={{ margin: 0, fontSize: 16 }}>{s.lang === 'fr' ? 'Axes d’entraînement proposés' : 'Suggested training focus'}</h3>
-          {playerProfile.trainingFocus.length === 0 ? (
-            <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-              {s.lang === 'fr' ? 'Il faut davantage de parties comparables avant de proposer un programme personnalisé fiable.' : 'More comparable games are needed before suggesting a reliable personalized plan.'}
-            </p>
-          ) : playerProfile.trainingFocus.map((focus) => (
-            <div key={focus.key} className="row" style={{ justifyContent: 'space-between', gap: 12 }}>
-              <span className="strong">{t(`domain.${focus.key}` as MsgKey)}</span>
-              <span className="muted" style={{ fontSize: 13, textAlign: 'right' }}>
-                {focusLabel(focus)}{' · '}{focusReason(focus)}
-              </span>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="card">
@@ -568,17 +532,13 @@ export function Bilan() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <h2 className="section-title">{t('bilan.plan.title')}</h2>
           <span className="muted" style={{ fontSize: 14 }}>
-            {s.lang === 'fr'
-            ? 'Les domaines les moins bien notés parmi ceux qui ont assez d’observations. C’est un repère, pas une preuve de faiblesse ni une prédiction des points que tu vas gagner.'
-            : 'The lowest-scoring areas among those with enough observations. This is a guide, not proof of a weakness or a prediction of rating gains.'}
+            {t('bilan.plan.sub')}
           </span>
         </div>
         <div className="plan-row">
           {plan.length === 0 ? (
             <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-              {s.lang === 'fr'
-                ? 'Pas encore assez de parties comparables pour proposer des axes fiables. Tempo préfère attendre plutôt que d’inventer une faiblesse.'
-                : 'There are not enough comparable games to suggest reliable training areas yet. Tempo would rather wait than invent a weakness.'}
+              {t('bilan.plan.none')}
             </p>
           ) : plan.map((d, i) => (
             <div key={d.key} className="card plan-card">

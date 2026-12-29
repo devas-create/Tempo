@@ -31,7 +31,7 @@ export interface DomainComparison {
 }
 
 /** Valeur (0 à 100) de chaque coup d'un camp, pour chaque domaine où il compte. */
-function sideValues(game: AnalyzedGame, color: 'white' | 'black'): Record<ComparedDomain, number[]> {
+export function sideValues(game: AnalyzedGame, color: 'white' | 'black'): Record<ComparedDomain, number[]> {
   const out: Record<ComparedDomain, number[]> = {
     opening: [], middlegame: [], endgame: [], antiblunder: [], conversion: [], recovery: [],
   }
@@ -55,7 +55,7 @@ function sideValues(game: AnalyzedGame, color: 'white' | 'black'): Record<Compar
   return out
 }
 
-const total = (values: number[]) => values.reduce((a, b) => a + b, 0)
+export const total = (values: number[]) => values.reduce((a, b) => a + b, 0)
 
 export function compareDomains(games: AnalyzedGame[]): { games: number; domains: DomainComparison[] } {
   const usable = games.filter(isRefinedBothSides)

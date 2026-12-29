@@ -9,49 +9,60 @@ try {
   const { buildPlayerProfile } = await server.ssrLoadModule('/src/analysis/playerProfile.ts')
   const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 
-  const makeWindow = (prefix, firstDay, afterCp) => Array.from({ length: 10 }, (_, index) => ({
-    id: prefix + '-' + index,
-    opponent: 'test',
-    color: 'white',
-    result: 'draw',
-    date: new Date(Date.UTC(2026, 0, firstDay + index)).toISOString(),
-    url: '',
-    timeClass: 'rapid',
-    errors: [],
-    moves: Array.from({ length: 2 }, (_, move) => ({
-      ply: move + 1,
-      san: 'e4',
-      beforeCp: 0,
-      afterCp,
-      fen: startFen,
-    })),
-  }))
+  // afterCp / theirCp peuvent dépendre de la partie, pour simuler la dispersion réelle.
+  const makeWindow = (prefix, firstDay, afterCp, { size = 20, id = 'tempo-v5', theirCp = null } = {}) =>
+    Array.from({ length: size }, (_, index) => {
+      const cp = typeof afterCp === 'function' ? afterCp(index) : afterCp
+      const mine = Array.from({ length: 3 }, (_, move) => ({
+        ply: move * 2, color: 'white', san: 'e4', beforeCp: 0, afterCp: cp, fen: startFen,
+      }))
+      const theirs = theirCp === null ? [] : mine.map((move) => ({ ...move, ply: move.ply + 1, color: 'black', afterCp: theirCp }))
+      return {
+        id: prefix + '-' + index, opponent: 'test', color: 'white', result: 'draw',
+        date: new Date(Date.UTC(2026, 0, firstDay + index)).toISOString(), url: '', timeClass: 'rapid',
+        analysisProfile: { id }, errors: [], moves: mine, allMoves: [...mine, ...theirs],
+      }
+    })
 
   const opening = (profile) => profile.skills.find((skill) => skill.key === 'opening')
-
-  const lowButStable = buildPlayerProfile([
-    ...makeWindow('old', 1, -1000),
-    ...makeWindow('recent', 21, -1000),
+  const focus = (profile) => profile.trainingFocus.find((item) => item.key === 'opening')
+  const two = (before, after, options) => buildPlayerProfile([
+    ...makeWindow('old', 1, before, options), ...makeWindow('recent', 101, after, options),
   ])
-  equal(opening(lowButStable).status, 'stable', 'un score bas mais stable ne doit pas être qualifié de faiblesse sans calibration')
-  equal(lowButStable.trainingFocus.find((focus) => focus.key === 'opening')?.kind, 'maintain', 'un score bas stable reste suivi sans être présenté comme une faiblesse')
 
-  const improving = buildPlayerProfile([
-    ...makeWindow('old', 1, -1000),
-    ...makeWindow('recent', 21, 0),
+  const lowButStable = two(-300, -300)
+  equal(opening(lowButStable).status, 'stable', 'un score bas mais stable n’est pas un recul')
+  equal(focus(lowButStable).kind, 'maintain', 'et ne devient pas une priorité')
+
+  const improving = two(-300, 0)
+  equal(opening(improving).status, 'progressing', 'une nette amélioration est annoncée')
+  equal(focus(improving).kind, 'consolidate', 'et proposée à consolider')
+
+  const declining = two(0, -300)
+  equal(opening(declining).status, 'declining', 'un net recul est annoncé')
+  equal(focus(declining).cause, 'declining', 'et devient une priorité')
+
+  // Des parties très inégales : un écart de quelques points entre les périodes reste du hasard.
+  const noisy = two((i) => (i % 2 ? -400 : 0), (i) => (i % 2 || i === 0 ? -400 : 0))
+  equal(opening(noisy).status, 'stable', 'un petit écart sur des parties dispersées n’est pas annoncé')
+  equal(opening(noisy).change < 0, true, 'même si la moyenne a baissé')
+
+  const behind = two(-300, -300, { theirCp: 0 })
+  equal(opening(behind).behind, true, 'un retard net sur les adversaires est repéré')
+  equal(focus(behind).cause, 'behind', 'et devient une priorité même sans recul')
+
+  equal(opening(two(0, -300, { size: 14 })).status, 'insufficient', 'moins de quinze parties par période : pas d’annonce')
+  equal(opening(two(0, -300, { size: 15 })).status, 'declining', 'quinze parties suffisent si l’écart est net')
+
+  // Analyses rapides écartées : un écart venu du moteur ne doit pas passer pour un progrès.
+  const mixed = buildPlayerProfile([
+    ...makeWindow('quick', 1, -300, { id: 'tempo-v3' }), ...makeWindow('checked', 101, 0),
   ])
-  equal(opening(improving).status, 'progressing', 'une amélioration doit être détectée par comparaison du même domaine')
-  equal(improving.trainingFocus.find((focus) => focus.key === 'opening')?.kind, 'consolidate', 'une mesure en progrès doit être proposée à consolider')
+  equal(mixed.analyzedGames, 20, 'seules les parties vérifiées comptent')
+  equal(opening(mixed).status, 'insufficient', 'une seule période vérifiée ne permet aucune tendance')
 
-  const declining = buildPlayerProfile([
-    ...makeWindow('old', 1, 0),
-    ...makeWindow('recent', 21, -1000),
-  ])
-  equal(opening(declining).status, 'declining', 'un recul doit être détecté sans lui attribuer une faiblesse absolue')
-  equal(declining.trainingFocus.find((focus) => focus.key === 'opening')?.kind, 'target', 'un recul doit être proposé à vérifier, pas présenté comme une faiblesse confirmée')
-
-  const insufficient = buildPlayerProfile(makeWindow('few', 1, 0).slice(0, 4))
-  equal(opening(insufficient).status, 'insufficient', 'moins de cinq parties par période doit rester insuffisant')
+  const long = buildPlayerProfile([...makeWindow('a', 1, 0, { size: 80 }), ...makeWindow('b', 101, 0, { size: 80 })])
+  equal(long.recentGames, 50, 'une période compte au plus cinquante parties')
 
   console.log('Player profile checks: ' + checks + ' assertions passed')
 } finally {
