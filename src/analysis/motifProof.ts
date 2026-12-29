@@ -1,0 +1,115 @@
+import { Chess, type Square } from 'chess.js'
+import { followLine } from './claimProof'
+import { playUci } from './tacticalPatterns'
+import { detectDeflectionAfterMove } from './tacticalDeflection'
+import { detectDiscoveredAttackAfterMove, detectSkewerAfterMove } from './tacticalPatterns'
+import { detectForkAfterMove, detectNewlyHangingPiecesAfterMove } from './tacticalThemes'
+import { detectPinsAfterMove, exploitsPin } from './tacticalPins'
+import { detectOverloadedAfterMove } from './tacticalOverload'
+import { detectTrappedPieceAfterMove } from './tacticalTrapped'
+import type { DiagnosticThemeId } from './skillDiagnostics'
+
+/**
+ * Reconnaître la forme d'un motif ne prouve pas qu'il marche. Un motif n'est retenu que si la
+ * variante du moteur le montre : la pièce visée finit bien par être prise et le bilan matériel
+ * est positif (ou la variante finit par un mat).
+ */
+
+/** La pièce posée sur `square` avant le coup d'indice `from` est-elle prise ensuite par mon camp ? */
+function capturedLater(fen: string, pv: string[], from: number, square: string): boolean {
+  const position = new Chess(fen)
+  const me = position.turn()
+  let target = square
+  for (let i = 0; i < pv.length; i += 1) {
+    const move = position.move({ from: pv[i].slice(0, 2), to: pv[i].slice(2, 4), promotion: pv[i][4] })
+    if (i < from) continue
+    if (move.color === me) {
+      if (move.captured && move.to === target) return true
+    } else if (move.from === target) {
+      target = move.to
+    }
+  }
+  return false
+}
+
+/** Cases des pièces adverses que le motif menace, au moment où mon coup le crée. */
+function motifTargets(fen: string, uci: string, theme: DiagnosticThemeId): string[] {
+  const played = playUci(fen, uci)
+  if (!played) return []
+  const enemyPiece = (square: string) => {
+    const piece = played.after.get(square as Square)
+    return Boolean(piece && piece.color !== played.color && piece.type !== 'k')
+  }
+  switch (theme) {
+    case 'fork': return (detectForkAfterMove(fen, uci)?.targets ?? []).filter(enemyPiece)
+    case 'pin': return detectPinsAfterMove(fen, uci).filter((pin) => pin.pinner === uci.slice(2, 4)).flatMap((pin) => [pin.pinned, pin.target]).filter(enemyPiece)
+    case 'skewer': {
+      const skewer = detectSkewerAfterMove(fen, uci)
+      return skewer ? [skewer.front, skewer.back].filter(enemyPiece) : []
+    }
+    case 'discovered-attack': return (detectDiscoveredAttackAfterMove(fen, uci)?.targets ?? []).filter(enemyPiece)
+    case 'trapped-piece': {
+      const trapped = detectTrappedPieceAfterMove(fen, uci)
+      return trapped ? [trapped.square] : []
+    }
+    case 'overload': {
+      const over = detectOverloadedAfterMove(fen, uci)
+      return over ? [over.square, ...over.targets.map((item) => item.square)] : []
+    }
+    case 'deflection': {
+      const deflection = detectDeflectionAfterMove(fen, uci)
+      return deflection ? [deflection.targetSquare] : []
+    }
+    case 'quiet-move': {
+      if (!detectNewlyHangingPiecesAfterMove(fen, uci)) return []
+      return played.after.board().flat()
+        .filter((piece) => piece && piece.color !== played.color && piece.type !== 'k'
+          && played.after.isAttacked(piece.square, played.color))
+        .map((piece) => piece!.square)
+    }
+    default: return []
+  }
+}
+
+/**
+ * `index` : position, dans la variante, du coup (de mon camp) qui crée le motif.
+ * Renvoie false dès que la variante ne montre pas le motif aboutir.
+ */
+export function motifProven(fen: string, pv: string[] | undefined, index: number, theme: DiagnosticThemeId): boolean {
+  if (!pv?.length || index >= pv.length) return false
+  try {
+    const position = new Chess(fen)
+    const me = position.turn()
+    const line = followLine(fen, pv, me)
+    if (line.mated === me) return false
+    const wins = line.mated !== null || line.gain >= 1
+    if (!wins) return false
+    for (const uci of pv.slice(0, index)) position.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
+    const at = position.fen()
+    const move = pv[index]
+    switch (theme) {
+      // Le mat, la promotion et l'échec double se suffisent : le gain ou le mat est la preuve.
+      case 'mate':
+        return line.mated !== null
+      case 'promotion':
+      case 'double-check':
+        return true
+      case 'attraction': {
+        // La pièce offerte doit être prise, puis celui qui l'a prise doit tomber (ou être maté).
+        const offered = move.slice(2, 4)
+        const reply = pv[index + 1]
+        if (!reply || reply.slice(2, 4) !== offered) return false
+        return line.mated !== null || capturedLater(fen, pv, index + 2, offered)
+      }
+      default: {
+        // Un clouage qu'on exploite en prenant la pièce est prouvé par le gain lui-même.
+        if (theme === 'pin' && exploitsPin(at, move)) {
+          return Boolean(playUci(at, move)?.moved.captured)
+        }
+        return motifTargets(at, move, theme).some((square) => capturedLater(fen, pv, index, square))
+      }
+    }
+  } catch {
+    return false
+  }
+}

@@ -16,6 +16,7 @@ import { detectSacrificeInLine, hasLineData, mateOpportunity } from './linePatte
 import { detectTrappedPieceAfterMove } from './tacticalTrapped'
 import { detectOverloadedAfterMove } from './tacticalOverload'
 import { detectQuietMoveAfterMove } from './tacticalQuiet'
+import { motifProven } from './motifProof'
 import { detectAttractionAfterMove } from './tacticalAttraction'
 import { detectDeflectionAfterMove } from './tacticalDeflection'
 import { winPercent } from './winPercent'
@@ -65,6 +66,12 @@ export const MISSED_MIN_DROP_WP = 10
 // Ils évitent de qualifier une tendance sur quelques coups ou une seule partie.
 export const MIN_THEME_OPPORTUNITIES = 8
 export const MIN_THEME_GAMES = 5
+
+/**
+ * Motifs dont le nom reste douteux même quand la variante gagne du matériel : la forme reconnue
+ * n'est souvent pas la raison du gain. Ils restent listés, mais ne désignent jamais une faiblesse.
+ */
+export const UNCERTAIN_THEMES: ReadonlySet<DiagnosticThemeId> = new Set(['pin', 'overload', 'attraction', 'quiet-move', 'deflection'])
 
 export interface SkillDiagnostic {
   themeId: DiagnosticThemeId
@@ -131,7 +138,7 @@ export function detectSkillDiagnostics(games: AnalyzedGame[]): SkillDiagnostic[]
     const enoughEvidence = opportunities >= MIN_THEME_OPPORTUNITIES && item.opportunityGames.size >= MIN_THEME_GAMES
     const evidence: DiagnosticEvidence = !enoughEvidence
       ? 'insufficient'
-      : item.missed >= 3 && item.missedGames.size >= 3 && missedRate !== null && missedRate >= 0.25
+      : !UNCERTAIN_THEMES.has(themeId) && item.missed >= 3 && item.missedGames.size >= 3 && missedRate !== null && missedRate >= 0.25
         ? 'recurring'
         : 'isolated'
     return {
@@ -235,34 +242,37 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
     // qui ne peut pas être rejoué légalement depuis la position enregistrée.
     if (!playedUci || !isLegalMove(move.fen, move.bestUci) || !isLegalMove(move.fen, playedUci)) continue
 
-    const played = themesCreatedBy(move.fen, playedUci)
     const costly = dropWp(move, game.color) >= MISSED_MIN_DROP_WP
     const lineData = hasLineData(move)
-    // Créer le motif ne suffit pas : une fourchette qui perd la pièce n'est pas « trouvée ».
-    const sound = playedUci === move.bestUci || !costly
 
-    for (const id of DIAGNOSTIC_THEME_IDS) {
-      // Le signal géométrique « pièce en prise » est volontairement non comptabilisé :
-      // une pièce attaquée sans défense n'est pas nécessairement gagnable.
-      if (id === 'hanging-piece') continue
-      // Ces deux motifs se lisent dans la ligne de Stockfish, traités plus bas.
-      if (id === 'sacrifice' || (id === 'mate' && lineData)) continue
-      if (sound && played.has(id)) result[id].found += 1
+    // « Trouvé » et « manqué » suivent la même règle : la variante du moteur doit montrer le motif aboutir.
+    // Sans elle (coup différent du sien), on ne sait pas ce que le coup joué obtient.
+    if (playedUci === move.bestUci) {
+      for (const id of themesCreatedBy(move.fen, playedUci)) {
+        // Le signal géométrique « pièce en prise » est volontairement non comptabilisé :
+        // une pièce attaquée sans défense n'est pas nécessairement gagnable.
+        if (id === 'hanging-piece') continue
+        // Le mat se lit dans la ligne de Stockfish, traité plus bas.
+        if (id === 'mate' && lineData) continue
+        if (motifProven(move.fen, move.bestPv, 0, id)) result[id].found += 1
+      }
     }
 
     // Occasions manquées : coûteuses et rares, donc on ne calcule ce que crée le meilleur coup
     // et on ne rejoue sa variante que dans ce cas. Sinon, la plupart des coups n'ont rien à vérifier.
-    // Les anciennes analyses n'ont pas de PV : elles comptent les motifs joués, pas les occasions manquées.
+    // Les anciennes analyses n'ont pas de PV : elles ne comptent aucun motif.
     if (costly && move.bestUci !== playedUci) {
+      const played = themesCreatedBy(move.fen, playedUci)
       const best = themesCreatedBy(move.fen, move.bestUci)
       const candidates = DIAGNOSTIC_THEME_IDS.filter(
-        (id) => id !== 'hanging-piece' && id !== 'sacrifice' && !(id === 'mate' && lineData) && best.has(id) && !hadOtherWay(move, id),
+        (id) => id !== 'hanging-piece' && id !== 'sacrifice' && !(id === 'mate' && lineData) && best.has(id) && !hadOtherWay(move, id)
+          && motifProven(move.fen!, move.bestPv, 0, id),
       )
       // Combinaisons : le motif peut arriver plus loin dans la ligne (ex. déviation puis fourchette).
-      const later = [...new Set([...laterThemes(move.fen, move.bestPv), ...laterPromotion(move.bestPv)])].filter(
-        (id) => !best.has(id) && !played.has(id) && !hadOtherWay(move, id),
-      )
-      const missedThemes = [...candidates, ...later]
+      const later = [...laterThemes(move.fen, move.bestPv), ...laterPromotion(move.bestPv)].filter(
+        ({ id, index }) => !best.has(id) && !played.has(id) && !hadOtherWay(move, id) && motifProven(move.fen!, move.bestPv, index, id),
+      ).map(({ id }) => id)
+      const missedThemes = [...new Set([...candidates, ...later])]
       if (missedThemes.length > 0 && isValidPrincipalVariation(move.fen, move.bestUci, move.bestPv)) {
         for (const id of missedThemes) miss(id, move.ply)
       }
@@ -291,13 +301,15 @@ function diagnoseGame(game: AnalyzedGame): GameCounts {
 const LINE_THEMES: DiagnosticThemeId[] = ['fork', 'double-check', 'pin', 'discovered-attack', 'skewer']
 const LINE_MAX_OWN_MOVES = 3
 
+interface LaterTheme { id: DiagnosticThemeId; index: number }
+
 /**
  * Motifs créés par mes 2e et 3e coups de la ligne Stockfish. Prudence : on ne continue que tant que
  * mes coups précédents sont forçants (échec ou prise), sinon le motif peut n'avoir aucun lien avec l'occasion.
  */
-function laterThemes(fen: string, pv?: string[]): DiagnosticThemeId[] {
-  const found = new Set<DiagnosticThemeId>()
-  if (!pv?.length) return []
+function laterThemes(fen: string, pv?: string[]): LaterTheme[] {
+  const found: LaterTheme[] = []
+  if (!pv?.length) return found
   try {
     const position = new Chess(fen)
     let forcing = true
@@ -306,7 +318,7 @@ function laterThemes(fen: string, pv?: string[]): DiagnosticThemeId[] {
       const mine = i % 2 === 0
       if (mine && i > 0) {
         const themes = themesCreatedBy(position.fen(), uci)
-        for (const id of LINE_THEMES) if (themes.has(id)) found.add(id)
+        for (const id of LINE_THEMES) if (themes.has(id)) found.push({ id, index: i })
       }
       const move = position.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
       if (mine) forcing = Boolean(move.captured) || position.isCheck()
@@ -314,16 +326,16 @@ function laterThemes(fen: string, pv?: string[]): DiagnosticThemeId[] {
   } catch {
     return []
   }
-  return [...found]
+  return found
 }
 
 /**
  * Une promotion arrive souvent après des coups calmes (le pion avance) : on la cherche dans mes 3 premiers
  * coups de la ligne, sans exiger d'échec ni de prise. La légalité de la ligne est vérifiée par l'appelant.
  */
-function laterPromotion(pv?: string[]): DiagnosticThemeId[] {
-  const mine = (pv ?? []).slice(0, LINE_MAX_OWN_MOVES * 2).filter((_, i) => i % 2 === 0)
-  return mine.some((uci) => uci.length === 5) ? ['promotion'] : []
+function laterPromotion(pv?: string[]): LaterTheme[] {
+  const index = (pv ?? []).slice(0, LINE_MAX_OWN_MOVES * 2).findIndex((uci, i) => i % 2 === 0 && uci.length === 5)
+  return index >= 0 ? [{ id: 'promotion', index }] : []
 }
 
 /** Le 2e coup valait presque autant sans ce motif : le motif n'était pas nécessaire, donc pas « manqué ». */

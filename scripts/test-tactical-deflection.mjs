@@ -53,7 +53,7 @@ try {
   const diagnostics = detectSkillDiagnostics([game(BASE, 'g5h4'), game(ESCAPE, 'g5h4')])
   const theme = diagnostics.find((item) => item.themeId === 'deflection')
   assert.ok(theme, 'le thème deflection doit apparaître dans les diagnostics')
-  assert.equal(theme.found, 1, 'seule la déviation forcée compte comme trouvée')
+  assert.equal(theme.found, 0, 'une déviation géométrique qui ne rapporte rien (ici elle perd la dame) n’est pas comptée')
   assert.equal(theme.missed, 0)
 
   console.log('tactical deflection: all assertions passed')

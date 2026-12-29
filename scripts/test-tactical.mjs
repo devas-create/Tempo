@@ -121,7 +121,7 @@ try {
   // 10. Les diagnostics « manqués » exigent une PV présente, alignée et entièrement légale.
   // La meilleure suite c3-d5 crée une fourchette ; le coup joué a1-b1 ne la crée pas.
   const diagnosticFen = forkPosition
-  const validPv = ['c3d5', 'b6a6']
+  const validPv = ['c3d5', 'b6a6', 'd5e7'] // fourchette, puis la dame tombe
   const makeGame = (id, playedUci, bestPv = validPv, bestUci = 'c3d5') => ({
     id,
     opponent: 'test',
@@ -160,7 +160,8 @@ try {
   equal(getForkDiagnostic([makeGame('illegal-reply', 'a1b1', ['c3d5', 'b6c7'])]).missed, 0, 'une PV contenant une réponse illégale doit être rejetée')
   equal(getForkDiagnostic([makeGame('malformed-pv', 'a1b1', ['c3d5', 'b6a6extra'])]).missed, 0, 'une PV mal formée doit être rejetée')
   equal(getForkDiagnostic([makeGame('played-found', 'c3d5')]).found, 1, 'un motif réellement joué doit être compté comme trouvé')
-  equal(getForkDiagnostic([makeGame('played-without-pv', 'c3d5', null)]).found, 1, 'un motif joué doit rester compté même sur une ancienne analyse sans PV')
+  equal(getForkDiagnostic([makeGame('played-without-pv', 'c3d5', null)]).found, 0, 'sans variante, rien ne prouve que le motif aboutit')
+  equal(getForkDiagnostic([makeGame('unproven', 'a1b1', ['c3d5', 'b6a6'])]).missed, 0, 'une forme de fourchette que la variante n’exploite pas n’est pas une occasion manquée')
   const lowCostGame = makeGame('low-cost', 'a1b1')
   lowCostGame.moves[0].beforeCp = 20
   lowCostGame.moves[0].afterCp = 15
@@ -193,7 +194,7 @@ try {
   equal(diagnostics.detectSkillDiagnostics([makeGame('hanging-excluded', 'a1b1')]).find((item) => item.themeId === 'hanging-piece').opportunities, 0, 'le signal géométrique pièce en prise reste exclu des statistiques')
 
   // 12. Vérifie le passage complet des motifs jusqu'aux diagnostics, pas seulement les détecteurs isolés.
-  const diagnosticGame = ({ id, fen, bestUci, playedUci, color = 'white' }) => ({
+  const diagnosticGame = ({ id, fen, bestUci, playedUci, color = 'white', bestPv = [bestUci] }) => ({
     id,
     opponent: 'test',
     color,
@@ -209,7 +210,7 @@ try {
       afterCp: color === 'white' ? -500 : 500,
       fen,
       bestUci,
-      bestPv: [bestUci],
+      bestPv,
       playedUci,
     }],
   })
@@ -230,30 +231,35 @@ try {
     id: 'diag-promotion',
     fen: promotionPosition,
     bestUci: 'a7a8q',
+    bestPv: ['a7a8q', 'e8e7'],
     playedUci: 'e1d1',
   }), 'la promotion')
   assertMissedTheme('double-check', diagnosticGame({
     id: 'diag-double-check',
-    fen: doubleCheckPosition,
+    fen: '4k3/3q4/8/8/4N3/8/8/K3R3 w - - 0 1',
     bestUci: 'e4f6',
+    bestPv: ['e4f6', 'e8d8', 'f6d7'],
     playedUci: 'e4d2',
   }), 'le double échec')
   assertMissedTheme('pin', diagnosticGame({
     id: 'diag-pin',
     fen: absolutePinPosition,
     bestUci: 'c4b5',
+    bestPv: ['c4b5', 'e8d8', 'b5c6'],
     playedUci: 'c4d5',
   }), 'le clouage')
   assertMissedTheme('discovered-attack', diagnosticGame({
     id: 'diag-discovered',
     fen: discoveredPosition,
     bestUci: 'a2b4',
+    bestPv: ['a2b4', 'e8d7', 'a1a8'],
     playedUci: 'e1d1',
   }), 'l’attaque à la découverte')
   assertMissedTheme('skewer', diagnosticGame({
     id: 'diag-skewer',
     fen: skewerPosition,
     bestUci: 'a2a1',
+    bestPv: ['a2a1', 'e1e2', 'a1g1'],
     playedUci: 'a2b2',
   }), 'l’enfilade')
 
@@ -338,9 +344,10 @@ try {
 
   // Un motif créé par un coup qui coûte cher ne compte pas comme « trouvé ».
   const forkFen = '3r3k/8/8/4N3/8/8/8/4K3 w - - 0 1'
+  const forkPv = ['e5f7', 'h8g8', 'f7d8']
   const forkGame = (afterCp, bestUci) => ({
     id: 'fork-' + afterCp + bestUci, color: 'white', date: '2026-01-01', errors: [],
-    moves: [{ ply: 0, san: 'Nf7+', fen: forkFen, playedUci: 'e5f7', bestUci, beforeCp: 300, afterCp }],
+    moves: [{ ply: 0, san: 'Nf7+', fen: forkFen, playedUci: 'e5f7', bestUci, bestPv: bestUci === 'e5f7' ? forkPv : [bestUci], beforeCp: 300, afterCp }],
   })
   const forkFound = (g) => diagnostics.detectSkillDiagnostics([g]).find((d) => d.themeId === 'fork').found
   check(themes.detectForkAfterMove(forkFen, 'e5f7'), 'la position de test doit contenir une fourchette')
@@ -351,14 +358,14 @@ try {
   equal(diagnostics.detectSkillDiagnostics([illegalPlayedFork]).find((d) => d.themeId === 'fork').missed, 0,
     'un coup joué illégal ne doit jamais produire de motif manqué')
   equal(forkFound(forkGame(300, 'e5f7')), 1, 'le coup de Stockfish compte comme trouvé')
-  equal(forkFound(forkGame(280, 'e1e2')), 1, 'un coup presque aussi bon compte comme trouvé')
+  equal(forkFound(forkGame(280, 'e1e2')), 0, 'sans la variante du coup joué, on ne sait pas ce qu’il obtient')
   equal(forkFound(forkGame(-500, 'e1e2')), 0, 'une fourchette perdante ne compte pas')
   equal(themes.detectTacticalThemes([forkGame(-500, 'e1e2')]).found, 0, 'même règle pour le rapport des fourchettes')
 
   // Fourchette manquée : comptée seulement si elle était nécessaire.
   const forkMissed = (second) => {
     const g = forkGame(-500, 'e5f7')
-    Object.assign(g.moves[0], { san: 'Ke2', playedUci: 'e1e2', bestPv: ['e5f7'], ...second })
+    Object.assign(g.moves[0], { san: 'Ke2', playedUci: 'e1e2', bestPv: forkPv, ...second })
     return diagnostics.detectSkillDiagnostics([g]).find((d) => d.themeId === 'fork').missed
   }
   equal(forkMissed({}), 1, 'sans 2e ligne, comportement inchangé')
@@ -369,7 +376,7 @@ try {
   const comboFen = '3r2k1/8/8/4N3/8/8/8/R3K3 w - - 0 1'
   const comboMissed = (first, reply) => {
     const g = forkGame(-500, first)
-    Object.assign(g.moves[0], { fen: comboFen, san: 'Kf1', playedUci: 'e1f1', bestPv: [first, reply, 'e5f7'] })
+    Object.assign(g.moves[0], { fen: comboFen, san: 'Kf1', playedUci: 'e1f1', bestPv: [first, reply, 'e5f7', 'h8g8', 'f7d8'] })
     return diagnostics.detectSkillDiagnostics([g]).find((d) => d.themeId === 'fork').missed
   }
   check(themes.detectForkAfterMove('3r3k/8/8/4N3/8/8/8/R3K3 w - - 0 1', 'e5f7'), 'la suite doit contenir une fourchette')
@@ -379,12 +386,19 @@ try {
     Object.assign(g.moves[0], { fen, san: 'Kf1', playedUci: 'e1f1', bestPv })
     return diagnostics.detectSkillDiagnostics([g]).find((d) => d.themeId === 'fork').missed
   }
-  equal(lineMissed('br1r3k/8/8/4N3/8/8/8/R3K3 w - - 0 1', ['a1a8', 'b8a8', 'e5f7']), 1, 'prise puis fourchette : occasion manquée')
+  equal(lineMissed('br1r3k/8/8/4N3/8/8/8/R3K3 w - - 0 1', ['a1a8', 'b8a8', 'e5f7', 'h8g8', 'f7d8']), 1, 'prise puis fourchette : occasion manquée')
   equal(lineMissed('1r1r3k/8/8/4N3/8/8/8/R3K3 w - - 0 1', ['a1a2', 'b8a8', 'e5f7']), 0, 'premier coup calme : la suite n’est pas suivie')
 
   // Mesure de fiabilité : un puzzle de fourchette doit être reconnu.
   const evaluation = await server.ssrLoadModule('/src/analysis/detectorEval.ts')
-  check(evaluation.detectedInPuzzle('3r3k/8/8/4N3/8/8/8/4K3 w - - 0 1', ['e5f7']).has('fork'), 'la fourchette du puzzle doit être vue')
+  check(evaluation.detectedInPuzzle('3r3k/8/8/4N3/8/8/8/4K3 w - - 0 1', ['e5f7', 'h8g8', 'f7d8']).has('fork'), 'la fourchette du puzzle doit être vue')
+
+  // Les motifs incertains ne désignent jamais un point à travailler.
+  const { buildTrainingRecommendations } = await server.ssrLoadModule('/src/analysis/trainingRecommendations.ts')
+  const pinMisses = Array.from({ length: 8 }, (_, i) => diagnosticGame({ id: 'pin-' + i, fen: absolutePinPosition, bestUci: 'c4b5', bestPv: ['c4b5', 'e8d8', 'b5c6'], playedUci: 'c4d5' }))
+  const pinResult = diagnostics.detectSkillDiagnostics(pinMisses)
+  equal(pinResult.find((item) => item.themeId === 'pin').evidence, 'isolated', 'un motif incertain n’est jamais une faiblesse récurrente')
+  equal(buildTrainingRecommendations(pinResult).some((item) => item.themeId === 'pin'), false, 'ni une recommandation')
 
   // Promotion après un coup calme du pion.
   equal(evaluation.detectedInPuzzle('7k/8/P7/8/8/8/8/4K3 w - - 0 1', ['a6a7', 'h8g7', 'a7a8q']).has('promotion'), true, 'la promotion au 2e coup doit être vue')

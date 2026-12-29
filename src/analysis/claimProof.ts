@@ -37,7 +37,8 @@ export function followLine(fen: string, pv: string[] | undefined, me: 'w' | 'b')
     // Au milieu d'un échange ou sous échec, le bilan matériel ne veut encore rien dire.
     const next = line[i + 1]
     const nextCaptures = Boolean(next && chess.get(next.slice(2, 4) as Move['to']))
-    if (!nextCaptures && !chess.isCheck()) outcome.gain = balance(chess, me) - start
+    // Une variante qui s'arrête sur mon échec (fin d'un puzzle) n'aura pas d'autre position à juger.
+    if (!nextCaptures && (!chess.isCheck() || (!next && move.color === me))) outcome.gain = balance(chess, me) - start
     if (chess.isCheckmate()) { outcome.mated = chess.turn(); break }
     if (i >= MAX_PLIES - 1 && !nextCaptures) break
   }

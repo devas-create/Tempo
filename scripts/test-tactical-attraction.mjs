@@ -39,12 +39,12 @@ try {
 
   // Intégration : le theme est enregistré et compté dans les diagnostics.
   assert.ok(DIAGNOSTIC_THEME_IDS.includes('attraction'))
-  const game = (fen, uci) => ({
+  const game = (fen, uci, bestPv) => ({
     id: `g-${uci}`, opponent: 'test', color: 'white',
     result: 'win', date: '2026-01-01', url: '', timeClass: 'rapid', errors: [],
-    moves: [{ ply: 0, san: 'move', beforeCp: 0, afterCp: 0, fen, bestUci: uci, playedUci: uci }],
+    moves: [{ ply: 0, san: 'move', beforeCp: 0, afterCp: 0, fen, bestUci: uci, bestPv, playedUci: uci }],
   })
-  const diagnostics = detectSkillDiagnostics([game(BASE, 'b7a6'), game(SAFE_CAPTURE, 'b7a6')])
+  const diagnostics = detectSkillDiagnostics([game(BASE, 'b7a6', ['b7a6', 'a8a6', 'b5a6']), game(SAFE_CAPTURE, 'b7a6')])
   const theme = diagnostics.find((item) => item.themeId === 'attraction')
   assert.ok(theme, 'le theme attraction doit apparaître dans les diagnostics')
   assert.equal(theme.found, 1, "seule l'offre punissable compte comme trouvée")
