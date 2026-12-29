@@ -9,6 +9,25 @@ const PAUSE_MS = 1200
 
 type Row = { tested: number; detected: number }
 
+type ReliabilitySample = {
+  puzzleId: string
+  angle: string
+  themeId: string
+  rating: number
+  fen: string
+  solution: string[]
+  lichessThemes: string[]
+  detected: boolean
+}
+
+type ReliabilityManifest = {
+  schemaVersion: 1
+  createdAt: string
+  source: 'lichess-api-puzzle-next'
+  difficulty: 'normal'
+  samples: ReliabilitySample[]
+}
+
 export function Reliability() {
   const { s } = useSettings()
   const fr = s.lang === 'fr'
@@ -17,6 +36,7 @@ export function Reliability() {
   const [sampleSize, setSampleSize] = useState<number>(20)
   const [running, setRunning] = useState(false)
   const [message, setMessage] = useState('')
+  const [manifest, setManifest] = useState<ReliabilityManifest | null>(null)
   const abort = useRef<AbortController | null>(null)
   useEffect(() => () => abort.current?.abort(), [])
 
@@ -30,6 +50,8 @@ export function Reliability() {
     const controller = new AbortController()
     abort.current = controller
     setRows({})
+    setManifest(null)
+    const samples: ReliabilitySample[] = []
     setMessage('')
     setRunning(true)
     try {
@@ -44,11 +66,30 @@ export function Reliability() {
           const puzzle = await fetchNextPuzzle(theme.angle, 'normal', controller.signal)
           if (ids.has(puzzle.id)) continue
           ids.add(puzzle.id)
-          if (detectedInPuzzle(puzzle.fen, puzzle.solution).has(theme.id)) detected += 1
+          const isDetected = detectedInPuzzle(puzzle.fen, puzzle.solution).has(theme.id)
+          if (isDetected) detected += 1
+          samples.push({
+            puzzleId: puzzle.id,
+            angle: theme.angle,
+            themeId: theme.id,
+            rating: puzzle.rating,
+            fen: puzzle.fen,
+            solution: [...puzzle.solution],
+            lichessThemes: [...puzzle.themes],
+            detected: isDetected,
+          })
+          setManifest({
+            schemaVersion: 1,
+            createdAt: new Date().toISOString(),
+            source: 'lichess-api-puzzle-next',
+            difficulty: 'normal',
+            samples: [...samples],
+          })
           const row = { tested: ids.size, detected }
           setRows((current) => ({ ...current, [theme.id]: row }))
         }
       }
+      setManifest({ schemaVersion: 1, createdAt: new Date().toISOString(), source: 'lichess-api-puzzle-next', difficulty: 'normal', samples: [...samples] })
       setMessage(fr ? 'Mesure terminée.' : 'Measurement complete.')
     } catch (error) {
       if (controller.signal.aborted) return
@@ -63,6 +104,17 @@ export function Reliability() {
   }
 
   const cancel = () => abort.current?.abort()
+
+  const exportManifest = () => {
+    if (!manifest || manifest.samples.length === 0) return
+    const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `tempo-reliability-${manifest.createdAt.slice(0, 10)}.json`
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
 
   return (
     <main className="page" style={{ maxWidth: 800 }}>
@@ -145,6 +197,24 @@ export function Reliability() {
           <p className="muted">{fr ? 'Aucun résultat pour le moment.' : 'No results yet.'}</p>
         )}
       </section>
+
+      {manifest && manifest.samples.length > 0 && (
+        <section className="card">
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h2 style={{ fontSize: 18, margin: 0 }}>{fr ? 'Échantillon reproductible' : 'Reproducible sample'}</h2>
+              <p className="muted" style={{ marginBottom: 0 }}>
+                {fr
+                  ? `${manifest.samples.length} positions enregistrées avec leur FEN, solution et résultat.`
+                  : `${manifest.samples.length} positions saved with their FEN, solution and result.`}
+              </p>
+            </div>
+            <button className="btn ghost" type="button" onClick={exportManifest}>
+              {fr ? 'Exporter le corpus JSON' : 'Export JSON corpus'}
+            </button>
+          </div>
+        </section>
+      )}
 
       <section className="card">
         <h2 style={{ fontSize: 18, marginTop: 0 }}>{fr ? 'Comment lire ces résultats' : 'How to read these results'}</h2>
