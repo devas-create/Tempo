@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { detectedInPuzzle, evaluatePrecision, EVAL_THEMES, RELIABILITY_SAMPLE_SIZES, type PrecisionRow } from '../analysis/detectorEval'
 import { fetchNextPuzzle, PuzzleError } from '../data/lichessPuzzles'
+import { buildEngineCorpus, replayEngineCorpus, summarizeEngineCorpus, type CorpusLabSummary, type EngineCorpusManifest } from '../analysis/corpusLab'
+import { loadGames } from '../data/games'
 
 /** Pause entre deux demandes, pour rester raisonnable avec Lichess. */
 const PAUSE_MS = 800
@@ -162,6 +164,75 @@ export function Reliability() {
     return evaluatePrecision(manifest.samples)
   }, [manifest])
 
+  const [engineManifest, setEngineManifest] = useState<EngineCorpusManifest | null>(null)
+  const [engineRows, setEngineRows] = useState<CorpusLabSummary | null>(null)
+  const [engineRunning, setEngineRunning] = useState(false)
+  const [engineMessage, setEngineMessage] = useState('')
+  const [engineProgress, setEngineProgress] = useState('')
+
+  const runEngineLab = async () => {
+    setEngineRunning(true)
+    setEngineMessage('')
+    setEngineProgress('')
+    setEngineManifest(null)
+    setEngineRows(null)
+    try {
+      const games = loadGames()
+      if (games.length === 0) {
+        setEngineMessage(fr
+          ? 'Aucune partie analysée trouvée : importe puis analyse d’abord quelques parties depuis l’onglet Parties.'
+          : 'No analysed games found: import and analyse some games from the Games tab first.')
+        return
+      }
+      const built = await buildEngineCorpus(games, (done, total) => setEngineProgress(fr ? `${done} / ${total} parties` : `${done} / ${total} games`))
+      if (built.samples.length === 0) {
+        setEngineMessage(fr
+          ? 'Aucune position exploitable : les parties analysées ne contiennent pas de variante Stockfish enregistrée (analyses anciennes). Relance une analyse récente pour les alimenter.'
+          : 'No usable positions: the analysed games lack saved Stockfish lines (older analyses). Re-run a recent analysis to fill them.')
+        return
+      }
+      setEngineManifest(built)
+      setEngineRows(summarizeEngineCorpus(built.samples))
+      setEngineMessage(fr
+        ? `Corpus construit : ${built.samples.length} positions depuis ${games.length} parties analysées.`
+        : `Corpus built: ${built.samples.length} positions from ${games.length} analysed games.`)
+    } catch {
+      setEngineMessage(fr ? 'Le labo maison a échoué : données de parties illisibles.' : 'The home lab failed: unreadable game data.')
+    } finally {
+      setEngineRunning(false)
+      setEngineProgress('')
+    }
+  }
+
+  const replayEngineLab = async (file: File) => {
+    setEngineRunning(true)
+    setEngineMessage('')
+    try {
+      const built = replayEngineCorpus(JSON.parse(await file.text()))
+      if (built.samples.length === 0) throw new Error('vide')
+      setEngineManifest(built)
+      setEngineRows(summarizeEngineCorpus(built.samples))
+      setEngineMessage(fr
+        ? `Corpus rejoué localement : ${built.samples.length} positions évaluées.`
+        : `Corpus replayed locally: ${built.samples.length} positions evaluated.`)
+    } catch {
+      setEngineMessage(fr ? 'Fichier illisible : il faut l’export JSON du labo parties réelles.' : 'Unreadable file: the real-games lab JSON export is required.')
+    } finally {
+      setEngineRunning(false)
+    }
+  }
+
+  const exportEngineManifest = () => {
+    if (!engineManifest || engineManifest.samples.length === 0) return
+    const blob = new Blob([JSON.stringify(engineManifest, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `tempo-engine-corpus-${engineManifest.createdAt.slice(0, 10)}.json`
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <main className="page" style={{ maxWidth: 800 }}>
       <h1 style={{ fontSize: 32 }}>{fr ? 'Fiabilité de la détection' : 'Detection reliability'}</h1>
@@ -298,6 +369,72 @@ export function Reliability() {
           </div>
         </section>
       )}
+
+      <section className="card">
+        <h2 style={{ fontSize: 18, marginTop: 0 }}>{fr ? 'Labo parties réelles (moteur)' : 'Real-games lab (engine)'}</h2>
+        <p className="muted">
+          {fr
+            ? 'Ici, pas de puzzles : le corpus est fait de tes propres parties analysées, et la variante Stockfish enregistrée sert de juge. « Allumé » = le détecteur reconnaît un motif sur le meilleur coup. « Prouvé » = la variante montre que ce motif aboutit (gain de matériel ou mat) — le même standard que les annonces du Bilan. Le « sans preuve » est le plafond de bruit des annonces : dans le Bilan, une annonce ne part qu’avec preuve.'
+            : 'No puzzles here: the corpus is your own analysed games, and the saved Stockfish line is the judge. “Flagged” = the detector recognises a motif on the best move. “Proved” = the line shows that motif paying off (material gain or mate) — the same standard as Bilan announcements. “No proof” is the announcement noise ceiling: in the Bilan, an announcement only goes out with proof.'}
+        </p>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button className="btn ghost" type="button" disabled={engineRunning} onClick={runEngineLab}>
+            {fr ? 'Analyser mes parties analysées' : 'Analyse my analysed games'}
+          </button>
+          <label className="btn ghost" style={{ cursor: 'pointer' }}>
+            {fr ? 'Rejouer un export' : 'Replay an export'}
+            <input
+              type="file"
+              accept="application/json"
+              style={{ display: 'none' }}
+              disabled={engineRunning}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) void replayEngineLab(file)
+                event.target.value = ''
+              }}
+            />
+          </label>
+          {engineManifest && engineManifest.samples.length > 0 && (
+            <button className="btn ghost" type="button" onClick={exportEngineManifest}>
+              {fr ? 'Exporter le corpus JSON' : 'Export JSON corpus'}
+            </button>
+          )}
+          {engineProgress && <span className="muted mono">{engineProgress}</span>}
+        </div>
+        {engineRows && engineManifest && engineManifest.samples.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 12 }}>
+            {EVAL_THEMES.map((theme) => {
+              const row = engineRows[theme.id]
+              const rate = row.flagged > 0 ? Math.round((100 * row.noise) / row.flagged) : null
+              return (
+                <div key={theme.id} className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                  <span>{theme.fr}</span>
+                  <span className="mono strong">
+                    {fr
+                      ? `allumé ${row.flagged} · prouvé ${row.proved} · sans preuve ${row.noise}${rate === null ? '' : ` · ${rate} %`}`
+                      : `flagged ${row.flagged} · proved ${row.proved} · no proof ${row.noise}${rate === null ? '' : ` · ${rate}%`}`}
+                  </span>
+                </div>
+              )
+            })}
+            <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <span>{fr ? 'Coups silencieux gagnants (étiquette moteur)' : 'Winning quiet moves (engine label)'}</span>
+              <span className="mono strong">
+                {fr
+                  ? `${engineRows.engineQuietDetected} / ${engineRows.engineQuietTotal} vus par le détecteur`
+                  : `${engineRows.engineQuietDetected} / ${engineRows.engineQuietTotal} seen by the detector`}
+              </span>
+            </div>
+            <p className="muted" style={{ marginBottom: 0 }}>
+              {fr
+                ? 'Limites : les analyses anciennes sans variante enregistrée sont exclues ; une preuve absente peut venir d’une variante tronquée (ce n’est pas une preuve d’absence). Le périmètre est le premier coup de la variante, comme l’occasion manquée du Bilan. Pièce enfermée et déviation n’ont pas d’étiquette moteur : seules leurs lignes « allumé / sans preuve » sont mesurées.'
+                : 'Limits: older analyses without a saved line are excluded; a missing proof may come from a truncated line (absence of proof is not proof of absence). The scope is the first move of the line, like the Bilan’s missed opportunity. Trapped piece and deflection have no engine label: only their “flagged / no proof” lines are measured.'}
+            </p>
+          </div>
+        )}
+        {engineMessage && <p role="status" style={{ marginBottom: 0 }}>{engineMessage}</p>}
+      </section>
 
       <section className="card">
         <h2 style={{ fontSize: 18, marginTop: 0 }}>{fr ? 'Comment lire ces résultats' : 'How to read these results'}</h2>
