@@ -21,6 +21,10 @@ Un motif géométrique présent n'est pas automatiquement une occasion tactique 
 
 Le clouage reconnaît désormais trois exploitations causales sans moteur : la prise de la pièce clouée (`capturesPinnedPiece`), un mat qui ne tient que parce qu'une pièce clouée ne peut pas répondre (`mateReliesOnPin`, testé en retirant hypothétiquement la pièce clouée), et un échec livré sur une case que la pièce clouée pourrait prendre (`checkUsesPin`). La preuve côté Bilan exige désormais que la prise exploite le clouage : une prise quelconque à côté d'un clouage n'est plus suffisante.
 
+L'attraction reconnaît une troisième forme, par sacrifice suivi : la pièce se pose en prise sans défenseur (un échange normal en garde un) et la capture adverse est suivie d'un échec de mon camp. Ses croisements labo incluent des sacrifices réels que Lichess étiquette `sacrifice` (thème hors des dix mesurés) : le taux de précision de ce thème y est donc surestimé en défaveur du détecteur ; le Bilan n'annonce que les combinaisons prouvées (offre → prise → reprise ou mat, gain ≥ 1).
+
+Limites connues sans moteur : les coups silencieux gagnants en finale (poussées de pions, zugzwang) et les pièges par pièce plus chère où la concession est temporelle restent hors de portée des détecteurs géométriques.
+
 Ce test donne un **rappel indicatif conditionnel aux thèmes Lichess et à la sélection de puzzles**. Il ne valide pas :
 
 - les occasions manquées dans une partie réellement jouée ;
