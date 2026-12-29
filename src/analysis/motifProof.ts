@@ -4,7 +4,7 @@ import { playUci } from './tacticalPatterns'
 import { detectDeflectionAfterMove } from './tacticalDeflection'
 import { detectDiscoveredAttackAfterMove, detectSkewerAfterMove } from './tacticalPatterns'
 import { detectForkAfterMove, detectNewlyHangingPiecesAfterMove } from './tacticalThemes'
-import { detectPinsAfterMove, exploitsPin } from './tacticalPins'
+import { capturesPinnedPiece, checkUsesPin, detectPinsAfterMove, mateReliesOnPin } from './tacticalPins'
 import { detectOverloadedAfterMove } from './tacticalOverload'
 import { detectTrappedPieceAfterMove } from './tacticalTrapped'
 import type { DiagnosticThemeId } from './skillDiagnostics'
@@ -112,9 +112,14 @@ export function motifProven(fen: string, pv: string[] | undefined, index: number
         return line.mated !== null || capturedLater(fen, pv, index + 2, offered)
       }
       default: {
-        // Un clouage qu'on exploite en prenant la pièce est prouvé par le gain lui-même.
-        if (theme === 'pin' && exploitsPin(at, move)) {
-          return Boolean(playUci(at, move)?.moved.captured)
+        // Une prise de la pièce clouée prouve le clouage : la variante gagnante passe par elle.
+        // Une prise quelconque à côté d'un clouage ne prouve rien : trop de bruit mesuré au labo.
+        if (theme === 'pin') {
+          if (capturesPinnedPiece(at, move)) return true
+          // Un mat qui ne tient que par le clouage prouve le clouage.
+          if (mateReliesOnPin(at, move)) return true
+          // Un échec que la pièce clouée ne peut pas prendre : la variante qui gagne le prouve.
+          if (checkUsesPin(at, move)) return true
         }
         return motifTargets(at, move, theme).some((square) => capturedLater(fen, pv, index, square))
       }

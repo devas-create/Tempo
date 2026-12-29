@@ -17,7 +17,9 @@ Un motif géométrique présent n'est pas automatiquement une occasion tactique 
 
 ### Puzzles Lichess en ligne
 
-`src/pages/Reliability.tsx` échantillonne des puzzles par thème. `detectedInPuzzle` dans `src/analysis/detectorEval.ts` choisit un coup légal autre que la solution, puis simule une grosse perte d'évaluation afin de tester si le détecteur retrouve le thème de la solution.
+`src/pages/Reliability.tsx` échantillonne des puzzles par thème. `detectedInPuzzle` dans `src/analysis/detectorEval.ts` rejoue toute la solution du puzzle et cherche le thème sur chaque coup du camp qui résout ; une section de précision mesure aussi les détections sur des puzzles étiquetés avec un autre thème (majorant documenté : Lichess n'étiquette pas tous les motifs présents).
+
+Le clouage reconnaît désormais trois exploitations causales sans moteur : la prise de la pièce clouée (`capturesPinnedPiece`), un mat qui ne tient que parce qu'une pièce clouée ne peut pas répondre (`mateReliesOnPin`, testé en retirant hypothétiquement la pièce clouée), et un échec livré sur une case que la pièce clouée pourrait prendre (`checkUsesPin`). La preuve côté Bilan exige désormais que la prise exploite le clouage : une prise quelconque à côté d'un clouage n'est plus suffisante.
 
 Ce test donne un **rappel indicatif conditionnel aux thèmes Lichess et à la sélection de puzzles**. Il ne valide pas :
 
