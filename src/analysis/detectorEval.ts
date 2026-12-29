@@ -43,3 +43,44 @@ export function detectedInPuzzle(fen: string, solution: string[]): Set<Diagnosti
   }
   return themes
 }
+
+export interface PrecisionSampleInput {
+  fen?: string
+  solution?: string[]
+  lichessThemes?: string[]
+}
+
+export interface PrecisionRow {
+  /** Puzzles étiquetés avec un autre thème : négatifs pour ce détecteur. */
+  negatives: number
+  /** Fois où le détecteur s'est allumé sur ces négatifs. */
+  falsePositives: number
+}
+
+/**
+ * Mesure de précision : sur des puzzles que Lichess n'étiquette PAS avec un thème,
+ * combien de fois le détecteur s'allume-t-il quand même ? Un puzzle étiqueté avec
+ * l'angle d'un thème est exclu de ses négatifs (il peut légitimement déclencher le
+ * détecteur). Le taux obtenu est un MAXIMUM : Lichess n'étiquette pas tous les
+ * motifs présents, certains croisements sont de vrais motifs non étiquetés.
+ */
+export function evaluatePrecision(samples: PrecisionSampleInput[]): Record<DiagnosticThemeId, PrecisionRow> {
+  const rows = {} as Record<DiagnosticThemeId, PrecisionRow>
+  for (const theme of EVAL_THEMES) rows[theme.id] = { negatives: 0, falsePositives: 0 }
+  for (const sample of samples) {
+    if (!sample.fen || !Array.isArray(sample.solution) || sample.solution.length === 0) continue
+    const labels = Array.isArray(sample.lichessThemes) ? sample.lichessThemes : []
+    let themes: Set<DiagnosticThemeId>
+    try {
+      themes = detectedInPuzzle(sample.fen, sample.solution)
+    } catch {
+      continue
+    }
+    for (const theme of EVAL_THEMES) {
+      if (labels.includes(theme.angle)) continue
+      rows[theme.id].negatives += 1
+      if (themes.has(theme.id)) rows[theme.id].falsePositives += 1
+    }
+  }
+  return rows
+}
