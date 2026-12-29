@@ -5,7 +5,7 @@ import { detectedInPuzzle, EVAL_THEMES, RELIABILITY_SAMPLE_SIZES } from '../anal
 import { fetchNextPuzzle, PuzzleError } from '../data/lichessPuzzles'
 
 /** Pause entre deux demandes, pour rester raisonnable avec Lichess. */
-const PAUSE_MS = 1200
+const PAUSE_MS = 800
 
 type Row = { tested: number; detected: number }
 
@@ -26,6 +26,23 @@ type ReliabilityManifest = {
   source: 'lichess-api-puzzle-next'
   difficulty: 'normal'
   samples: ReliabilitySample[]
+}
+
+/** Compte le rappel d'un corpus déjà enregistré, sans aucun appel à Lichess. */
+function evaluateCorpus(samples: ReliabilitySample[]): { rows: Record<string, Row>; evaluated: ReliabilitySample[] } {
+  const rows: Record<string, Row> = {}
+  const evaluated: ReliabilitySample[] = []
+  for (const sample of samples) {
+    if (!sample.fen || !Array.isArray(sample.solution) || !sample.themeId) continue
+    const themes = detectedInPuzzle(sample.fen, sample.solution) as Set<string>
+    const isDetected = themes.has(sample.themeId)
+    const row = rows[sample.themeId] ?? { tested: 0, detected: 0 }
+    row.tested += 1
+    if (isDetected) row.detected += 1
+    rows[sample.themeId] = row
+    evaluated.push({ ...sample, detected: isDetected })
+  }
+  return { rows, evaluated }
 }
 
 export function Reliability() {
@@ -105,6 +122,30 @@ export function Reliability() {
 
   const cancel = () => abort.current?.abort()
 
+  const replayCorpus = async (file: File) => {
+    setRunning(true)
+    setRows({})
+    setManifest(null)
+    setMessage('')
+    try {
+      const parsed = JSON.parse(await file.text()) as ReliabilityManifest
+      if (parsed?.schemaVersion !== 1 || !Array.isArray(parsed.samples)) throw new Error('format')
+      const { rows: corpusRows, evaluated } = evaluateCorpus(parsed.samples)
+      if (evaluated.length === 0) throw new Error('vide')
+      setRows(corpusRows)
+      setSelected((current) => {
+        const ids = EVAL_THEMES.filter((theme) => corpusRows[theme.id]).map((theme) => theme.id)
+        return ids.length > 0 ? ids : current
+      })
+      setManifest({ schemaVersion: 1, createdAt: new Date().toISOString(), source: 'lichess-api-puzzle-next', difficulty: 'normal', samples: evaluated })
+      setMessage(fr ? `Corpus rejoué localement : ${evaluated.length} puzzles évalués sans aucun appel à Lichess.` : `Corpus replayed locally: ${evaluated.length} puzzles evaluated with no Lichess calls.`)
+    } catch {
+      setMessage(fr ? 'Fichier illisible : il faut l’export JSON du laboratoire (corpus complet).' : 'Unreadable file: the lab JSON export (full corpus) is required.')
+    } finally {
+      setRunning(false)
+    }
+  }
+
   const exportManifest = () => {
     if (!manifest || manifest.samples.length === 0) return
     const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' })
@@ -176,6 +217,20 @@ export function Reliability() {
             {running ? (fr ? 'Mesure en cours…' : 'Measuring…') : (fr ? 'Lancer le test' : 'Run test')}
           </button>
           {running && <button className="btn ghost" type="button" onClick={cancel}>{fr ? 'Arrêter' : 'Stop'}</button>}
+          <label className="btn ghost" style={{ cursor: running ? 'not-allowed' : 'pointer', opacity: running ? 0.5 : 1 }}>
+            {fr ? 'Rejouer un corpus (instantané)' : 'Replay a corpus (instant)'}
+            <input
+              type="file"
+              accept="application/json,.json"
+              disabled={running}
+              style={{ display: 'none' }}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) void replayCorpus(file)
+                event.target.value = ''
+              }}
+            />
+          </label>
         </div>
       </section>
 

@@ -3,7 +3,7 @@ import { Chess } from 'chess.js'
 import { themesCreatedBy, type DiagnosticThemeId } from './skillDiagnostics'
 
 /** Mats et sacrifices dépendent des données Stockfish : non mesurés ici. */
-export const RELIABILITY_SAMPLE_SIZES = [20, 50, 100] as const
+export const RELIABILITY_SAMPLE_SIZES = [10, 20, 50, 100] as const
 
 export const EVAL_THEMES: { angle: string; id: DiagnosticThemeId; fr: string; en: string }[] = [
   { angle: 'fork', id: 'fork', fr: 'Fourchette', en: 'Fork' },

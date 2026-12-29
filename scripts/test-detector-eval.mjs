@@ -21,7 +21,7 @@ try {
     assert.ok(theme.fr.trim() && theme.en.trim(), `missing bilingual label for ${theme.id}`)
     assert.ok(ids.includes(theme.id), `invalid theme id: ${theme.id}`)
   }
-  assert.deepEqual([...RELIABILITY_SAMPLE_SIZES], [20, 50, 100])
+  assert.deepEqual([...RELIABILITY_SAMPLE_SIZES], [10, 20, 50, 100])
   assert.ok(RELIABILITY_SAMPLE_SIZES.every((size) => Number.isInteger(size) && size > 0))
 
   console.log(`Reliability configuration OK: ${ids.length} themes, sample sizes ${RELIABILITY_SAMPLE_SIZES.join(', ')}`)
