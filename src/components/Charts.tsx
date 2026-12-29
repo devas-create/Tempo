@@ -1,5 +1,4 @@
 import { sparklinePath } from '../analysis/metrics'
-import type { DomainScore } from '../analysis/metrics'
 
 export function Sparkline({ values }: { values: number[] }) {
   const d = sparklinePath(values, 100, 28)
@@ -130,101 +129,6 @@ export function RatingChart({
         <span>{fmt(xLabels[0])}</span>
         <span>{fmt(xLabels[1])}</span>
         <span>{fmt(xLabels[2])}</span>
-      </div>
-    </div>
-  )
-}
-
-export function Radar({
-  domains,
-  t,
-  valueLabel,
-}: {
-  domains: DomainScore[]
-  t: (key: string) => string
-  valueLabel?: (d: DomainScore) => string
-}) {
-  // Un domaine sans observation exploitable (score null) n'a pas de point à tracer.
-  const scoredDomains = domains.filter((d): d is DomainScore & { score: number } => d.score !== null)
-  // Viewbox plus large que haute et rayon modeste : les libellés disposent de gouttières
-  // latérales (~23 % chacune) et ne sortent jamais de l'écran, même à 320 px.
-  const size = 400
-  const height = 330
-  const cx = size / 2
-  const cy = height / 2
-  const radius = 88
-  const n = scoredDomains.length
-  const angle = (i: number) => (Math.PI * 2 * i) / n - Math.PI / 2
-
-  const rings = [0.25, 0.5, 0.75, 1]
-    .map((f) => {
-      const r = radius * f
-      return (
-        'M' +
-        scoredDomains
-          .map((_, i) => `${(cx + r * Math.cos(angle(i))).toFixed(1)} ${(cy + r * Math.sin(angle(i))).toFixed(1)}`)
-          .join(' L') +
-        ' Z'
-      )
-    })
-    .join(' ')
-  const spokes = scoredDomains
-    .map((_, i) => `M${cx} ${cy} L${(cx + radius * Math.cos(angle(i))).toFixed(1)} ${(cy + radius * Math.sin(angle(i))).toFixed(1)}`)
-    .join(' ')
-  const points = scoredDomains
-    .map((d, i) => {
-      const r = (Math.max(4, d.score) / 100) * radius
-      return `${(cx + r * Math.cos(angle(i))).toFixed(1)},${(cy + r * Math.sin(angle(i))).toFixed(1)}`
-    })
-    .join(' ')
-  const dots = scoredDomains
-    .map((d, i) => {
-      const r = (Math.max(4, d.score) / 100) * radius
-      return `M${(cx + r * Math.cos(angle(i))).toFixed(1)} ${(cy + r * Math.sin(angle(i))).toFixed(1)} L${(cx + r * Math.cos(angle(i)) + 0.01).toFixed(1)} ${(cy + r * Math.sin(angle(i))).toFixed(1)}`
-    })
-    .join(' ')
-
-  return (
-    <div style={{ width: '100%', maxWidth: 560, margin: '24px auto 0' }}>
-      {/* Le ratio vit dans un enfant : un padding en % se calcule sur la largeur du parent, pas sur max-width. */}
-      <div style={{ position: 'relative', width: '100%', paddingBottom: `${(height / size) * 100}%`, height: 0 }}>
-        <svg viewBox={`0 0 ${size} ${height}`} aria-hidden="true" style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }}>
-          <path d={rings} fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1 }} />
-          <path d={spokes} fill="none" style={{ stroke: 'var(--line)', strokeWidth: 1 }} />
-          <polygon points={points} style={{ fill: 'var(--accent)', fillOpacity: 0.22, stroke: 'var(--accent)', strokeWidth: 2, strokeLinejoin: 'round' }} />
-          <path d={dots} fill="none" style={{ stroke: 'var(--accent)', strokeWidth: 9, strokeLinecap: 'round' }} />
-        </svg>
-        {scoredDomains.map((d, i) => {
-          const r = radius + 16
-          const x = cx + r * Math.cos(angle(i))
-          const y = cy + r * Math.sin(angle(i))
-          const side = x < cx - 10 ? 'left' : x > cx + 10 ? 'right' : 'middle'
-          // Les libellés de gauche finissent à l'ancre, ceux de droite commencent à l'ancre, les autres sont centrés :
-          // chacun s'étend à l'opposé du graphique, jamais au travers ni hors de l'écran.
-          const tx = side === 'left' ? '-100%' : side === 'right' ? '0' : '-50%'
-          const align = side === 'left' ? 'right' : side === 'right' ? 'left' : 'center'
-          const maxW = side === 'middle' ? 34 : Math.max(10, ((side === 'left' ? x : size - x) / size) * 100 - 1)
-          const label = valueLabel ? valueLabel(d) : String(d.score)
-          return (
-            <div
-              key={d.key}
-              style={{
-                position: 'absolute',
-                left: `${(x / size) * 100}%`,
-                top: `${(y / height) * 100}%`,
-                transform: `translate(${tx}, -50%)`,
-                width: 'max-content',
-                maxWidth: `${maxW}%`,
-                textAlign: align,
-                overflowWrap: 'break-word',
-                font: "600 clamp(10px, 3vw, 13px)/1.25 'Inter', sans-serif",
-              }}
-            >
-              <div>{t(`domain.${d.key}`)}</div>
-              {label && <div style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--muted)', fontWeight: 500 }}>{label}</div>}
-            </div>
-          )
-        })}
       </div>
     </div>
   )

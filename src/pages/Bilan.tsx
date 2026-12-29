@@ -9,7 +9,7 @@ import {
   ratingSeries,
   type DomainScore,
 } from '../analysis/metrics'
-import { Radar, RatingChart, Sparkline } from '../components/Charts'
+import { RatingChart, Sparkline } from '../components/Charts'
 import { TimeCard } from '../components/TimeCard'
 import { FocusCard } from '../components/FocusCard'
 import { getSkillTheme } from '../analysis/skillTaxonomy'
@@ -101,7 +101,6 @@ export function Bilan() {
   const tacticRows = metrics.skillDiagnostics
     .filter((item) => item.themeId !== 'hanging-piece')
     .sort((a, b) => evidenceRank[a.evidence] - evidenceRank[b.evidence] || b.missed - a.missed || b.opportunities - a.opportunities)
-  const translate = (key: string) => t(key as MsgKey)
   const focusLabel = (focus: (typeof plan)[number]) => t(`bilan.focus.${focus.cause}.label` as MsgKey)
   const focusReason = (focus: (typeof plan)[number]) => t(`bilan.focus.${focus.cause}.reason` as MsgKey)
   const moveLabel = (ply: number, san: string) => `${Math.floor(ply / 2) + 1}${ply % 2 ? '...' : '.'} ${san}`
@@ -205,7 +204,35 @@ export function Bilan() {
         </div>
       </section>
 
-      <FocusCard games={recent} lang={s.lang} />
+      <h2 className="bilan-part">{t('bilan.part.level')}</h2>
+
+      <section className="stat-row">
+        {statCards.map((c) => (
+          <div key={c.label} className="stat">
+            <span className="stat-label">{t(c.label)}</span>
+            <span className="stat-value">{c.value}</span>
+            <span className="stat-sub">{c.sub}</span>
+          </div>
+        ))}
+      </section>
+
+      <section className="card chart-card">
+        <div className="chart-head">
+          <div>
+            <h2>{t('bilan.chart.title')}</h2>
+            <span className="muted" style={{ fontSize: 14 }}>
+              {t('bilan.chart.sub')}
+            </span>
+          </div>
+        </div>
+        {series.length >= 2 ? (
+          <RatingChart series={series} peakLabel={t('bilan.chart.peak')} lang={s.lang} />
+        ) : (
+          <p className="muted" style={{ fontSize: 14, margin: 0 }}>
+            {t('bilan.chart.needMore')}
+          </p>
+        )}
+      </section>
 
       {realLevel.estimate !== null && (
         <section className="card" style={{ padding: '20px 22px' }}>
@@ -247,216 +274,55 @@ export function Bilan() {
         </section>
       )}
 
-      {styleProfile.sufficient && (
-        <section className="card" style={{ padding: '20px 22px' }}>
-          <span className="overline">{t('style.card.overline')}</span>
-          <h2 style={{ margin: '4px 0 2px', font: "700 24px/1.2 'Space Grotesk', sans-serif" }}>
-            {t('style.card.title')}
-          </h2>
-          <p className="muted" style={{ margin: '10px 0 8px', fontSize: 14 }}>
-            {t('style.card.measures')
-              .replace('{checks}', fmtPct(styleProfile.features.checkRate))
-              .replace('{captures}', fmtPct(styleProfile.features.captureRate))
-              .replace('{loss}', styleProfile.features.averageWinChanceLoss === null ? '—' : styleProfile.features.averageWinChanceLoss.toFixed(1).replace('.', ','))
-              .replace('{coverage}', `${styleProfile.engineDecisions}/${styleProfile.decisions}`)}
-          </p>
-          <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-            {t('style.card.about')}
-          </p>
-          <p className="muted" style={{ margin: '8px 0 0', fontSize: 14 }}>
-            {s.lang === 'fr'
-              ? `En position favorable (≥70 % avant ton coup) : ${styleProfile.advantageDrops}/${styleProfile.advantageDecisions} décisions ont fait perdre au moins 10 points de chances de gain. Taux moyen par partie : ${styleProfile.features.advantageDropRate === null ? '—' : Math.round(styleProfile.features.advantageDropRate * 100) + ' %'} sur ${styleProfile.advantageGames} partie(s).`
-              : `In favorable positions (≥70% before your move): ${styleProfile.advantageDrops}/${styleProfile.advantageDecisions} decisions lost at least 10 win-chance points. Average rate per game: ${styleProfile.features.advantageDropRate === null ? '—' : Math.round(styleProfile.features.advantageDropRate * 100) + '%'} across ${styleProfile.advantageGames} game(s).`}
-          </p>
-          <p className="muted" style={{ margin: '8px 0 0', fontSize: 12 }}>
-            {s.lang === 'fr'
-              ? `${styleProfile.games} parties exploitables · ${styleProfile.decisions} décisions observées. Les mesures moteur ne couvrent que ${styleProfile.engineDecisions} décisions.`
-              : `${styleProfile.games} usable games · ${styleProfile.decisions} observed decisions. Engine measures cover only ${styleProfile.engineDecisions} decisions.`}
-          </p>
-          <Link className="navlink" to="/statistiques" style={{ fontSize: 14, marginTop: 8 }}>
-            {t('statsGuide.title')}
-          </Link>
-        </section>
-      )}
+      <h2 className="bilan-part">{t('bilan.part.work')}</h2>
 
-      <section className="stat-row">
-        {statCards.map((c) => (
-          <div key={c.label} className="stat">
-            <span className="stat-label">{t(c.label)}</span>
-            <span className="stat-value">{c.value}</span>
-            <span className="stat-sub">{c.sub}</span>
-          </div>
-        ))}
-      </section>
+      <FocusCard games={recent} lang={s.lang} />
 
-      <TimeCard games={recent} lang={s.lang} />
-
-      <section className="card" aria-labelledby="analysis-coverage-title">
+      <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <h2 id="analysis-coverage-title" className="section-title">{t('bilan.coverage.title')}</h2>
-          <span className="muted" style={{ fontSize: 14 }}>{t('bilan.coverage.sub')}</span>
-        </div>
-        <div className="ranking" style={{ marginTop: 14 }}>
-          <div className="ranking-row">
-            <span className="ranking-name">{t('bilan.coverage.games')}</span>
-            <span className="mono strong">{metrics.analysisCoverage.gamesWithPlayerMoves}/{metrics.analysisCoverage.games}</span>
-            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>{t('bilan.coverage.gamesSub')}</span>
-          </div>
-          <div className="ranking-row">
-            <span className="ranking-name">{t('bilan.coverage.evaluations')}</span>
-            <span className="mono strong">{metrics.analysisCoverage.evaluatedDecisions}/{metrics.analysisCoverage.expectedDecisions}</span>
-            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
-              {t('bilan.coverage.rate').replace('{n}', fmtPct(metrics.analysisCoverage.evaluationCoverage))}
-            </span>
-          </div>
-          <div className="ranking-row">
-            <span className="ranking-name">{t('bilan.coverage.engine')}</span>
-            <span className="mono strong">{metrics.analysisCoverage.engineDecisions}</span>
-            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>{t('bilan.coverage.engineSub')}</span>
-          </div>
-          <div className="ranking-row">
-            <span className="ranking-name">{t('bilan.coverage.depth')}</span>
-            <span className="mono strong">{fmtPct(metrics.analysisCoverage.depthCoverage)}</span>
-            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
-              {t('bilan.coverage.depthSub')
-                .replace('{n}', String(metrics.analysisCoverage.decisionsWithDepth))
-                .replace('{avg}', metrics.analysisCoverage.averageDepth === null ? '—' : metrics.analysisCoverage.averageDepth.toFixed(1))
-                .replace('{min}', String(metrics.analysisCoverage.minDepth ?? '—'))
-                .replace('{max}', String(metrics.analysisCoverage.maxDepth ?? '—'))}
-            </span>
-          </div>
-          <div className="ranking-row">
-            <span className="ranking-name">{t('bilan.coverage.engineBuild')}</span>
-            <span className="mono strong">{metrics.analysisCoverage.engineKinds.wasm} WASM · {metrics.analysisCoverage.engineKinds.asm} ASM</span>
-            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
-              {t('bilan.coverage.engineBuildSub')
-                .replace('{unknown}', String(metrics.analysisCoverage.engineKinds.unknown))
-                .replace('{names}', metrics.analysisCoverage.engineNames.length
-                  ? metrics.analysisCoverage.engineNames.map((item) => `${item.name} ×${item.games}`).join(' · ')
-                  : '—')}
-            </span>
-          </div>
-          <div className="ranking-row">
-            <span className="ranking-name">{t('bilan.coverage.profile')}</span>
-            <span className="mono strong">{metrics.analysisCoverage.analysisProfiles.map((item) => `${item.id} ×${item.games}`).join(' · ') || '—'}</span>
-            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
-              {t('bilan.coverage.profileSub').replace('{unknown}', String(metrics.analysisCoverage.unknownProfileGames))}
-            </span>
-          </div>
-        </div>
-      </section>
-
-      <section className="card" aria-labelledby="decision-quality-v2-title">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <h2 id="decision-quality-v2-title" className="section-title">
-            {s.lang === 'fr' ? 'Qualité des décisions · V2' : 'Decision quality · V2'}
-          </h2>
-          <span className="muted" style={{ fontSize: 13 }}>
-            {s.lang === 'fr'
-              ? 'Mesures descriptives sur les parties récentes. Chaque partie pèse autant dans la perte moyenne ; les erreurs sont rapportées aux décisions évaluées.'
-              : 'Descriptive measures from recent games. Each game has equal weight in mean loss; errors are rates per evaluated decision.'}
+          <h2 className="section-title">{t('bilan.plan.title')}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>
+            {t('bilan.plan.sub')}
           </span>
         </div>
-        <div className="ranking" style={{ marginTop: 14 }}>
-          <div className="ranking-row">
-            <span className="ranking-name">{s.lang === 'fr' ? 'Perte moyenne de chances de gain' : 'Mean win-chance loss'}</span>
-            <span className="mono strong">
-              {metrics.decisionQuality.meanGameLossWp === null ? '—' : metrics.decisionQuality.meanGameLossWp.toFixed(1).replace('.', s.lang === 'fr' ? ',' : '.') + ' pts'}
-            </span>
-            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
-              {s.lang === 'fr' ? 'Médiane par partie : ' : 'Median per game: '}
-              {metrics.decisionQuality.medianGameLossWp === null ? '—' : metrics.decisionQuality.medianGameLossWp.toFixed(1).replace('.', s.lang === 'fr' ? ',' : '.') + ' pts'}
-              {' · '}{metrics.decisionQuality.meanGameLossWpInterval
-                ? `IC 95 % [${metrics.decisionQuality.meanGameLossWpInterval.lower.toFixed(1)} ; ${metrics.decisionQuality.meanGameLossWpInterval.upper.toFixed(1)}] · ${metrics.decisionQuality.meanGameLossWpInterval.games} ${s.lang === 'fr' ? 'parties' : 'games'}`
-                : (s.lang === 'fr' ? 'IC 95 % indisponible (< 20 parties exploitables)' : '95% CI unavailable (< 20 usable games)')}
-            </span>
-          </div>
-          <div className="ranking-row">
-            <span className="ranking-name">{s.lang === 'fr' ? 'Couverture des évaluations' : 'Evaluation coverage'}</span>
-            <span className="mono strong">{metrics.decisionQuality.evaluatedDecisions}/{metrics.decisionQuality.expectedDecisions}</span>
-            <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
-              {metrics.decisionQuality.evaluationCoverage === null ? '—' : Math.round(metrics.decisionQuality.evaluationCoverage * 100) + ' %'}
-              {' · '}{metrics.decisionQuality.gamesWithEvaluations}/{metrics.decisionQuality.games}
-              {s.lang === 'fr' ? ' parties avec évaluations' : ' games with evaluations'}
-            </span>
-          </div>
-          {([
-            ['blunders', s.lang === 'fr' ? 'Gaffes / 100 décisions' : 'Blunders / 100 decisions', metrics.decisionQuality.blunders, metrics.decisionQuality.blundersPer100Decisions, metrics.decisionQuality.blundersPer100DecisionsInterval],
-            ['mistakes', s.lang === 'fr' ? 'Erreurs / 100 décisions' : 'Mistakes / 100 decisions', metrics.decisionQuality.mistakes, metrics.decisionQuality.mistakesPer100Decisions, metrics.decisionQuality.mistakesPer100DecisionsInterval],
-            ['inaccuracies', s.lang === 'fr' ? 'Imprécisions / 100 décisions' : 'Inaccuracies / 100 decisions', metrics.decisionQuality.inaccuracies, metrics.decisionQuality.inaccuraciesPer100Decisions, metrics.decisionQuality.inaccuraciesPer100DecisionsInterval],
-          ] as const).map(([key, label, count, rate, interval]) => (
-            <div className="ranking-row" key={key}>
-              <span className="ranking-name">{label}</span>
-              <span className="mono strong">{rate === null ? '—' : rate.toFixed(1).replace('.', s.lang === 'fr' ? ',' : '.')}</span>
-              <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
-                {count} {s.lang === 'fr' ? 'observée(s)' : 'observed'}
-                {' · '}{interval
-                  ? `IC 95 % [${interval.lower.toFixed(1)} ; ${interval.upper.toFixed(1)}] · ${interval.games} ${s.lang === 'fr' ? 'parties' : 'games'}`
-                  : (s.lang === 'fr' ? 'IC 95 % indisponible (< 20 parties exploitables)' : '95% CI unavailable (< 20 usable games)')}
-              </span>
+        <div className="plan-row">
+          {plan.length === 0 ? (
+            <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+              {t('bilan.plan.none')}
+            </p>
+          ) : plan.map((d, i) => (
+            <div key={d.key} className="card plan-card">
+              <div className="plan-head">
+                <span className="overline">{t('bilan.plan.priority').replace('{n}', String(i + 1))}</span>
+                <span className="mono strong">{focusLabel(d)}</span>
+              </div>
+              <h3 className="plan-title">{t(`domain.${d.key}` as MsgKey)}</h3>
+              <p className="muted" style={{ margin: 0, fontSize: 15 }}>
+                {focusReason(d)}
+              </p>
+              {i === 0 && priorityExample && (
+                <p style={{ margin: 0, fontSize: 15 }}>
+                  {t('bilan.priority.example')
+                    .replace('{opp}', priorityExample.opponent)
+                    .replace('{move}', moveLabel(priorityExample.ply, priorityExample.san))
+                    .replace('{best}', priorityExample.bestSan ?? '—')}{' '}
+                  <Link className="navlink" to={`/parties/${encodeURIComponent(priorityExample.gameId)}`}>
+                    {t('bilan.priority.reviewMove')}
+                  </Link>
+                </p>
+              )}
+              <Link className="btn ghost block" to="/exercices" style={{ marginTop: 'auto' }}>
+                {t('bilan.plan.cta')}
+              </Link>
             </div>
           ))}
         </div>
+        <span className="muted" style={{ fontSize: 13 }}>
+          {t('bilan.plan.refresh')}
+        </span>
       </section>
 
-      <section className="split">
-        <div className="card chart-card">
-          <div className="chart-head">
-            <div>
-              <h2>{t('bilan.chart.title')}</h2>
-              <span className="muted" style={{ fontSize: 14 }}>
-                {t('bilan.chart.sub')}
-              </span>
-            </div>
-          </div>
-          {series.length >= 2 ? (
-            <RatingChart series={series} peakLabel={t('bilan.chart.peak')} lang={s.lang} />
-          ) : (
-            <p className="muted" style={{ fontSize: 14, margin: 0 }}>
-              {t('bilan.chart.needMore')}
-            </p>
-          )}
-        </div>
-        {priority && (
-          <div className="card priority-card">
-            <span className="overline">{t('bilan.priority.overline')}</span>
-            <h2 className="priority-title">{t(`domain.${priority.key}` as MsgKey)}</h2>
-            <p className="muted" style={{ margin: 0, fontSize: 15 }}>
-              {focusReason(priority)}
-            </p>
-            {priorityExample && (
-              <p style={{ margin: 0, fontSize: 15 }}>
-                {t('bilan.priority.example')
-                  .replace('{opp}', priorityExample.opponent)
-                  .replace('{move}', moveLabel(priorityExample.ply, priorityExample.san))
-                  .replace('{best}', priorityExample.bestSan ?? '—')}
-              </p>
-            )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <Link className="btn block" to="/exercices">
-                {t('bilan.priority.trainIt')}
-              </Link>
-              <Link className="navlink center" to={priorityExample ? `/parties/${encodeURIComponent(priorityExample.gameId)}` : '/parties'}>
-                {priorityExample ? t('bilan.priority.reviewMove') : t('bilan.priority.seeGame')}
-              </Link>
-            </div>
-          </div>
-        )}
-      </section>
-
-      <section className="card">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <h2 className="section-title">{t('bilan.radar.title')}</h2>
-          <span className="muted" style={{ fontSize: 14 }}>
-            {t('bilan.radar.sub')}
-          </span>
-        </div>
-        <Radar
-          domains={observedDomains}
-          t={translate}
-          valueLabel={(d) => String(d.score)}
-        />
-      </section>
+      <h2 className="bilan-part">{t('bilan.part.progress')}</h2>
 
       <section className="card">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -484,178 +350,6 @@ export function Bilan() {
             ))}
           </div>
         )}
-      </section>
-
-      <section className="card">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <h2 className="section-title">{t('bilan.skills.title')}</h2>
-          <span className="muted" style={{ fontSize: 14 }}>
-            {t('bilan.skills.sub')}
-          </span>
-        </div>
-        <p style={{ margin: '12px 0 0', fontSize: 14 }}>
-          {comparison.games >= MIN_COMPARE_GAMES
-            ? t('bilan.versus.intro').replace('{n}', String(comparison.games))
-            : t('bilan.versus.wait').replace('{n}', String(comparison.games)).replace('{min}', String(MIN_COMPARE_GAMES))}
-        </p>
-        <div className="ranking" style={{ marginTop: 14 }}>
-          {observedDomains
-            .map((d) => {
-              const width = Math.max(0, Math.min(100, d.score))
-              return (
-                <div key={d.key} className="ranking-row">
-                  <span className="ranking-name">{t(`domain.${d.key}` as MsgKey)}</span>
-                  <span className="mono strong">{d.score}<span className="muted"> / 100</span></span>
-                  <div className="ranking-bar">
-                    <div style={{ height: '100%', width: `${width}%`, background: 'var(--accent)', borderRadius: 99 }} />
-                  </div>
-                  <DomainVersus item={comparisonFor(comparison.domains, d.key)} />
-                  <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 13 }}>
-                    {t(`domainDetail.${d.key}` as MsgKey)}
-                  </span>
-                  <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
-                    {t(`bilan.skills.sample.${d.key}` as MsgKey).replace('{n}', String(d.sampleSize))} · {t(d.sampleSize < 10 ? 'bilan.skills.lowSample' : d.sampleSize < 30 ? 'bilan.skills.mediumSample' : 'bilan.skills.highSample')}
-                  </span>
-                </div>
-              )
-            })}
-        </div>
-        <p className="muted" style={{ margin: '14px 0 0', fontSize: 12 }}>
-          {t('bilan.skills.method')}
-        </p>
-        <Link className="navlink" to="/statistiques" style={{ display: 'inline-flex', marginTop: 10 }}>
-          {t('statsGuide.title')}
-        </Link>
-      </section>
-
-      <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <h2 className="section-title">{t('bilan.plan.title')}</h2>
-          <span className="muted" style={{ fontSize: 14 }}>
-            {t('bilan.plan.sub')}
-          </span>
-        </div>
-        <div className="plan-row">
-          {plan.length === 0 ? (
-            <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-              {t('bilan.plan.none')}
-            </p>
-          ) : plan.map((d, i) => (
-            <div key={d.key} className="card plan-card">
-              <div className="plan-head">
-                <span className="overline">{t('bilan.plan.priority').replace('{n}', String(i + 1))}</span>
-                <span className="mono strong">{focusLabel(d)}</span>
-              </div>
-              <h3 className="plan-title">{t(`domain.${d.key}` as MsgKey)}</h3>
-              <p className="muted" style={{ margin: 0, fontSize: 15 }}>
-                {focusReason(d)}
-              </p>
-              <Link className="btn ghost block" to="/exercices" style={{ marginTop: 'auto' }}>
-                {t('bilan.plan.cta')}
-              </Link>
-            </div>
-          ))}
-        </div>
-        <span className="muted" style={{ fontSize: 13 }}>
-          {t('bilan.plan.refresh')}
-        </span>
-      </section>
-
-      <section className="card">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <h2 className="section-title">{s.lang === 'fr' ? 'Structure de pions observée' : 'Observed pawn structure'}</h2>
-          <span className="muted" style={{ fontSize: 14 }}>
-            {s.lang === 'fr'
-              ? `Repères descriptifs sur ${pawnStructure.sampledPositions} positions échantillonnées dans ${pawnStructure.gamesObserved} parties analysées. Ils ne classent pas une structure comme bonne ou mauvaise.`
-              : `Descriptive signals from ${pawnStructure.sampledPositions} sampled positions across ${pawnStructure.gamesObserved} analyzed games. These do not label a structure as good or bad.`}
-          </span>
-        </div>
-        {pawnStructure.sampledPositions === 0 ? (
-          <p className="muted" style={{ marginBottom: 0 }}>
-            {s.lang === 'fr' ? 'Aucune position avec FEN exploitable pour le moment.' : 'No usable FEN positions yet.'}
-          </p>
-        ) : (
-          <div className="ranking" style={{ marginTop: 14 }}>
-            {[
-              {
-                key: 'doubled',
-                label: s.lang === 'fr' ? 'Pions doublés' : 'Doubled pawns',
-                games: pawnStructure.gamesWithDoubledPawns,
-                average: pawnStructure.averageDoubledFiles,
-                unit: s.lang === 'fr' ? 'file(s) en moyenne' : 'files on average',
-              },
-              {
-                key: 'isolated',
-                label: s.lang === 'fr' ? 'Pions isolés' : 'Isolated pawns',
-                games: pawnStructure.gamesWithIsolatedPawns,
-                average: pawnStructure.averageIsolatedPawns,
-                unit: s.lang === 'fr' ? 'pion(s) en moyenne' : 'pawns on average',
-              },
-              {
-                key: 'passed',
-                label: s.lang === 'fr' ? 'Pions passés' : 'Passed pawns',
-                games: pawnStructure.gamesWithPassedPawns,
-                average: pawnStructure.averagePassedPawns,
-                unit: s.lang === 'fr' ? 'pion(s) en moyenne' : 'pawns on average',
-              },
-            ].map((item) => (
-              <div key={item.key} className="ranking-row">
-                <span className="ranking-name">{item.label}</span>
-                <span className="mono strong">{item.games}/{pawnStructure.gamesObserved}</span>
-                <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
-                  {item.average === null ? '—' : item.average.toFixed(1)} {item.unit} · {s.lang === 'fr' ? 'parties avec au moins une occurrence' : 'games with at least one occurrence'}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="card tactics-card">
-        <div className="chart-head">
-          <h2 className="section-title">{t('bilan.tactics.title')}</h2>
-          <span className="muted" style={{ fontSize: 14 }}>
-            {t('bilan.tactics.sub')}
-          </span>
-        </div>
-        {tacticRows.length === 0 ? (
-          <p className="muted" style={{ margin: 0 }}>
-            {t('bilan.tactics.empty')}
-          </p>
-        ) : (
-          <ul className="tactic-list">
-            {tacticRows.map((row) => (
-              <li key={row.themeId} className="tactic-row">
-                <span className="strong tactic-name">{getSkillTheme(row.themeId)?.label[s.lang] ?? row.themeId}</span>
-                <span className="tactic-bar" aria-hidden="true">
-                  <span className="tactic-bar-found" style={{ width: `${(row.found / row.opportunities) * 100}%` }} />
-                  <span className="tactic-bar-missed" style={{ width: `${(row.missed / row.opportunities) * 100}%` }} />
-                </span>
-                <span className="mono tactic-counts">
-                  <span style={{ color: 'var(--good)' }}>{row.found} {t(row.found > 1 ? 'bilan.tactics.found.many' : 'bilan.tactics.found.one')}</span>
-                  {' · '}
-                  <span style={{ color: row.missed > 0 ? 'var(--bad)' : 'var(--muted)' }}>{row.missed} {t(row.missed > 1 ? 'bilan.tactics.missed.many' : 'bilan.tactics.missed.one')} {row.missedRate !== null ? `(${Math.round(row.missedRate * 100)} %)` : ''}</span>
-                </span>
-                <span className="muted" style={{ fontSize: 12 }}>
-                  {s.lang === 'fr'
-                    ? `Couverture : ${row.gamesObserved} partie(s) · motif observé dans ${row.gamesWithOpportunities} partie(s) · manqué dans ${row.gamesWithMisses} partie(s)`
-                    : `Coverage: ${row.gamesObserved} analyzed game(s) · pattern seen in ${row.gamesWithOpportunities} game(s) · missed in ${row.gamesWithMisses} game(s)`}
-                </span>
-                <span className={`pill tactic-pill ${row.evidence}`}>
-                  {t(row.evidence === 'recurring' ? 'bilan.tactics.recurring' : row.evidence === 'isolated' ? 'bilan.tactics.isolated' : 'bilan.tactics.ok')}
-                </span>
-                {LICHESS_ANGLE[row.themeId] && (
-                  <Link className="navlink" to={`/puzzles?theme=${LICHESS_ANGLE[row.themeId]}`}>
-                    {t('bilan.tactics.train')}
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="muted" style={{ margin: 0, fontSize: 12 }}>
-          {t('bilan.tactics.method')}
-        </p>
       </section>
 
       <section className="card prog-card">
@@ -720,6 +414,291 @@ export function Bilan() {
         </p>
       </section>
 
+      <h2 className="bilan-part">{t('bilan.part.detail')}</h2>
+
+      <section className="card">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <h2 className="section-title">{t('bilan.skills.title')}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>
+            {t('bilan.skills.sub')}
+          </span>
+        </div>
+        <p style={{ margin: '12px 0 0', fontSize: 14 }}>
+          {comparison.games >= MIN_COMPARE_GAMES
+            ? t('bilan.versus.intro').replace('{n}', String(comparison.games))
+            : t('bilan.versus.wait').replace('{n}', String(comparison.games)).replace('{min}', String(MIN_COMPARE_GAMES))}
+        </p>
+        <div className="ranking" style={{ marginTop: 14 }}>
+          {observedDomains
+            .map((d) => {
+              const width = Math.max(0, Math.min(100, d.score))
+              return (
+                <div key={d.key} className="ranking-row">
+                  <span className="ranking-name">{t(`domain.${d.key}` as MsgKey)}</span>
+                  <span className="mono strong">{d.score}<span className="muted"> / 100</span></span>
+                  <div className="ranking-bar">
+                    <div style={{ height: '100%', width: `${width}%`, background: 'var(--accent)', borderRadius: 99 }} />
+                  </div>
+                  <DomainVersus item={comparisonFor(comparison.domains, d.key)} />
+                  <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 13 }}>
+                    {t(`domainDetail.${d.key}` as MsgKey)}
+                  </span>
+                  <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                    {t(`bilan.skills.sample.${d.key}` as MsgKey).replace('{n}', String(d.sampleSize))} · {t(d.sampleSize < 10 ? 'bilan.skills.lowSample' : d.sampleSize < 30 ? 'bilan.skills.mediumSample' : 'bilan.skills.highSample')}
+                  </span>
+                </div>
+              )
+            })}
+        </div>
+        <p className="muted" style={{ margin: '14px 0 0', fontSize: 12 }}>
+          {t('bilan.skills.method')}
+        </p>
+        <Link className="navlink" to="/statistiques" style={{ display: 'inline-flex', marginTop: 10 }}>
+          {t('statsGuide.title')}
+        </Link>
+      </section>
+
+      <section className="card tactics-card">
+        <div className="chart-head">
+          <h2 className="section-title">{t('bilan.tactics.title')}</h2>
+          <span className="muted" style={{ fontSize: 14 }}>
+            {t('bilan.tactics.sub')}
+          </span>
+        </div>
+        {tacticRows.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            {t('bilan.tactics.empty')}
+          </p>
+        ) : (
+          <ul className="tactic-list">
+            {tacticRows.map((row) => (
+              <li key={row.themeId} className="tactic-row">
+                <span className="strong tactic-name">{getSkillTheme(row.themeId)?.label[s.lang] ?? row.themeId}</span>
+                <span className="tactic-bar" aria-hidden="true">
+                  <span className="tactic-bar-found" style={{ width: `${(row.found / row.opportunities) * 100}%` }} />
+                  <span className="tactic-bar-missed" style={{ width: `${(row.missed / row.opportunities) * 100}%` }} />
+                </span>
+                <span className="mono tactic-counts">
+                  <span style={{ color: 'var(--good)' }}>{row.found} {t(row.found > 1 ? 'bilan.tactics.found.many' : 'bilan.tactics.found.one')}</span>
+                  {' · '}
+                  <span style={{ color: row.missed > 0 ? 'var(--bad)' : 'var(--muted)' }}>{row.missed} {t(row.missed > 1 ? 'bilan.tactics.missed.many' : 'bilan.tactics.missed.one')} {row.missedRate !== null ? `(${Math.round(row.missedRate * 100)} %)` : ''}</span>
+                </span>
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {s.lang === 'fr'
+                    ? `Couverture : ${row.gamesObserved} partie(s) · motif observé dans ${row.gamesWithOpportunities} partie(s) · manqué dans ${row.gamesWithMisses} partie(s)`
+                    : `Coverage: ${row.gamesObserved} analyzed game(s) · pattern seen in ${row.gamesWithOpportunities} game(s) · missed in ${row.gamesWithMisses} game(s)`}
+                </span>
+                <span className={`pill tactic-pill ${row.evidence}`}>
+                  {t(row.evidence === 'recurring' ? 'bilan.tactics.recurring' : row.evidence === 'isolated' ? 'bilan.tactics.isolated' : 'bilan.tactics.ok')}
+                </span>
+                {LICHESS_ANGLE[row.themeId] && (
+                  <Link className="navlink" to={`/puzzles?theme=${LICHESS_ANGLE[row.themeId]}`}>
+                    {t('bilan.tactics.train')}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+          {t('bilan.tactics.method')}
+        </p>
+      </section>
+
+      <TimeCard games={recent} lang={s.lang} />
+
+      <details className="bilan-more">
+        <summary>{t('bilan.more')}</summary>
+        {styleProfile.sufficient && (
+          <section className="card" style={{ padding: '20px 22px' }}>
+            <span className="overline">{t('style.card.overline')}</span>
+            <h2 style={{ margin: '4px 0 2px', font: "700 24px/1.2 'Space Grotesk', sans-serif" }}>
+              {t('style.card.title')}
+            </h2>
+            <p className="muted" style={{ margin: '10px 0 8px', fontSize: 14 }}>
+              {t('style.card.measures')
+                .replace('{checks}', fmtPct(styleProfile.features.checkRate))
+                .replace('{captures}', fmtPct(styleProfile.features.captureRate))
+                .replace('{loss}', styleProfile.features.averageWinChanceLoss === null ? '—' : styleProfile.features.averageWinChanceLoss.toFixed(1).replace('.', ','))
+                .replace('{coverage}', `${styleProfile.engineDecisions}/${styleProfile.decisions}`)}
+            </p>
+            <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+              {t('style.card.about')}
+            </p>
+            <p className="muted" style={{ margin: '8px 0 0', fontSize: 14 }}>
+              {s.lang === 'fr'
+                ? `En position favorable (≥70 % avant ton coup) : ${styleProfile.advantageDrops}/${styleProfile.advantageDecisions} décisions ont fait perdre au moins 10 points de chances de gain. Taux moyen par partie : ${styleProfile.features.advantageDropRate === null ? '—' : Math.round(styleProfile.features.advantageDropRate * 100) + ' %'} sur ${styleProfile.advantageGames} partie(s).`
+                : `In favorable positions (≥70% before your move): ${styleProfile.advantageDrops}/${styleProfile.advantageDecisions} decisions lost at least 10 win-chance points. Average rate per game: ${styleProfile.features.advantageDropRate === null ? '—' : Math.round(styleProfile.features.advantageDropRate * 100) + '%'} across ${styleProfile.advantageGames} game(s).`}
+            </p>
+            <p className="muted" style={{ margin: '8px 0 0', fontSize: 12 }}>
+              {s.lang === 'fr'
+                ? `${styleProfile.games} parties exploitables · ${styleProfile.decisions} décisions observées. Les mesures moteur ne couvrent que ${styleProfile.engineDecisions} décisions.`
+                : `${styleProfile.games} usable games · ${styleProfile.decisions} observed decisions. Engine measures cover only ${styleProfile.engineDecisions} decisions.`}
+            </p>
+            <Link className="navlink" to="/statistiques" style={{ fontSize: 14, marginTop: 8 }}>
+              {t('statsGuide.title')}
+            </Link>
+          </section>
+        )}
+
+        <section className="card">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <h2 className="section-title">{s.lang === 'fr' ? 'Structure de pions observée' : 'Observed pawn structure'}</h2>
+            <span className="muted" style={{ fontSize: 14 }}>
+              {s.lang === 'fr'
+                ? `Repères descriptifs sur ${pawnStructure.sampledPositions} positions échantillonnées dans ${pawnStructure.gamesObserved} parties analysées. Ils ne classent pas une structure comme bonne ou mauvaise.`
+                : `Descriptive signals from ${pawnStructure.sampledPositions} sampled positions across ${pawnStructure.gamesObserved} analyzed games. These do not label a structure as good or bad.`}
+            </span>
+          </div>
+          {pawnStructure.sampledPositions === 0 ? (
+            <p className="muted" style={{ marginBottom: 0 }}>
+              {s.lang === 'fr' ? 'Aucune position avec FEN exploitable pour le moment.' : 'No usable FEN positions yet.'}
+            </p>
+          ) : (
+            <div className="ranking" style={{ marginTop: 14 }}>
+              {[
+                {
+                  key: 'doubled',
+                  label: s.lang === 'fr' ? 'Pions doublés' : 'Doubled pawns',
+                  games: pawnStructure.gamesWithDoubledPawns,
+                  average: pawnStructure.averageDoubledFiles,
+                  unit: s.lang === 'fr' ? 'file(s) en moyenne' : 'files on average',
+                },
+                {
+                  key: 'isolated',
+                  label: s.lang === 'fr' ? 'Pions isolés' : 'Isolated pawns',
+                  games: pawnStructure.gamesWithIsolatedPawns,
+                  average: pawnStructure.averageIsolatedPawns,
+                  unit: s.lang === 'fr' ? 'pion(s) en moyenne' : 'pawns on average',
+                },
+                {
+                  key: 'passed',
+                  label: s.lang === 'fr' ? 'Pions passés' : 'Passed pawns',
+                  games: pawnStructure.gamesWithPassedPawns,
+                  average: pawnStructure.averagePassedPawns,
+                  unit: s.lang === 'fr' ? 'pion(s) en moyenne' : 'pawns on average',
+                },
+              ].map((item) => (
+                <div key={item.key} className="ranking-row">
+                  <span className="ranking-name">{item.label}</span>
+                  <span className="mono strong">{item.games}/{pawnStructure.gamesObserved}</span>
+                  <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                    {item.average === null ? '—' : item.average.toFixed(1)} {item.unit} · {s.lang === 'fr' ? 'parties avec au moins une occurrence' : 'games with at least one occurrence'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="card" aria-labelledby="decision-quality-v2-title">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <h2 id="decision-quality-v2-title" className="section-title">
+              {s.lang === 'fr' ? 'Qualité des décisions · V2' : 'Decision quality · V2'}
+            </h2>
+            <span className="muted" style={{ fontSize: 13 }}>
+              {s.lang === 'fr'
+                ? 'Mesures descriptives sur les parties récentes. Chaque partie pèse autant dans la perte moyenne ; les erreurs sont rapportées aux décisions évaluées.'
+                : 'Descriptive measures from recent games. Each game has equal weight in mean loss; errors are rates per evaluated decision.'}
+            </span>
+          </div>
+          <div className="ranking" style={{ marginTop: 14 }}>
+            <div className="ranking-row">
+              <span className="ranking-name">{s.lang === 'fr' ? 'Perte moyenne de chances de gain' : 'Mean win-chance loss'}</span>
+              <span className="mono strong">
+                {metrics.decisionQuality.meanGameLossWp === null ? '—' : metrics.decisionQuality.meanGameLossWp.toFixed(1).replace('.', s.lang === 'fr' ? ',' : '.') + ' pts'}
+              </span>
+              <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                {s.lang === 'fr' ? 'Médiane par partie : ' : 'Median per game: '}
+                {metrics.decisionQuality.medianGameLossWp === null ? '—' : metrics.decisionQuality.medianGameLossWp.toFixed(1).replace('.', s.lang === 'fr' ? ',' : '.') + ' pts'}
+                {' · '}{metrics.decisionQuality.meanGameLossWpInterval
+                  ? `IC 95 % [${metrics.decisionQuality.meanGameLossWpInterval.lower.toFixed(1)} ; ${metrics.decisionQuality.meanGameLossWpInterval.upper.toFixed(1)}] · ${metrics.decisionQuality.meanGameLossWpInterval.games} ${s.lang === 'fr' ? 'parties' : 'games'}`
+                  : (s.lang === 'fr' ? 'IC 95 % indisponible (< 20 parties exploitables)' : '95% CI unavailable (< 20 usable games)')}
+              </span>
+            </div>
+            <div className="ranking-row">
+              <span className="ranking-name">{s.lang === 'fr' ? 'Couverture des évaluations' : 'Evaluation coverage'}</span>
+              <span className="mono strong">{metrics.decisionQuality.evaluatedDecisions}/{metrics.decisionQuality.expectedDecisions}</span>
+              <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                {metrics.decisionQuality.evaluationCoverage === null ? '—' : Math.round(metrics.decisionQuality.evaluationCoverage * 100) + ' %'}
+                {' · '}{metrics.decisionQuality.gamesWithEvaluations}/{metrics.decisionQuality.games}
+                {s.lang === 'fr' ? ' parties avec évaluations' : ' games with evaluations'}
+              </span>
+            </div>
+            {([
+              ['blunders', s.lang === 'fr' ? 'Gaffes / 100 décisions' : 'Blunders / 100 decisions', metrics.decisionQuality.blunders, metrics.decisionQuality.blundersPer100Decisions, metrics.decisionQuality.blundersPer100DecisionsInterval],
+              ['mistakes', s.lang === 'fr' ? 'Erreurs / 100 décisions' : 'Mistakes / 100 decisions', metrics.decisionQuality.mistakes, metrics.decisionQuality.mistakesPer100Decisions, metrics.decisionQuality.mistakesPer100DecisionsInterval],
+              ['inaccuracies', s.lang === 'fr' ? 'Imprécisions / 100 décisions' : 'Inaccuracies / 100 decisions', metrics.decisionQuality.inaccuracies, metrics.decisionQuality.inaccuraciesPer100Decisions, metrics.decisionQuality.inaccuraciesPer100DecisionsInterval],
+            ] as const).map(([key, label, count, rate, interval]) => (
+              <div className="ranking-row" key={key}>
+                <span className="ranking-name">{label}</span>
+                <span className="mono strong">{rate === null ? '—' : rate.toFixed(1).replace('.', s.lang === 'fr' ? ',' : '.')}</span>
+                <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                  {count} {s.lang === 'fr' ? 'observée(s)' : 'observed'}
+                  {' · '}{interval
+                    ? `IC 95 % [${interval.lower.toFixed(1)} ; ${interval.upper.toFixed(1)}] · ${interval.games} ${s.lang === 'fr' ? 'parties' : 'games'}`
+                    : (s.lang === 'fr' ? 'IC 95 % indisponible (< 20 parties exploitables)' : '95% CI unavailable (< 20 usable games)')}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="card" aria-labelledby="analysis-coverage-title">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <h2 id="analysis-coverage-title" className="section-title">{t('bilan.coverage.title')}</h2>
+            <span className="muted" style={{ fontSize: 14 }}>{t('bilan.coverage.sub')}</span>
+          </div>
+          <div className="ranking" style={{ marginTop: 14 }}>
+            <div className="ranking-row">
+              <span className="ranking-name">{t('bilan.coverage.games')}</span>
+              <span className="mono strong">{metrics.analysisCoverage.gamesWithPlayerMoves}/{metrics.analysisCoverage.games}</span>
+              <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>{t('bilan.coverage.gamesSub')}</span>
+            </div>
+            <div className="ranking-row">
+              <span className="ranking-name">{t('bilan.coverage.evaluations')}</span>
+              <span className="mono strong">{metrics.analysisCoverage.evaluatedDecisions}/{metrics.analysisCoverage.expectedDecisions}</span>
+              <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                {t('bilan.coverage.rate').replace('{n}', fmtPct(metrics.analysisCoverage.evaluationCoverage))}
+              </span>
+            </div>
+            <div className="ranking-row">
+              <span className="ranking-name">{t('bilan.coverage.engine')}</span>
+              <span className="mono strong">{metrics.analysisCoverage.engineDecisions}</span>
+              <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>{t('bilan.coverage.engineSub')}</span>
+            </div>
+            <div className="ranking-row">
+              <span className="ranking-name">{t('bilan.coverage.depth')}</span>
+              <span className="mono strong">{fmtPct(metrics.analysisCoverage.depthCoverage)}</span>
+              <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                {t('bilan.coverage.depthSub')
+                  .replace('{n}', String(metrics.analysisCoverage.decisionsWithDepth))
+                  .replace('{avg}', metrics.analysisCoverage.averageDepth === null ? '—' : metrics.analysisCoverage.averageDepth.toFixed(1))
+                  .replace('{min}', String(metrics.analysisCoverage.minDepth ?? '—'))
+                  .replace('{max}', String(metrics.analysisCoverage.maxDepth ?? '—'))}
+              </span>
+            </div>
+            <div className="ranking-row">
+              <span className="ranking-name">{t('bilan.coverage.engineBuild')}</span>
+              <span className="mono strong">{metrics.analysisCoverage.engineKinds.wasm} WASM · {metrics.analysisCoverage.engineKinds.asm} ASM</span>
+              <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                {t('bilan.coverage.engineBuildSub')
+                  .replace('{unknown}', String(metrics.analysisCoverage.engineKinds.unknown))
+                  .replace('{names}', metrics.analysisCoverage.engineNames.length
+                    ? metrics.analysisCoverage.engineNames.map((item) => `${item.name} ×${item.games}`).join(' · ')
+                    : '—')}
+              </span>
+            </div>
+            <div className="ranking-row">
+              <span className="ranking-name">{t('bilan.coverage.profile')}</span>
+              <span className="mono strong">{metrics.analysisCoverage.analysisProfiles.map((item) => `${item.id} ×${item.games}`).join(' · ') || '—'}</span>
+              <span className="muted" style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+                {t('bilan.coverage.profileSub').replace('{unknown}', String(metrics.analysisCoverage.unknownProfileGames))}
+              </span>
+            </div>
+          </div>
+        </section>
+      </details>
       </main>
   )
 }
