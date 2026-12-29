@@ -15,6 +15,9 @@ const BASE = 'r5k1/1B3ppp/8/1P6/8/8/5PPP/6K1 w - - 0 1'
 const SAFE_CAPTURE = 'r5k1/1B3ppp/8/8/8/8/5PPP/6K1 w - - 0 1'
 // Miroir des couleurs : b2a3 offre le fou en a3, capturable par a1a3.
 const MIRROR_BASE = '6k1/5ppp/8/8/1p6/8/1b3PPP/R5K1 b - - 0 1'
+// Position réelle (puzzle Lichess EziqY) : Da6f1+ (Qxf1+) attire le roi blanc
+// en f1 (Rxf1 forcé), puis Re1 mat. Attraction du roi par échec.
+const KING_LURE = '4r1k1/5pp1/q6p/8/8/2R5/2Qp1PPP/5RK1 b - - 0 33'
 
 try {
   const { detectAttractionAfterMove } = await server.ssrLoadModule('/src/analysis/tacticalAttraction.ts')
@@ -36,6 +39,11 @@ try {
   assert.ok(mirror, 'miroir : b2a3 doit être une attraction en a3')
   assert.equal(mirror.square, 'a3')
   assert.equal(mirror.punishingCapture, 'a1a3')
+
+  const kingLure = detectAttractionAfterMove(KING_LURE, 'a6f1')
+  assert.ok(kingLure, 'Qxf1+ attire le roi en f1 (forme par échec)')
+  assert.equal(kingLure.square, 'f1')
+  assert.equal(kingLure.punishingCapture, 'g1f1')
 
   // Intégration : le theme est enregistré et compté dans les diagnostics.
   assert.ok(DIAGNOSTIC_THEME_IDS.includes('attraction'))

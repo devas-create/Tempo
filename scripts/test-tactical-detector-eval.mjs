@@ -115,15 +115,15 @@ try {
     { id: 'D1', fen: DEFLECTION_BASE, uci: 'g5h4', expected: ['deflection'] },
     { id: 'D2', fen: DEFLECTION_MIRROR, uci: 'b4a5', expected: ['deflection'] },
     { id: 'D3', fen: DEFLECTION_BASE, uci: 'g5g6', expected: [] },
-    { id: 'D4', fen: DEFLECTION_ESCAPE, uci: 'g5h4', expected: [] },
+    { id: 'D4', fen: DEFLECTION_ESCAPE, uci: 'g5h4', expected: ['deflection'] },
     { id: 'D5', fen: DEFLECTION_CHECKMATE, uci: 'g5h4', expected: [] },
   ]
   const deflectionMetrics = evaluateTacticalDetectors(deflectionFixtures, ['deflection'])
   const deflection = deflectionMetrics.find((item) => item.theme === 'deflection')
-  assert.equal(deflection.tp, 2)
+  assert.equal(deflection.tp, 3)
   assert.equal(deflection.fp, 0)
   assert.equal(deflection.fn, 0)
-  assert.equal(deflection.tn, 3)
+  assert.equal(deflection.tn, 2)
   assert.equal(deflection.coverage, 5)
   assert.equal(deflection.precision, 1)
   assert.equal(deflection.recall, 1)

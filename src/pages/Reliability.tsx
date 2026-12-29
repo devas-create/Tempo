@@ -220,8 +220,13 @@ export function Reliability() {
         <h2 style={{ fontSize: 18, marginTop: 0 }}>{fr ? 'Comment lire ces résultats' : 'How to read these results'}</h2>
         <p className="muted">
           {fr
-            ? 'Ce test mesure un rappel indicatif sur des puzzles Lichess étiquetés : parmi les problèmes associés à un thème, combien Tempo reconnaît-il comme occasions manquées ? Ce n’est ni une précision globale ni un taux de faux positifs.'
-            : 'This is an indicative recall check on labelled Lichess puzzles: among puzzles associated with a theme, how many does Tempo recognise as missed opportunities? It is not overall accuracy or a false-positive rate.'}
+            ? 'Ce test mesure un rappel indicatif sur des puzzles Lichess étiquetés : parmi les problèmes associés à un thème, dans combien la solution contient-elle le motif tel que les détecteurs de Tempo le reconnaissent ? Lichess étiquette le puzzle entier, donc la solution est parcourue en entier (le motif peut être au 3e ou 4e coup). Ce n’est ni une précision globale ni un taux de faux positifs.'
+            : 'This is an indicative recall check on labelled Lichess puzzles: among puzzles associated with a theme, in how many does the solution contain the motif as Tempo’s detectors recognise it? Lichess labels the whole puzzle, so the full solution is scanned (the motif may appear on the 3rd or 4th move). It is not overall accuracy or a false-positive rate.'}
+        </p>
+        <p className="muted">
+          {fr
+            ? 'Deux limites connues. Les thèmes géométriques (fourchette, clouage, enfilade, échec double, promotion) se prêtent bien à la comparaison. Les coups silencieux et les déviations de Lichess décrivent souvent des rôles dans une combinaison (zugzwang, échec qui dévie le roi dans un mat forcé) : sans moteur, Tempo ne reconnaît que les formes géométriques pures, et ces scores restent volontairement bas.'
+            : 'Two known limits. Geometric themes (fork, pin, skewer, double check, promotion) compare well. Lichess quiet moves and deflections often describe a role inside a combination (zugzwang, a check that deflects the king in a forced mate): without an engine, Tempo only recognises pure geometric forms, and those scores stay low on purpose.'}
         </p>
         <p className="muted">
           {fr
