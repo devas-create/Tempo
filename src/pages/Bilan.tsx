@@ -9,6 +9,7 @@ import {
   ratingSeries,
   type DomainScore,
 } from '../analysis/metrics'
+import { UNCERTAIN_THEMES } from '../analysis/skillDiagnostics'
 import { RatingChart, Sparkline } from '../components/Charts'
 import { TimeCard } from '../components/TimeCard'
 import { FocusCard } from '../components/FocusCard'
@@ -489,7 +490,7 @@ export function Bilan() {
                     : `Coverage: ${row.gamesObserved} analyzed game(s) · pattern seen in ${row.gamesWithOpportunities} game(s) · missed in ${row.gamesWithMisses} game(s)`}
                 </span>
                 <span className={`pill tactic-pill ${row.evidence}`}>
-                  {t(row.evidence === 'recurring' ? 'bilan.tactics.recurring' : row.evidence === 'isolated' ? 'bilan.tactics.isolated' : 'bilan.tactics.ok')}
+                  {t(UNCERTAIN_THEMES.has(row.themeId) ? 'bilan.tactics.uncertain' : row.evidence === 'recurring' ? 'bilan.tactics.recurring' : row.evidence === 'isolated' ? 'bilan.tactics.isolated' : 'bilan.tactics.ok')}
                 </span>
                 {LICHESS_ANGLE[row.themeId] && (
                   <Link className="navlink" to={`/puzzles?theme=${LICHESS_ANGLE[row.themeId]}`}>

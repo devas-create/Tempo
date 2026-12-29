@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { detectSkillDiagnostics, missedPositions, type SkillDiagnostic } from '../analysis/skillDiagnostics'
+import { detectSkillDiagnostics, missedPositions, UNCERTAIN_THEMES, type SkillDiagnostic } from '../analysis/skillDiagnostics'
 import { getSkillTheme } from '../analysis/skillTaxonomy'
 import { LICHESS_ANGLE, PUZZLE_THEMES } from '../analysis/puzzleSelection'
 import type { AnalyzedGame } from '../data/games'
@@ -12,7 +12,7 @@ const MIN_MISSED = 2
 export function pickFocus(diagnostics: SkillDiagnostic[]): SkillDiagnostic | undefined {
   const rank = (d: SkillDiagnostic) => (d.evidence === 'recurring' ? 1 : 0)
   return diagnostics
-    .filter((d) => d.missed >= MIN_MISSED)
+    .filter((d) => d.missed >= MIN_MISSED && !UNCERTAIN_THEMES.has(d.themeId))
     .sort((a, b) => rank(b) - rank(a) || b.missed - a.missed || (b.missedRate ?? 0) - (a.missedRate ?? 0))[0]
 }
 

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { UNCERTAIN_THEMES } from '../analysis/skillDiagnostics'
 import { Link } from 'react-router-dom'
 import { useSettings } from '../SettingsProvider'
 import { biggestLeak, buildThemeBoard, ERROR_DROP, type GroupKey, type SituationRow } from '../analysis/themeBoard'
@@ -14,7 +15,7 @@ const TEXT = {
     weak: 'Point faible', strong: 'Point fort', normal: 'Comme tes adversaires', unknown: 'Pas assez de recul', expected: 'attendu : {ref}',
     errors: '{errors} erreurs sur {moves} coups', see: 'Revoir des positions', against: 'contre', move: 'coup',
     families: 'Par famille de jeu', familyDetail: '{found} occasions bien jouées · {missed} manquées · {games} parties · {themes} motifs suivis', familyHelp: 'Ces compteurs regroupent uniquement les motifs actuellement détectés. Un coup peut compter dans plusieurs motifs ; une famille absente n’est pas encore mesurée.',
-    motifs: 'Détail des motifs détectés', motifsHelp: 'Indications : la détection ne voit pas tout et peut se tromper.',
+    uncertain: 'nom incertain', motifs: 'Détail des motifs détectés', motifsHelp: 'Indications : la détection ne voit pas tout et peut se tromper.',
     help: `Erreur sérieuse : au moins ${ERROR_DROP} points de chances de gain perdus. « Attendu » : le taux de tes adversaires dans la même situation, ramené à ton niveau.`,
     groups: { endgame: 'Finales', toFind: 'Quand le meilleur coup est…', position: 'Selon la position' } as Record<GroupKey, string>,
     keys: {
@@ -31,7 +32,7 @@ const TEXT = {
     weak: 'Weak point', strong: 'Strong point', normal: 'Like your opponents', unknown: 'Not enough data', expected: 'expected: {ref}',
     errors: '{errors} errors in {moves} moves', see: 'Review positions', against: 'vs', move: 'move',
     families: 'By skill family', familyDetail: '{found} opportunities played well · {missed} missed · {games} games · {themes} tracked motifs', familyHelp: 'These counts include only motifs currently detected. One move may count in multiple motifs; a missing family is not measured yet.',
-    motifs: 'Detected motif details', motifsHelp: 'Indications only: detection does not see everything and can be wrong.',
+    uncertain: 'label uncertain', motifs: 'Detected motif details', motifsHelp: 'Indications only: detection does not see everything and can be wrong.',
     help: `Serious error: at least ${ERROR_DROP} points of winning chances lost. “Expected”: your opponents’ rate in the same situation, scaled to your level.`,
     groups: { endgame: 'Endgames', toFind: 'When the best move is…', position: 'By position' } as Record<GroupKey, string>,
     keys: {
@@ -136,7 +137,7 @@ export function ThemeBoard({ games }: { games: AnalyzedGame[] }) {
               {board.motifs.map((motif) => (
                 <div key={motif.id} style={{ borderTop: '1px solid var(--line)', padding: '8px 0' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                    <b>{getSkillTheme(motif.id)?.label[s.lang] ?? motif.id}</b>
+                    <b>{getSkillTheme(motif.id)?.label[s.lang] ?? motif.id}{UNCERTAIN_THEMES.has(motif.id) && <span className="muted" style={{ fontWeight: 400, fontSize: 13 }}> · {tx.uncertain}</span>}</b>
                     <span className="mono">{motif.found} / {motif.found + motif.missed}</span>
                   </div>
                   {motif.examples.length > 0 && (

@@ -41,12 +41,12 @@ try {
 
   // Intégration : le theme est enregistré et compté dans les diagnostics.
   assert.ok(DIAGNOSTIC_THEME_IDS.includes('trapped-piece'))
-  const game = (fen, uci) => ({
+  const game = (fen, uci, bestPv) => ({
     id: `g-${uci}`, opponent: 'test', color: 'white',
     result: 'win', date: '2026-01-01', url: '', timeClass: 'rapid', errors: [],
-    moves: [{ ply: 0, san: 'move', beforeCp: 0, afterCp: 0, fen, bestUci: uci, playedUci: uci }],
+    moves: [{ ply: 0, san: 'move', beforeCp: 0, afterCp: 0, fen, bestUci: uci, bestPv, playedUci: uci }],
   })
-  const diagnostics = detectSkillDiagnostics([game(BASE, 'c1f4'), game(ALREADY_TRAPPED, 'h2h3')])
+  const diagnostics = detectSkillDiagnostics([game(BASE, 'c1f4', ['c1f4', 'f7f6', 'b7a8q', 'g8f7']), game(ALREADY_TRAPPED, 'h2h3')])
   const theme = diagnostics.find((item) => item.themeId === 'trapped-piece')
   assert.ok(theme, 'le theme trapped-piece doit apparaître dans les diagnostics')
   assert.equal(theme.found, 1, 'seul le coup qui crée le piège doit compter comme trouvé')

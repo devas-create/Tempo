@@ -22,7 +22,7 @@ try {
   // Position de fourchette (comme dans test-tactical) : la meilleure suite c3-d5
   // crée la fourchette ; le coup joué a1-b1 ne la crée pas.
   const fen = '8/4q3/1k6/8/8/2N5/8/K7 w - - 0 1'
-  const makeGame = (id, date, playedUci, bestPv = ['c3d5', 'b6a6'], bestUci = 'c3d5') => ({
+  const makeGame = (id, date, playedUci, bestPv = ['c3d5', 'b6a6', 'd5e7'], bestUci = 'c3d5') => ({
     id,
     opponent: 'test',
     color: 'white',

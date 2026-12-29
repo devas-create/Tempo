@@ -1,4 +1,4 @@
-import type { SkillDiagnostic, DiagnosticThemeId } from './skillDiagnostics'
+import { UNCERTAIN_THEMES, type SkillDiagnostic, type DiagnosticThemeId } from './skillDiagnostics'
 
 export type RecommendationConfidence = 'recurring' | 'early-signal'
 
@@ -85,7 +85,7 @@ export function buildTrainingRecommendations(
   diagnostics: SkillDiagnostic[],
 ): TrainingRecommendation[] {
   return diagnostics
-    .filter((item) => item.missed > 0 && item.evidence !== 'insufficient')
+    .filter((item) => item.missed > 0 && item.evidence !== 'insufficient' && !UNCERTAIN_THEMES.has(item.themeId))
     .map((item): TrainingRecommendation => {
       const copy = themeCopy[item.themeId]
       const recurring = item.evidence === 'recurring'
