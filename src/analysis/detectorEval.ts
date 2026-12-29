@@ -1,6 +1,6 @@
 // Mesure de fiabilité : les détecteurs reconnaissent-ils le motif des puzzles Lichess étiquetés ?
 import { Chess } from 'chess.js'
-import { detectSkillDiagnostics, type DiagnosticThemeId } from './skillDiagnostics'
+import { themesCreatedBy, type DiagnosticThemeId } from './skillDiagnostics'
 
 /** Mats et sacrifices dépendent des données Stockfish : non mesurés ici. */
 export const RELIABILITY_SAMPLE_SIZES = [20, 50, 100] as const
@@ -18,20 +18,28 @@ export const EVAL_THEMES: { angle: string; id: DiagnosticThemeId; fr: string; en
   { angle: 'deflection', id: 'deflection', fr: 'Déviation', en: 'Deflection' },
 ]
 
-/** Motifs que Tempo compterait « manqués » si le joueur ratait la solution de ce puzzle. */
+/**
+ * Thèmes détectés dans la solution d'un puzzle Lichess. Lichess étiquette le puzzle
+ * entier : le motif caractéristique peut se situer à n'importe quel coup du camp qui
+ * résout (pas seulement le premier). On rejoue donc la solution et on cherche le thème
+ * sur chaque coup de ce camp. La solution forcée d'un puzzle validé par Lichess sert
+ * de preuve : la preuve causale par bilan matériel (motifProven, conçue pour des
+ * variantes de moteur en parties réelles, souvent tronquées) ne s'applique pas ici.
+ */
 export function detectedInPuzzle(fen: string, solution: string[]): Set<DiagnosticThemeId> {
+  const themes = new Set<DiagnosticThemeId>()
   const position = new Chess(fen)
-  const other = position.moves({ verbose: true }).find((m) => m.from + m.to + (m.promotion ?? '') !== solution[0])
-  if (!other) return new Set()
-  const color = position.turn() === 'w' ? 'white' : 'black'
-  const sign = color === 'white' ? 1 : -1
-  // Occasion manquée simulée : un autre coup est joué et l'avantage disparaît.
-  const result = detectSkillDiagnostics([{
-    id: 'eval', opponent: '', color, result: 'loss', date: '2026-01-01', url: '', timeClass: 'rapid', errors: [],
-    moves: [{
-      ply: 0, san: other.san, fen, playedUci: other.from + other.to + (other.promotion ?? ''),
-      bestUci: solution[0], bestPv: solution, beforeCp: 500 * sign, afterCp: -500 * sign,
-    }],
-  }])
-  return new Set(result.filter((item) => item.missed > 0).map((item) => item.themeId))
+  for (let index = 0; index < solution.length; index += 1) {
+    const uci = solution[index]
+    if (index % 2 === 0) {
+      for (const id of themesCreatedBy(position.fen(), uci)) themes.add(id)
+    }
+    try {
+      const move = position.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined })
+      if (!move) break
+    } catch {
+      break
+    }
+  }
+  return themes
 }
