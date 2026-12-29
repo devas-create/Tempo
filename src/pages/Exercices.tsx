@@ -327,7 +327,7 @@ function build(): Exercise[] {
   // les positions qui ont coûté le plus cher sont proposées en premier.
   const recommendations = buildTrainingRecommendations(detectSkillDiagnostics(games))
   // Le profil peut prioriser les exercices liés à une faiblesse persistante, sans écarter les autres.
-  const profilePriority = new Map(buildPlayerProfile(games).trainingFocus.map((item, index) => [item.key, index] as const))
+  const profilePriority = new Map(buildPlayerProfile(games).trainingFocus.filter((item) => item.kind !== 'maintain').map((item, index) => [item.key, index] as const))
   // Les priorités pédagogiques combinent les signaux des parties et les réussites autonomes.
   // Une faiblesse récurrente reste prioritaire ; les résultats d'exercices n'agissent qu'après trois essais.
   const trainingProgress = summarizeTrainingProgress()

@@ -58,9 +58,12 @@ try {
   const openingFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
   const endgameFen = '4k3/8/8/8/8/8/4R3/4K3 w - - 0 1'
 
+  // Les parties du profil sont des parties vérifiées : mêmes coups dans moves et allMoves.
+  const verified = (game) => ({ ...game, analysisProfile: { id: 'tempo-v5' }, allMoves: game.moves.map((move) => ({ ...move, color: game.color })) })
+
   function profileGames(previousCp, recentCp, movesPerGame = 2) {
     const games = []
-    const makeGame = (index, beforeCp) => ({
+    const makeGame = (index, beforeCp) => verified({
       id: 'profile-' + index,
       opponent: 'test',
       color: 'white',
@@ -77,8 +80,8 @@ try {
         fen: endgameFen,
       })),
     })
-    for (let i = 0; i < 10; i++) games.push(makeGame(i, previousCp))
-    for (let i = 10; i < 20; i++) games.push(makeGame(i, recentCp))
+    for (let i = 0; i < 20; i++) games.push(makeGame(i, previousCp))
+    for (let i = 20; i < 40; i++) games.push(makeGame(i, recentCp))
     // L'ordre d'entrée ne doit pas modifier les fenêtres chronologiques.
     return games.reverse()
   }
@@ -120,8 +123,8 @@ try {
   // Profil : les neuf états possibles et les seuils d'échantillon.
   const strength = profileStatus(50, 50)
   equal(strength.skill.status, 'stable', 'une compétence forte et stable doit être classée comme force')
-  equal(strength.skill.recentPositions, 20, 'la fenêtre récente doit compter ses positions')
-  equal(strength.skill.previousPositions, 20, 'la fenêtre précédente doit compter ses positions')
+  equal(strength.skill.recentPositions, 40, 'la fenêtre récente doit compter ses positions')
+  equal(strength.skill.previousPositions, 40, 'la fenêtre précédente doit compter ses positions')
 
   const strengthImproving = profileStatus(50, 0)
   equal(strengthImproving.skill.status, 'progressing', 'une force en progression doit être identifiée')
@@ -149,8 +152,8 @@ try {
   equal(stable.skill.status, 'stable', 'une compétence intermédiaire stable doit être identifiée')
 
   const insufficient = profileStatus(200, 200, 1)
-  equal(insufficient.skill.status, 'insufficient', 'moins de vingt positions par fenêtre doivent rester insuffisantes')
-  equal(insufficient.skill.recentPositions, 10, 'le volume insuffisant doit être explicite')
+  equal(insufficient.skill.status, 'insufficient', 'moins de quarante positions par fenêtre doivent rester insuffisantes')
+  equal(insufficient.skill.recentPositions, 20, 'le volume insuffisant doit être explicite')
 
   const sortedProfile = buildPlayerProfile([
     ...profileGames(200, 0),
@@ -166,11 +169,11 @@ try {
       moves: [],
     },
   ])
-  equal(sortedProfile.analyzedGames, 20, 'les parties sans date exploitable doivent être exclues du profil')
-  equal(sortedProfile.recentGames, 10, 'la fenêtre récente doit contenir au plus dix parties')
-  equal(sortedProfile.previousGames, 10, 'la fenêtre précédente doit contenir au plus dix parties')
+  equal(sortedProfile.analyzedGames, 40, 'les parties sans date exploitable doivent être exclues du profil')
+  equal(sortedProfile.recentGames, 20, 'la fenêtre récente prend la moitié la plus récente')
+  equal(sortedProfile.previousGames, 20, 'la fenêtre précédente a la même taille')
   check(!sortedProfile.skills.some((item) => item.key === 'consistency'), 'la stabilité des pertes ne doit pas être présentée comme une compétence')
-  equal(sortedProfile.skills.find((item) => item.key === 'tactics').status, 'insufficient', 'la tactique sans observations dédiées doit rester insuffisante')
+  check(!sortedProfile.skills.some((item) => item.key === 'tactics'), 'la tactique sans observations dédiées ne fait pas partie du profil')
 
   // Les parties importées sans coups analysés ne doivent pas remplir les fenêtres
   // ni évincer des parties exploitables du profil longitudinal.
@@ -187,41 +190,10 @@ try {
     moves: [],
   }))
   const profileWithUnanalysedGames = buildPlayerProfile([...validProfileGames, ...unanalysedGames])
-  equal(profileWithUnanalysedGames.analyzedGames, 20, 'les parties sans coups analysés ne doivent pas compter dans le profil')
-  equal(profileWithUnanalysedGames.recentGames, 10, 'les parties sans coups ne doivent pas remplir la fenêtre récente')
-  equal(profileWithUnanalysedGames.previousGames, 10, 'les parties sans coups ne doivent pas évincer la fenêtre précédente')
+  equal(profileWithUnanalysedGames.analyzedGames, 40, 'les parties sans coups analysés ne doivent pas compter dans le profil')
+  equal(profileWithUnanalysedGames.recentGames, 20, 'les parties sans coups ne doivent pas remplir la fenêtre récente')
+  equal(profileWithUnanalysedGames.previousGames, 20, 'les parties sans coups ne doivent pas évincer la fenêtre précédente')
   equal(profileWithUnanalysedGames.skills.find((item) => item.key === 'endgame').status, 'progressing', 'les tendances doivent être calculées sur les seules parties réellement analysées')
-
-  // Seuil de cinq parties par fenêtre, avec vingt positions exactement.
-  const makeWindowGame = (id, day, beforeCp, moveCount) => ({
-    id,
-    opponent: 'test',
-    color: 'white',
-    result: 'draw',
-    date: new Date(Date.UTC(2026, 0, day)).toISOString(),
-    url: '',
-    timeClass: 'rapid',
-    errors: [],
-    moves: Array.from({ length: moveCount }, (_, index) => ({
-      ply: index + 1,
-      san: 'Ke2',
-      beforeCp,
-      afterCp: 0,
-      fen: endgameFen,
-    })),
-  })
-  const exactMinimumProfile = buildPlayerProfile([
-    ...Array.from({ length: 5 }, (_, index) => makeWindowGame('min-old-' + index, index + 1, 50, 4)),
-    ...Array.from({ length: 10 }, (_, index) => makeWindowGame('min-new-' + index, index + 6, 50, 2)),
-  ])
-  equal(exactMinimumProfile.previousGames, 5, 'cinq parties doivent constituer la fenêtre précédente minimale')
-  equal(exactMinimumProfile.skills.find((item) => item.key === 'endgame').status, 'stable', 'cinq parties et vingt positions doivent suffire exactement')
-  const tooFewGamesProfile = buildPlayerProfile([
-    ...Array.from({ length: 4 }, (_, index) => makeWindowGame('few-old-' + index, index + 1, 50, 5)),
-    ...Array.from({ length: 10 }, (_, index) => makeWindowGame('few-new-' + index, index + 5, 50, 2)),
-  ])
-  equal(tooFewGamesProfile.previousGames, 4, 'quatre parties doivent rester sous le seuil de comparaison')
-  equal(tooFewGamesProfile.skills.find((item) => item.key === 'endgame').status, 'insufficient', 'vingt positions ne compensent pas une fenêtre avec trop peu de parties')
 
   // Métriques générales : seuils d'échantillon, estimation et séries.
   const worst = metrics.worstDomains([

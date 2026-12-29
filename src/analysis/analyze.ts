@@ -67,6 +67,12 @@ export function isRefinedBothSides(game: AnalyzedGame): boolean {
   return game.analysisProfile?.id === REFINED_PROFILE.id && Boolean(game.allMoves?.length)
 }
 
+/** Tes coups douteux ont été revérifiés en profondeur : deux périodes ainsi analysées sont comparables. */
+export function isPlayerVerified(game: AnalyzedGame): boolean {
+  return (game.analysisProfile?.id === REFINED_PROFILE.id || game.analysisProfile?.id === PLAYER_ONLY_REFINE_ID)
+    && Boolean(game.allMoves?.length)
+}
+
 /** Analyse rapide terminée, mais pas encore affinée pour les deux camps. */
 export function needsRefine(game: AnalyzedGame): boolean {
   return (game.analysisProfile?.id === ANALYSIS_PROFILE.id || game.analysisProfile?.id === PLAYER_ONLY_REFINE_ID)
