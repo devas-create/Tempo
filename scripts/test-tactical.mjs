@@ -417,6 +417,24 @@ try {
   equal(pins.exploitsPin(pinned, 'e1e2'), false, 'un coup sans rapport n’exploite rien')
   equal(pins.exploitsPin(pinned, 'b5c6'), false, 'la pièce qui cloue ne compte pas comme exploitation')
 
+  // Prendre la pièce clouée elle-même, pas une prise quelconque à côté du clouage.
+  const pinnedAndLoose = '4k3/7p/2n5/1B1Q4/8/8/8/4K2R w K - 0 1'
+  equal(pins.capturesPinnedPiece(pinnedAndLoose, 'd5c6'), true, 'prendre la pièce clouée compte')
+  equal(pins.capturesPinnedPiece(pinnedAndLoose, 'h1h7'), false, 'une prise sans rapport avec le clouage ne compte pas')
+
+  // Un mat qui ne tient que par le clouage : le pion e2, cloué par la dame e7, ne peut pas
+  // prendre le cavalier qui donne mat (position de puzzle validée).
+  equal(pins.mateReliesOnPin('r1b1kb1r/pp1pqNpp/5n2/2p5/2Pn4/2NP2P1/PP2PP1P/R1BQKB1R b KQkq - 0 7', 'd4f3'), true,
+    'un mat rendu possible par la pièce clouée exploite le clouage')
+  equal(pins.mateReliesOnPin('6k1/5ppp/8/8/8/8/8/4R2K w - - 0 1', 'e1e8'), false,
+    'un mat sans clouage en place ne repose sur aucun clouage')
+
+  // Un échec livré sur une case que la pièce clouée pourrait prendre exploite le clouage.
+  equal(pins.checkUsesPin('3n1rk1/5pp1/4p3/3pP1Q1/3P2N1/4P3/1p5P/2q2RK1 w - - 2 33', 'g4f6'), true,
+    'l’échec que la pièce clouée ne peut pas prendre exploite le clouage')
+  equal(pins.checkUsesPin('4k3/8/8/8/8/8/8/4K2R w K - 0 1', 'h1h8'), false,
+    'un échec sans pièce clouée qui pourrait répondre n’exploite rien')
+
   console.log(`Tactical regression checks: ${checks} assertions passed`)
 } finally {
   await server.close()
