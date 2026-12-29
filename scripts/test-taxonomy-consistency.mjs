@@ -41,6 +41,11 @@ try {
   }
 
   // Les themes récents doivent être enregistrés partout où il faut.
+  const { LICHESS_ANGLE, themeForAngle } = await server.ssrLoadModule('/src/analysis/puzzleSelection.ts')
+  for (const [theme, angle] of [['attraction', 'attraction'], ['quiet-move', 'quietMove'], ['trapped-piece', 'trappedPiece']]) {
+    assert.equal(LICHESS_ANGLE[theme], angle, `${theme} doit être relié à son angle Lichess`)
+    assert.equal(themeForAngle(angle), theme, `${angle} doit retrouver le thème Tempo`)
+  }
   for (const id of ['trapped-piece', 'overload', 'quiet-move', 'deflection']) {
     assert.ok(DIAGNOSTIC_THEME_IDS.includes(id), `${id} doit être dans les diagnostics`)
     assert.ok(taxonomyIds.has(id), `${id} doit être dans la taxonomie`)
