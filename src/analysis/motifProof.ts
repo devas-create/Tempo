@@ -88,12 +88,22 @@ export function motifProven(fen: string, pv: string[] | undefined, index: number
     const at = position.fen()
     const move = pv[index]
     switch (theme) {
-      // Le mat, la promotion et l'échec double se suffisent : le gain ou le mat est la preuve.
+      // Le gain global de la variante ne suffit pas à prouver un motif :
+      // vérifier que le coup à cet index réalise bien la promotion ou le double échec.
       case 'mate':
         return line.mated !== null
-      case 'promotion':
-      case 'double-check':
-        return true
+      case 'promotion': {
+        const played = playUci(at, move)
+        return Boolean(played?.moved.promotion)
+      }
+      case 'double-check': {
+        const played = playUci(at, move)
+        if (!played || !played.after.isCheck()) return false
+        const enemyKing = played.after.board().flat().find(
+          (piece) => piece?.type === 'k' && piece.color !== me,
+        )
+        return Boolean(enemyKing && played.after.attackers(enemyKing.square, me).length >= 2)
+      }
       case 'attraction': {
         // La pièce offerte doit être prise, puis celui qui l'a prise doit tomber (ou être maté).
         const offered = move.slice(2, 4)
