@@ -25,6 +25,9 @@ export const LICHESS_ANGLE: Record<string, string> = {
   mate: 'mate',
   'hanging-piece': 'hangingPiece',
   deflection: 'deflection',
+  attraction: 'attraction',
+  'quiet-move': 'quietMove',
+  'trapped-piece': 'trappedPiece',
 }
 
 /** Thèmes proposés au choix libre (identifiants Lichess). */
