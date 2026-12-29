@@ -149,7 +149,7 @@ try {
   assert.equal(precision.fork.falsePositives, 0, 'aucune fourchette dans la position calme')
   assert.equal(precision.promotion.negatives, 2, 'seuls les puzzles étiquetés promotion sont exclus des négatifs de promotion')
   assert.equal(precision.promotion.falsePositives, 0)
-  assert.equal(precision['quiet-move'].negatives, 3)
+  assert.equal(precision['quiet-move'].negatives, 4)
   assert.equal(precision['quiet-move'].falsePositives, 0, 'une marche royale calme ne crée aucune menace')
   console.log('precision eval: all assertions passed')
 } finally {
