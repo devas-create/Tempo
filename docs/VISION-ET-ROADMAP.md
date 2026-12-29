@@ -192,3 +192,20 @@ Les sections 8 et 9 sont des archives. L'état courant et les priorités actuali
 - Les pilotes `/fiabilite-tactique` et `/fiabilite-finales` existent. Le corpus de finales est encore vide et aucune mesure terrain représentative n'est disponible sans annotations indépendantes ; un réviseur unique ne permet pas de conclure un consensus.
 - Le déploiement GitHub Pages est configuré et les PR comme les push sur `main` passent par la CI. La maintenance des dépendances reste un chantier séparé.
 - Prochaines priorités : constituer un corpus annoté de parties réelles avec revue indépendante ou arbitrage, actualiser la documentation d'utilisation, puis traiter séparément la maintenance des dépendances et la lisibilité du code.
+
+## 11. État de travail au 29 décembre 2026
+
+- La répétition espacée est passée à FSRS (ts-fsrs, MIT) après une comparaison en ombre sur les historiques réels d'entraînement (`FSRS-COMPARISON.md`) ; l'ancien scheduler à intervalles fixes reste disponible en CI pour la comparaison. Aucune migration de données : les cartes sont reconstruites en rejouant l'historique append-only des essais.
+- Les statistiques sont passées à la qualité de décision (métriques V2, `metrics-v2-spec.md`) : intervalles d'incertitude par clusters de parties, segments reliés aux parties sources, points tournants détectés.
+- Les motifs tactiques ne sont comptés que si la variante du moteur montre qu'ils aboutissent, avec régression de causalité et échantillons de fiabilité reproductibles.
+- Les explications de coups n'affirment que ce qui est prouvé sur la position (fichier ouvert, avant-poste, paire de fous, pion passé, structure de pions) : la phase P3 « explications liées aux preuves » est livrée.
+- L'analyse en arrière-plan affine les coups suspects après l'import, les routes sont chargées à la demande, ESLint est en CI et la stack est à jour (React 19, Vite 6, TypeScript 5.9).
+- Les ouvertures reconnaissent les transpositions par position, le catalogue ECO complet fonctionne hors ligne et le répertoire personnel gère les branches.
+- Le Bilan compare les scores aux adversaires, n'annonce un progrès, un recul ou une priorité que s'ils sont nets, et s'ouvre sur une synthèse allégée.
+- Les trois labos de fiabilité (`/fiabilite`, `/fiabilite-finales`, `/fiabilite-tactique`) sont documentés dans le README ; leurs annotations restent locales à l'appareil.
+- Reste à faire, dans l'ordre :
+  1. Constituer un corpus annoté de parties réelles avec revue indépendante ou arbitrage : le labo d'annotation existe, le corpus est encore vide — c'est la condition pour valider la déviation et l'attraction, et les diagnostics de finales, sur des parties réelles plutôt que sur des problèmes Lichess.
+  2. Importer les parties Lichess et l'import PGN direct (aujourd'hui seules les parties Chess.com sont importables), pour élargir l'entonnoir sans toucher au socle de mesures.
+  3. Bots : adapter la difficulté en cours de partie (alléger la pression si le joueur est dépassé, la renforcer s'il s'en sort) — la sortie de théorie aux ouvertures reste prévue plus tard, par conception.
+  4. Actualiser la documentation d'utilisation et ajouter un index des docs (18 documents, sans table des matières).
+  5. Découvrabilité produit : la promesse (mesure du transfert, honnêteté des mesures, local et gratuit) n'apparaît nulle part en première page.
