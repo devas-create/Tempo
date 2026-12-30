@@ -81,6 +81,11 @@ public/engine/          moteur Stockfish
 - Les exercices « voir les menaces » ne retiennent que les positions où une pièce importante est attaquée, sans défense, et capturable légalement. Les positions ambiguës ou où le joueur est déjà en échec sont écartées : c'est un détecteur conservateur, pas une analyse complète de toutes les menaces stratégiques.
 - Les données restent sur l'appareil et le navigateur utilisés : pas de synchronisation entre appareils (elle demandera des comptes et un serveur, plus tard).
 
+## Documentation
+
+- [Index de la documentation](docs/README.md)
+- [Vision et feuille de route](docs/VISION-ET-ROADMAP.md)
+
 ## Licence
 
 Code applicatif : libre. Moteur Stockfish : [GPL](https://github.com/nmrugg/stockfish.js) — les fichiers dans `public/engine/` (paquet npm `stockfish` 19.0.2, licence dans `public/engine/Copying.txt`) en relèvent.
