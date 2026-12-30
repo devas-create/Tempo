@@ -41,8 +41,8 @@ export class StockfishEngine {
     const base = new URL(import.meta.env.BASE_URL, window.location.href).href
     const w =
       kind === 'wasm'
-        ? new Worker(`${base}engine/stockfish.js#${base}engine/stockfish.wasm`)
-        : new Worker(`${base}engine/stockfish.asm.js`)
+        ? new Worker(`${base}engine/stockfish-19-lite-single.js`)
+        : new Worker(`${base}engine/stockfish-19-asm.js`)
     w.onmessage = (e: MessageEvent) => {
       const data: unknown = e.data
       const line =
