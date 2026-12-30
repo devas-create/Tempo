@@ -64,6 +64,7 @@ export function Home() {
             <li>✓ {t('home.b1')}</li>
             <li>✓ {t('home.b3')}</li>
             <li>✓ {t('home.b4')}</li>
+            <li>✓ {t('home.b5')}</li>
           </ul>
         </div>
         <div className="demo-card card">
