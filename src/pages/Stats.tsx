@@ -221,9 +221,12 @@ export function Stats() {
   const outcomes: Outcome[] = ['win', 'draw', 'loss']
 
   return (
-    <main className="page" style={{ maxWidth: 900 }}>
-      <h1 style={{ fontSize: 36 }}>{tx.title}</h1>
-      <p className="muted">{tx.sub}</p>
+    <main className="page stats-page" style={{ maxWidth: 1120 }}>
+      <header style={{ marginBottom: 26 }}>
+        <p className="muted" style={{ margin: '0 0 7px', fontSize: 12, fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase' }}>TEMPO · PERFORMANCE</p>
+        <h1 style={{ fontSize: 'clamp(30px, 5vw, 42px)', lineHeight: 1.08, margin: '0 0 9px', letterSpacing: '-0.035em' }}>{tx.title}</h1>
+        <p className="muted" style={{ margin: 0, maxWidth: 620 }}>{tx.sub}</p>
+      </header>
 
       {!s.pseudo && <p>{tx.noPseudo} <Link to="/import">{tx.import}</Link></p>}
       {s.pseudo && !facts && !failed && <p role="status">{tx.loading.replace('{n}', String(progress.done)).replace('{total}', String(progress.total || '…'))}</p>}
@@ -247,8 +250,20 @@ export function Stats() {
           </div>
           {stats.total.games === 0 ? <p>{tx.empty}</p> : (
             <>
-              <p><b className="mono">{stats.total.games}</b> {tx.games} · {tx.score} <b className="mono">{pct(stats.total.score)}</b> · {tx.expected} <b className="mono">{pct(stats.total.expected)}</b></p>
-              <p className="muted" style={{ fontSize: 14 }}>{tx.expectedHelp} {tx.small}</p>
+              <section aria-label={tx.title} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12, margin: '22px 0 14px' }}>
+                {[
+                  { label: tx.games, value: stats.total.games.toLocaleString(s.lang === 'fr' ? 'fr-FR' : 'en-GB'), note: s.lang === 'fr' ? 'Dans la sélection' : 'In this selection' },
+                  { label: tx.score, value: pct(stats.total.score), note: s.lang === 'fr' ? 'Résultat réel' : 'Actual result' },
+                  { label: tx.expected, value: pct(stats.total.expected), note: s.lang === 'fr' ? 'Selon les classements' : 'Based on ratings' },
+                ].map((metric) => (
+                  <div key={metric.label} className="card" style={{ padding: '17px 19px', minWidth: 0, border: '1px solid var(--line)', background: 'var(--surface)' }}>
+                    <p className="muted" style={{ margin: '0 0 10px', fontSize: 12, fontWeight: 600, letterSpacing: '0.035em' }}>{metric.label}</p>
+                    <p className="mono" style={{ margin: 0, fontSize: 27, lineHeight: 1.1, fontWeight: 750, letterSpacing: '-0.04em' }}>{metric.value}</p>
+                    <p className="muted" style={{ margin: '8px 0 0', fontSize: 12 }}>{metric.note}</p>
+                  </div>
+                ))}
+              </section>
+              <p className="muted" style={{ fontSize: 13, lineHeight: 1.55, margin: '0 0 20px' }}>{tx.expectedHelp} {tx.small}</p>
               <section className="card" style={{ padding: 20 }}>
                 <h2 style={{ fontSize: 18, marginTop: 0 }}>{tx.summary}</h2>
                 {findings.length === 0 && <p>{tx.nothing}</p>}
