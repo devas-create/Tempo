@@ -2,8 +2,11 @@ import { UNCERTAIN_THEMES, type SkillDiagnostic, type DiagnosticThemeId } from '
 
 export type RecommendationConfidence = 'recurring' | 'early-signal'
 
+/** Thème de recommandation : un thème diagnostiqué, ou la forme exercice d'une zone morte validée par le moteur. */
+export type RecommendationThemeId = DiagnosticThemeId | 'quiet-win'
+
 export interface TrainingRecommendation {
-  themeId: DiagnosticThemeId
+  themeId: RecommendationThemeId
   title: string
   reason: string
   practiceGoal: string
