@@ -6,7 +6,7 @@ App d'entraînement aux échecs : entre ton pseudo Chess.com, Stockfish analyse 
 
 - React 19 + TypeScript + Vite
 - react-router-dom 7 (routing en mode hash, pas de serveur requis)
-- Moteur : Stockfish.js (WebAssembly, avec repli asm.js), tournant dans un Web Worker
+- Moteur : Stockfish 19 allégé via Stockfish.js (WebAssembly mono-thread, avec repli asm.js), tournant dans un Web Worker
 - chess.js (règles, PGN) + react-chessboard (échiquier)
 - Stockage local, sans serveur : réglages dans `localStorage` (`tempo.settings` : langue fr/en, thème auto/clair/sombre, ton du coach, classement visé, pseudo, thème d'échiquier) ; parties analysées et progression d'entraînement dans IndexedDB, avec migration automatique depuis `localStorage` et repli sur `localStorage` si IndexedDB est indisponible
 - Déploiement : GitHub Pages (workflow `deploy.yml`, déclenché par les push sur `main`), PWA avec service worker (réseau d'abord, cache en secours)
@@ -83,4 +83,4 @@ public/engine/          moteur Stockfish
 
 ## Licence
 
-Code applicatif : libre. Moteur Stockfish : [GPL](https://github.com/nmrugg/stockfish.js) — les fichiers dans `public/engine/` en relèvent.
+Code applicatif : libre. Moteur Stockfish : [GPL](https://github.com/nmrugg/stockfish.js) — les fichiers dans `public/engine/` (paquet npm `stockfish` 19.0.2, licence dans `public/engine/Copying.txt`) en relèvent.

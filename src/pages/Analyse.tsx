@@ -33,6 +33,11 @@ export function Analyse() {
     () => (game ? rankMoveErrors(game.errors.filter((e) => e.fen), cps ?? [], game.color, 3) : []),
     [game, cps],
   )
+  // Toutes mes erreurs, dans l'ordre de la partie : chacune a droit à son explication.
+  const errors = useMemo(
+    () => (game ? game.errors.filter((e) => e.fen).sort((a, b) => a.ply - b.ply) : []),
+    [game],
+  )
   // « ?coup=N » ouvre directement la position demandée (liens du bilan).
   const [searchParams] = useSearchParams()
   const asked = Number(searchParams.get('coup') ?? NaN)
@@ -127,7 +132,7 @@ export function Analyse() {
   const myAcc = sideAcc(true)
   const oppAcc = sideAcc(false)
   // L'explication reste affichée quand on avance d'un coup pour voir le coup joué.
-  const cur = moments.find((m) => m.ply === pos) ?? moments.find((m) => m.ply === pos - 1)
+  const cur = errors.find((m) => m.ply === pos) ?? errors.find((m) => m.ply === pos - 1)
   const beforeMove = cur?.ply === pos
   const storedReview = cur ? game.moves?.find((move) => move.ply === cur.ply) : undefined
   // Explication riche : on a besoin de l'éval avant/après le coup (point de vue des Blancs).
@@ -215,6 +220,17 @@ export function Analyse() {
     navigate('/exercices')
   }
 
+  // Toucher la courbe ouvre ce coup ; près d'une erreur, on se cale sur elle pour l'expliquer.
+  const seekCurve = (e: React.MouseEvent<SVGSVGElement>) => {
+    const box = e.currentTarget.getBoundingClientRect()
+    if (!box.width) return
+    const i = Math.round(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * last)
+    const near = errors
+      .filter((m) => Math.abs(m.ply + 1 - i) <= 1)
+      .sort((a, b) => Math.abs(a.ply + 1 - i) - Math.abs(b.ply + 1 - i))[0]
+    setPos(near ? near.ply : i)
+  }
+
   // courbe de chances de gain
   const W = 1000
   const H = 220
@@ -298,6 +314,22 @@ export function Analyse() {
                 <span className="muted" style={{ marginLeft: 'auto' }}>−{lossPct(m)} %</span>
               </button>
             ))}
+            {errors.length > moments.length && (
+              <details>
+                <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 14, minHeight: 44, display: 'flex', alignItems: 'center' }}>
+                  {t('a.allErrors')} ({errors.length})
+                </summary>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {errors.map((m) => (
+                    <button key={m.ply} className="moment" aria-pressed={m.ply === cur?.ply} onClick={() => setPos(m.ply)}>
+                      <span className="badge" style={{ background: CAT_COLOR[m.category] }}>{t(CAT_KEY[m.category])}</span>
+                      <b className="mono">{moveLabel(m.ply, m.san)}</b>
+                      <span className="muted" style={{ marginLeft: 'auto' }}>−{lossPct(m)} %</span>
+                    </button>
+                  ))}
+                </div>
+              </details>
+            )}
           </div>
 
           {cur && (
@@ -389,13 +421,13 @@ export function Analyse() {
 
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div className="chart-head"><h2>{t('a.curve')}</h2><span className="muted" style={{ fontSize: 14 }}>{t('a.curveSub')}</span></div>
-        <svg viewBox={`0 0 ${W} ${H + 8}`} preserveAspectRatio="none" role="img" aria-label={t('a.curve')} style={{ width: '100%', height: 200, overflow: 'visible' }}>
+        <svg viewBox={`0 0 ${W} ${H + 8}`} preserveAspectRatio="none" role="img" aria-label={t('a.curve')} onClick={seekCurve} style={{ cursor: 'pointer', width: '100%', height: 200, overflow: 'visible' }}>
           {[25, 50, 75].map((v) => <line key={v} x1="0" x2={W} y1={y(v)} y2={y(v)} style={{ stroke: 'var(--line)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke', strokeDasharray: v === 50 ? undefined : '4 4' }} />)}
           <path d={`${line} L${W} ${H} L0 ${H} Z`} style={{ fill: 'var(--accent)', opacity: 0.12 }} />
           <path d={line} fill="none" style={{ stroke: 'var(--accent)', strokeWidth: 2.2, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round' }} />
           <line x1={x(pos)} x2={x(pos)} y1="0" y2={H} style={{ stroke: 'var(--ink)', strokeWidth: 1, vectorEffect: 'non-scaling-stroke', opacity: 0.4 }} />
-          {moments.map((m) => (
-            <circle key={m.ply} cx={x(m.ply)} cy={y(myWin[m.ply + 1] ?? myWin[m.ply])} r="5" fill={CAT_COLOR[m.category]} stroke="var(--surface)" strokeWidth="2" />
+          {errors.map((m) => (
+            <circle key={m.ply} cx={x(m.ply + 1)} cy={y(myWin[m.ply + 1] ?? myWin[m.ply])} r={moments.some((k) => k.ply === m.ply) ? 5 : 3.5} fill={CAT_COLOR[m.category]} stroke="var(--surface)" strokeWidth="2" />
           ))}
         </svg>
         <div className="row" style={{ gap: 14 }}>
