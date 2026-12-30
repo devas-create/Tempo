@@ -15,6 +15,16 @@ import type { DiagnosticThemeId } from './skillDiagnostics'
  * est positif (ou la variante finit par un mat).
  */
 
+const CHECKING_MOTIFS: ReadonlySet<DiagnosticThemeId> = new Set(['fork', 'skewer', 'discovered-attack'])
+
+/** Le coup d'indice `index` de la variante donne-t-il échec ? */
+function givesCheck(fen: string, pv: string[], index: number): boolean {
+  if (index >= pv.length) return false
+  const position = new Chess(fen)
+  for (const uci of pv.slice(0, index + 1)) position.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
+  return position.isCheck()
+}
+
 /** La pièce posée sur `square` avant le coup d'indice `from` est-elle prise ensuite par mon camp ? */
 function capturedLater(fen: string, pv: string[], from: number, square: string): boolean {
   const position = new Chess(fen)
@@ -109,9 +119,14 @@ export function motifProven(fen: string, pv: string[] | undefined, index: number
         const offered = move.slice(2, 4)
         const reply = pv[index + 1]
         if (!reply || reply.slice(2, 4) !== offered) return false
-        return line.mated !== null || capturedLater(fen, pv, index + 2, offered)
+        // Ou bien l'offre acceptée ouvre une suite d'échecs (roi attiré) : le gain de la variante la paie.
+        return line.mated !== null || capturedLater(fen, pv, index + 2, offered) || givesCheck(fen, pv, index + 2)
       }
       default: {
+        // Forme présente, variante gagnante et échec donné par le coup du motif : la suite est forcée,
+        // même si le matériel tombe ailleurs que sur les pièces visées. Mesuré (npm run bench) :
+        // accepter aussi tout mat, ou le clouage, ajoutait surtout de fausses alertes.
+        if (CHECKING_MOTIFS.has(theme) && playUci(at, move)?.after.isCheck()) return true
         // Une prise de la pièce clouée prouve le clouage : la variante gagnante passe par elle.
         // Une prise quelconque à côté d'un clouage ne prouve rien : trop de bruit mesuré au labo.
         if (theme === 'pin') {
