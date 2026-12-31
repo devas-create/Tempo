@@ -4,6 +4,7 @@ import { useSettings } from '../SettingsProvider'
 import { detectedInPuzzle, evaluatePrecision, EVAL_THEMES, RELIABILITY_SAMPLE_SIZES, type PrecisionRow } from '../analysis/detectorEval'
 import { fetchNextPuzzle, PuzzleError } from '../data/lichessPuzzles'
 import { buildEngineCorpus, replayEngineCorpus, summarizeEngineCorpus, type CorpusLabSummary, type EngineCorpusManifest } from '../analysis/corpusLab'
+import { corpusRunDelta, loadEngineCorpusRuns, previousEngineCorpusRun, recordEngineCorpusRun, type EngineCorpusRun } from '../data/engineCorpusHistory'
 import { loadGames } from '../data/games'
 
 /** Pause entre deux demandes, pour rester raisonnable avec Lichess. */
@@ -169,6 +170,9 @@ export function Reliability() {
   const [engineRunning, setEngineRunning] = useState(false)
   const [engineMessage, setEngineMessage] = useState('')
   const [engineProgress, setEngineProgress] = useState('')
+  // Chaque exécution du labo est une mesure conservée localement : l'historique
+  // permet de voir la progression (allumés, preuves, couverture des coups silencieux).
+  const [engineHistory, setEngineHistory] = useState<EngineCorpusRun[]>(() => loadEngineCorpusRuns())
 
   const runEngineLab = async () => {
     setEngineRunning(true)
@@ -192,10 +196,19 @@ export function Reliability() {
         return
       }
       setEngineManifest(built)
-      setEngineRows(summarizeEngineCorpus(built.samples))
-      setEngineMessage(fr
-        ? `Corpus construit : ${built.samples.length} positions depuis ${games.length} parties analysées.`
-        : `Corpus built: ${built.samples.length} positions from ${games.length} analysed games.`)
+      const summary = summarizeEngineCorpus(built.samples)
+      setEngineRows(summary)
+      try {
+        const run = await recordEngineCorpusRun(built.samples.length, summary)
+        setEngineHistory([...loadEngineCorpusRuns()])
+        setEngineMessage(fr
+          ? `Corpus construit : ${built.samples.length} positions depuis ${games.length} parties analysées. Mesure enregistrée (${new Date(run.recordedAt).toLocaleTimeString(fr ? 'fr-FR' : 'en-US')}).`
+          : `Corpus built: ${built.samples.length} positions from ${games.length} analysed games. Run recorded (${new Date(run.recordedAt).toLocaleTimeString('en-US')}).`)
+      } catch {
+        setEngineMessage(fr
+          ? `Corpus construit : ${built.samples.length} positions depuis ${games.length} parties analysées (mesure non enregistrée).`
+          : `Corpus built: ${built.samples.length} positions from ${games.length} analysed games (run not recorded).`)
+      }
     } catch {
       setEngineMessage(fr ? 'Le labo maison a échoué : données de parties illisibles.' : 'The home lab failed: unreadable game data.')
     } finally {
@@ -402,7 +415,20 @@ export function Reliability() {
           )}
           {engineProgress && <span className="muted mono">{engineProgress}</span>}
         </div>
-        {engineRows && engineManifest && engineManifest.samples.length > 0 && (
+        {engineRows && engineManifest && engineManifest.samples.length > 0 && (() => {
+          const previous = previousEngineCorpusRun(engineHistory)
+          const deltas = previous ? corpusRunDelta(engineRows, previous.summary) : {}
+          const formatDelta = (delta?: { flagged: number, proved: number, noise: number }) => {
+            if (!delta) return ''
+            const parts: string[] = []
+            const sign = (value: number) => (value > 0 ? `+${value}` : String(value))
+            if (delta.flagged !== 0) parts.push(fr ? `allumés ${sign(delta.flagged)}` : `flagged ${sign(delta.flagged)}`)
+            if (delta.proved !== 0) parts.push(fr ? `prouvés ${sign(delta.proved)}` : `proved ${sign(delta.proved)}`)
+            if (delta.noise !== 0) parts.push(fr ? `sans preuve ${sign(delta.noise)}` : `no proof ${sign(delta.noise)}`)
+            return parts.length ? ` · Δ ${parts.join(', ')} (vs ${new Date(previous!.recordedAt).toLocaleDateString(fr ? 'fr-FR' : 'en-US')})` : ''
+          }
+          const quietDelta = previous ? engineRows.engineQuietDetected - previous.summary.engineQuietDetected : 0
+          return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 12 }}>
             {EVAL_THEMES.map((theme) => {
               const row = engineRows[theme.id]
@@ -412,8 +438,8 @@ export function Reliability() {
                   <span>{theme.fr}</span>
                   <span className="mono strong">
                     {fr
-                      ? `allumé ${row.flagged} · prouvé ${row.proved} · sans preuve ${row.noise}${rate === null ? '' : ` · ${rate} %`}`
-                      : `flagged ${row.flagged} · proved ${row.proved} · no proof ${row.noise}${rate === null ? '' : ` · ${rate}%`}`}
+                      ? `allumé ${row.flagged} · prouvé ${row.proved} · sans preuve ${row.noise}${rate === null ? '' : ` · ${rate} %`}${formatDelta(deltas[theme.id])}`
+                      : `flagged ${row.flagged} · proved ${row.proved} · no proof ${row.noise}${rate === null ? '' : ` · ${rate}%`}${formatDelta(deltas[theme.id])}`}
                   </span>
                 </div>
               )
@@ -422,17 +448,31 @@ export function Reliability() {
               <span>{fr ? 'Coups silencieux gagnants (étiquette moteur)' : 'Winning quiet moves (engine label)'}</span>
               <span className="mono strong">
                 {fr
-                  ? `${engineRows.engineQuietDetected} / ${engineRows.engineQuietTotal} vus par le détecteur`
-                  : `${engineRows.engineQuietDetected} / ${engineRows.engineQuietTotal} seen by the detector`}
+                  ? `${engineRows.engineQuietDetected} / ${engineRows.engineQuietTotal} vus par le détecteur${previous && quietDelta !== 0 ? ` · Δ ${quietDelta > 0 ? '+' : ''}${quietDelta}` : ''}`
+                  : `${engineRows.engineQuietDetected} / ${engineRows.engineQuietTotal} seen by the detector${previous && quietDelta !== 0 ? ` · Δ ${quietDelta > 0 ? '+' : ''}${quietDelta}` : ''}`}
               </span>
             </div>
+            {engineHistory.length > 0 && (
+              <p className="muted mono" style={{ marginBottom: 0, fontSize: 13 }}>
+                {fr ? 'Historique du labo : ' : 'Home lab history: '}
+                {engineHistory.slice(-10).map((run) => (
+                  <span key={run.recordedAt}>
+                    {new Date(run.recordedAt).toLocaleDateString(fr ? 'fr-FR' : 'en-US')}
+                    {' · '}{run.sampleCount} {fr ? 'positions' : 'positions'}
+                    {' · '}{fr ? 'silencieux' : 'quiet'} {run.summary.engineQuietDetected}/{run.summary.engineQuietTotal}
+                    {' — '}
+                  </span>
+                ))}
+              </p>
+            )}
             <p className="muted" style={{ marginBottom: 0 }}>
               {fr
                 ? 'Limites : les analyses anciennes sans variante enregistrée sont exclues ; une preuve absente peut venir d’une variante tronquée (ce n’est pas une preuve d’absence). Le périmètre est le premier coup de la variante, comme l’occasion manquée du Bilan. Pièce enfermée et déviation n’ont pas d’étiquette moteur : seules leurs lignes « allumé / sans preuve » sont mesurées.'
                 : 'Limits: older analyses without a saved line are excluded; a missing proof may come from a truncated line (absence of proof is not proof of absence). The scope is the first move of the line, like the Bilan’s missed opportunity. Trapped piece and deflection have no engine label: only their “flagged / no proof” lines are measured.'}
             </p>
           </div>
-        )}
+          )
+        })()}
         {engineMessage && <p role="status" style={{ marginBottom: 0 }}>{engineMessage}</p>}
       </section>
 
