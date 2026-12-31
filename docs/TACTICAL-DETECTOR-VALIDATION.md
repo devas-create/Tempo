@@ -50,6 +50,16 @@ Il s'agit d'un lot **stratifié selon la prédiction**, utile pour trouver les e
 
 Les tests synthétiques vérifient l'extraction, la déduplication, l'export sans champs de prédiction, l'import du consensus et les matrices ; ils ne constituent pas une mesure terrain. Aucun résultat réel n'est disponible tant qu'un utilisateur n'a pas créé un lot à partir de ses parties et importé des annotations indépendantes.
 
+### Labo parties réelles (juge moteur)
+
+Depuis `/fiabilite`, le labo parties réelles (`corpusLab.ts`) construit un corpus depuis les parties analysées locales et juge chaque meilleur coup avec la variante Stockfish enregistrée. Pour chaque thème : **allumé** (le détecteur reconnaît le motif sur le meilleur coup), **prouvé** (la variante montre le motif aboutissant : prise, mat ou gain — le même standard que les annonces du Bilan via `motifProven`), **sans preuve** (allumé sans preuve : plafond de bruit des annonces, pas un faux positif confirmé — un clouage créé n'a pas besoin d'aboutir pour que le coup soit bon).
+
+Le périmètre est le **premier coup de la variante** : une preuve qui n'arrive que plus loin dans une variante tronquée est comptée sans preuve. Aucun champ identifiant la partie (adversaire, URL, date) n'est exporté ; seuls FEN, coups et variante sortent de l'appareil, et le rejeu d'un export est local.
+
+Une étiquette indépendante des détecteurs, **coup silencieux gagnant** (`isQuietWinningMove`), marque un meilleur coup sans prise ni échec ni promotion dont la variante gagne du matériel ou mate. Première mesure réelle sur un corpus d'un joueur (1 056 positions, 24 parties) : 103 coups silencieux gagnants, dont 9 vus par le détecteur géométrique — la zone morte mesurée, là où les puzzles Lichess n'ont rien à dire. Cette étiquette alimente la catégorie d'exercice actif `quiet-win` : positions où le meilleur coup n'a pas été joué, signal de faiblesse venant du moteur (le détecteur géométrique reste écarté des recommandations tant que sa fiabilité n'est pas prouvée). Chaque exécution du labo est conservée localement comme mesure ; l'historique affiche les deltas par thème.
+
+Limites : ce corpus mesure **un joueur** (ses ouvertures, son niveau, ses types de position) — aucune généralisation à la fiabilité générale des détecteurs ; les variantes tronquées sous-estiment les preuves ; pièce enfermée et déviation n'ont pas d'étiquette moteur (leur évaluation demande une évaluation numérique, pas de la géométrie) et restent mesurées en allumé/sans preuve seulement.
+
 ## Protocole proposé : premier pilote
 
 Commencer avec **un seul thème** : le pilote courant utilise les fourchettes pour éprouver le protocole avant d'élargir à d'autres motifs.
