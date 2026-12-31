@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Chess } from 'chess.js'
 import { useSettings } from '../SettingsProvider'
-import { loadGames, type MoveRecord } from '../data/games'
+import { loadGames } from '../data/games'
 import { Board, type Arrow } from '../components/Board'
 import { liveEvalBatch } from '../engine/shared'
 import { winPercent } from '../analysis/metrics'
@@ -12,7 +12,7 @@ import { buildTrainingRecommendations } from '../analysis/trainingRecommendation
 import { buildPlayerProfile } from '../analysis/playerProfile'
 import { rankTrainingThemes, trainingDomainForExercise } from '../analysis/trainingPlan'
 import { buildTrainingFollowUp } from '../analysis/trainingFollowUp'
-import { isQuietWinningMove } from '../analysis/corpusLab'
+import { hasValidTrainingLine, buildQuietWinExercises } from '../analysis/quietWinExercises'
 import { buildFsrsReviewQueue, exerciseReviewId, sortExercisesByDueReview } from '../analysis/spacedReview'
 import { buildRepertoire } from '../analysis/repertoire'
 import { buildWeeklyPlan } from '../analysis/weeklyPlan'
@@ -34,20 +34,6 @@ interface Exercise {
   /** Original game and half-move, used to reopen the source position. */
   sourceGameId?: string
   sourcePly?: number
-}
-
-function hasValidTrainingLine(move: MoveRecord): boolean {
-  if (!move.fen || !move.bestUci || !move.bestPv || move.bestPv.length < 2 || move.bestPv[0] !== move.bestUci) return false
-  try {
-    const position = new Chess(move.fen)
-    for (const uci of move.bestPv) {
-      if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return false
-      if (!position.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })) return false
-    }
-    return true
-  } catch {
-    return false
-  }
 }
 
 function formatOverdue(overdueMs: number, t: (key: MsgKey) => string): string {
@@ -323,51 +309,21 @@ function build(): Exercise[] {
     }
   }
 
-  // Coups silencieux gagnants : la zone morte mesurée au labo maison. Le détecteur
-  // géométrique ne voit qu'une fraction de ces coups (9/103 sur un corpus réel) ;
-  // ici l'étiquette vient de la variante Stockfish : le meilleur coup est calme et
-  // sa ligne gagne du matériel ou mate. L'exercice demande de le retrouver.
-  for (const g of games) {
-    for (const move of g.moves ?? []) {
-      if (!move.fen || !move.bestUci || !move.bestPv) continue
-      if (!hasValidTrainingLine(move)) continue
-      if (!isQuietWinningMove(move.fen, move.bestUci, move.bestPv)) continue
-      const playerBefore = g.color === 'white' ? move.beforeCp : -move.beforeCp
-      const playerAfter = g.color === 'white' ? move.afterCp : -move.afterCp
-      const realLoss = Math.max(0, playerBefore - playerAfter)
-      let playedUci = move.playedUci
-      if (!playedUci) {
-        try {
-          const played = new Chess(move.fen).move(move.san)
-          if (played) playedUci = played.from + played.to + (played.promotion ?? '')
-        } catch {
-          // Les anciennes parties peuvent contenir une notation incomplète.
-        }
-      }
-      if (!playedUci || playedUci === move.bestUci) continue
-      try {
-        const solution = new Chess(move.fen).move({
-          from: move.bestUci.slice(0, 2),
-          to: move.bestUci.slice(2, 4),
-          promotion: move.bestUci[4],
-        })
-        if (!solution) continue
-        out.push({
-          fen: move.fen,
-          best: solution.san,
-          bestUci: move.bestUci,
-          played: move.san,
-          playedUci,
-          opponent: g.opponent,
-          sourceGameId: g.id,
-          sourcePly: move.ply,
-          category: 'quiet-win',
-          loss: realLoss,
-        })
-      } catch {
-        // Une position ou un coup ancien invalide ne doit pas bloquer les autres exercices.
-      }
-    }
+  // Coups silencieux gagnants : la zone morte mesurée au labo maison, étiquette
+  // moteur (variante Stockfish), génération testée dans quietWinExercises.ts.
+  for (const item of buildQuietWinExercises(games)) {
+    out.push({
+      fen: item.fen,
+      best: item.bestSan,
+      bestUci: item.bestUci,
+      played: item.playedSan,
+      playedUci: item.playedUci,
+      opponent: item.opponent,
+      sourceGameId: item.sourceGameId,
+      sourcePly: item.sourcePly,
+      category: 'quiet-win',
+      loss: item.loss,
+    })
   }
 
   // Construire une séance à partir des faiblesses réellement observées.

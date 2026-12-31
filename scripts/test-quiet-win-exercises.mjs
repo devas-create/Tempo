@@ -23,6 +23,7 @@ try {
   const { rankTrainingThemes } = await server.ssrLoadModule('/src/analysis/trainingPlan.ts')
   const { buildTrainingRecommendations } = await server.ssrLoadModule('/src/analysis/trainingRecommendations.ts')
   const { detectSkillDiagnostics } = await server.ssrLoadModule('/src/analysis/skillDiagnostics.ts')
+  const { buildQuietWinExercises, hasValidTrainingLine } = await server.ssrLoadModule('/src/analysis/quietWinExercises.ts')
 
   // Étiquette moteur : vrai sur la fourchette silencieuse, faux sans gain ni trop tôt.
   assert.equal(isQuietWinningMove(QUIET_WIN_FEN, 'd1d5', QUIET_WIN_PV), true,
@@ -63,6 +64,25 @@ try {
   const recommendations = buildTrainingRecommendations(detectSkillDiagnostics(games))
   assert.ok(!recommendations.some((item) => item.themeId === 'quiet-move'),
     'le détecteur géométrique des coups silencieux reste hors recommandations')
+
+  // Génération d’exercices : le coup joué à côté produit un exercice, le coup
+  // correct n’en produit pas, une variante tronquée/invalide est écartée.
+  const gameWith = (moves) => [{ id: 'gq', opponent: 'test', color: 'white', result: 'win', date: '2026-01-01', url: '', timeClass: 'rapid', errors: [], moves }]
+  const move = (overrides) => ({
+    ply: 12, san: 'Qe2', beforeCp: 30, afterCp: 20, fen: QUIET_WIN_FEN,
+    bestUci: 'd1d5', bestPv: QUIET_WIN_PV, playedUci: 'd1e2', ...overrides,
+  })
+  const exercises = buildQuietWinExercises(gameWith([move({})]))
+  assert.equal(exercises.length, 1, 'le coup joué à côté devient un exercice')
+  assert.equal(exercises[0].bestSan, 'Qd5')
+  assert.equal(exercises[0].loss, 10, 'la perte évaluée est propagée')
+  assert.equal(buildQuietWinExercises(gameWith([move({ playedUci: 'd1d5', san: 'Qd5' })])).length, 0,
+    'le meilleur coup joué correctement ne fait pas d’exercice')
+  assert.equal(buildQuietWinExercises(gameWith([move({ bestPv: ['d1d5'], san: 'Qe2', playedUci: 'd1e2' })])).length, 0,
+    'une variante trop courte est écartée (ligne invalide)')
+  assert.equal(hasValidTrainingLine({ fen: QUIET_WIN_FEN, bestUci: 'd1d5', bestPv: QUIET_WIN_PV }), true)
+  assert.equal(hasValidTrainingLine({ fen: QUIET_WIN_FEN, bestUci: 'd1d5', bestPv: ['d1e2', 'e8d7'] }), false,
+    'une variante qui ne commence pas par le meilleur coup est invalide')
 
   console.log('quiet-win exercises: all assertions passed')
 } finally {
