@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Chess } from 'chess.js'
 import { useSettings } from '../SettingsProvider'
-import { loadGames, type MoveRecord } from '../data/games'
+import { loadGames } from '../data/games'
 import { Board, type Arrow } from '../components/Board'
 import { liveEvalBatch } from '../engine/shared'
 import { winPercent } from '../analysis/metrics'
@@ -12,6 +12,7 @@ import { buildTrainingRecommendations } from '../analysis/trainingRecommendation
 import { buildPlayerProfile } from '../analysis/playerProfile'
 import { rankTrainingThemes, trainingDomainForExercise } from '../analysis/trainingPlan'
 import { buildTrainingFollowUp } from '../analysis/trainingFollowUp'
+import { hasValidTrainingLine, buildQuietWinExercises } from '../analysis/quietWinExercises'
 import { buildFsrsReviewQueue, exerciseReviewId, sortExercisesByDueReview } from '../analysis/spacedReview'
 import { buildRepertoire } from '../analysis/repertoire'
 import { buildWeeklyPlan } from '../analysis/weeklyPlan'
@@ -27,26 +28,12 @@ interface Exercise {
   played: string
   playedUci: string
   opponent: string
-  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check' | 'hanging-piece' | 'conversion' | 'recovery' | 'endgame' | 'calm-position' | 'opening'
+  category: 'blunder' | 'mistake' | 'inaccuracy' | 'fork' | 'double-check' | 'hanging-piece' | 'conversion' | 'recovery' | 'endgame' | 'calm-position' | 'quiet-win' | 'opening'
   loss: number
   acceptedUcis?: string[]
   /** Original game and half-move, used to reopen the source position. */
   sourceGameId?: string
   sourcePly?: number
-}
-
-function hasValidTrainingLine(move: MoveRecord): boolean {
-  if (!move.fen || !move.bestUci || !move.bestPv || move.bestPv.length < 2 || move.bestPv[0] !== move.bestUci) return false
-  try {
-    const position = new Chess(move.fen)
-    for (const uci of move.bestPv) {
-      if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return false
-      if (!position.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })) return false
-    }
-    return true
-  } catch {
-    return false
-  }
 }
 
 function formatOverdue(overdueMs: number, t: (key: MsgKey) => string): string {
@@ -322,10 +309,44 @@ function build(): Exercise[] {
     }
   }
 
+  // Coups silencieux gagnants : la zone morte mesurée au labo maison, étiquette
+  // moteur (variante Stockfish), génération testée dans quietWinExercises.ts.
+  for (const item of buildQuietWinExercises(games)) {
+    out.push({
+      fen: item.fen,
+      best: item.bestSan,
+      bestUci: item.bestUci,
+      played: item.playedSan,
+      playedUci: item.playedUci,
+      opponent: item.opponent,
+      sourceGameId: item.sourceGameId,
+      sourcePly: item.sourcePly,
+      category: 'quiet-win',
+      loss: item.loss,
+    })
+  }
+
   // Construire une séance à partir des faiblesses réellement observées.
   // Les thèmes récurrents passent avant les signaux isolés ; à priorité égale,
   // les positions qui ont coûté le plus cher sont proposées en premier.
   const recommendations = buildTrainingRecommendations(detectSkillDiagnostics(games))
+  // Les coups silencieux gagnants constituent une faiblesse à part : le signal vient
+  // de Stockfish (coup gagnant joué à côté), pas du détecteur géométrique, volontairement
+  // écarté des recommandations tant que sa fiabilité n'est pas prouvée.
+  const quietWinMissed = out.filter((item) => item.category === 'quiet-win')
+  if (quietWinMissed.length >= 3) {
+    recommendations.push({
+      themeId: 'quiet-win',
+      title: 'Jouer les coups silencieux gagnants',
+      reason: `${quietWinMissed.length} coups silencieux gagnants validés par Stockfish, joués à côté dans tes parties.`,
+      practiceGoal: 'Après les échecs et les prises, cherche aussi le coup calme qui gagne : amélioration lente, préparation, restriction du contre-jeu.',
+      confidence: 'recurring',
+      missed: quietWinMissed.length,
+      opportunities: quietWinMissed.length,
+      gamesWithMisses: new Set(quietWinMissed.map((item) => item.sourceGameId)).size,
+      priority: 1,
+    })
+  }
   // Le profil peut prioriser les exercices liés à une faiblesse persistante, sans écarter les autres.
   const profilePriority = new Map(buildPlayerProfile(games).trainingFocus.filter((item) => item.kind !== 'maintain').map((item, index) => [item.key, index] as const))
   // Les priorités pédagogiques combinent les signaux des parties et les réussites autonomes.
@@ -377,6 +398,7 @@ const LEARNING_KEYS: Record<Exercise['category'], MsgKey> = {
   recovery: 'x.learn.recovery',
   endgame: 'x.learn.endgame',
   'calm-position': 'x.learn.calm',
+  'quiet-win': 'x.learn.quietWin',
   opening: 'x.learn.opening',
   blunder: 'x.learn.review',
   mistake: 'x.learn.review',
@@ -391,6 +413,7 @@ const THEME_KEYS: Record<string, MsgKey> = {
   recovery: 'x.theme.recovery',
   endgame: 'x.theme.endgame',
   'calm-position': 'x.theme.calm',
+  'quiet-win': 'x.theme.quietWin',
   opening: 'x.theme.opening',
   blunder: 'a.blunder',
   mistake: 'a.mistake',
@@ -731,7 +754,7 @@ export function Exercices() {
             <h3 style={{ margin: 0, font: "600 13px 'Inter', sans-serif", letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--muted)' }}>{t('x.origin')}</h3>
             <p style={{ margin: 0, fontSize: 15 }}>
               {t('x.originText').replace('{opp}', ex.opponent).replace('{n}', String(ex.fen.split(' ')[5] ?? '1'))}{' '}
-              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : ex.category === 'conversion' ? t('x.theme.conversion') : ex.category === 'recovery' ? t('x.theme.recovery') : ex.category === 'endgame' ? t('x.theme.endgame') : ex.category === 'calm-position' ? t('x.theme.calm') : ex.category === 'opening' ? t('x.theme.opening') : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
+              <span className="badge" style={{ background: ex.category === 'blunder' ? 'var(--bad)' : 'var(--warn)', marginLeft: 6, verticalAlign: 'middle' }}>{ex.category === 'fork' ? 'Fourchette à trouver' : ex.category === 'double-check' ? 'Échec double à trouver' : ex.category === 'hanging-piece' ? 'Pièce à ne pas laisser en prise' : ex.category === 'conversion' ? t('x.theme.conversion') : ex.category === 'recovery' ? t('x.theme.recovery') : ex.category === 'endgame' ? t('x.theme.endgame') : ex.category === 'calm-position' ? t('x.theme.calm') : ex.category === 'quiet-win' ? t('x.theme.quietWin') : ex.category === 'opening' ? t('x.theme.opening') : t(ex.category === 'blunder' ? 'a.blunder' : 'a.mistake')}</span>
             </p>
             {ex.sourceGameId && (
               <Link

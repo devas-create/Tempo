@@ -69,6 +69,16 @@ export type CorpusLabSummary = Record<DiagnosticThemeId, CorpusLabRow> & {
 
 const UCI_PATTERN = /^[a-h][1-8][a-h][1-8][qrbn]?$/
 
+/**
+ * Étiquette moteur « coup silencieux gagnant », partagée avec les exercices :
+ * le meilleur coup est calme (ni prise, ni échec, ni promotion) et sa variante
+ * gagne du matériel ou mate. Indépendante des détecteurs géométriques, qui ne
+ * voient qu'une fraction de ces coups (mesure labo : 9/103).
+ */
+export function isQuietWinningMove(fen: string, bestUci: string, bestPv: string[]): boolean {
+  return engineQuietLabel(fen, bestUci, bestPv)
+}
+
 /** Le meilleur coup est-il un coup silencieux gagnant ? Étiquette indépendante des détecteurs. */
 function engineQuietLabel(fen: string, bestUci: string, bestPv: string[]): boolean {
   try {
