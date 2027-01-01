@@ -12,6 +12,7 @@ import { computeTacticalRatings } from '../analysis/tacticalRating'
 import { fetchNextUnseenPuzzle, PuzzleError, type LichessPuzzle } from '../data/lichessPuzzles'
 import { loadTrainingAttempts, recordTrainingAttempt, summarizeTrainingProgress } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
+import { localSan } from '../analysis/explanationText'
 
 type Phase = 'loading' | 'playing' | 'solved' | 'solution' | 'error'
 
@@ -316,7 +317,7 @@ export function Puzzles() {
                 <p style={{ margin: 0 }}>
                   {phase === 'solved'
                     ? (mistakes.current === 0 && !hintUsed.current ? t('p.solvedClean') : t('p.solvedHelped'))
-                    : t('p.solutionLine').replace('{line}', solutionLine)}
+                    : t('p.solutionLine').replace('{line}', solutionLine.split(' ').map((san) => localSan(s.lang, san)).join(' '))}
                 </p>
                 <p className="muted" style={{ margin: 0 }}>
                   {t('p.themes').replace('{list}', puzzle.themes.map((theme) => PUZZLE_THEMES.find((item) => item.angle === theme)?.[s.lang] ?? theme).join(', '))}

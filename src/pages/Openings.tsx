@@ -4,6 +4,7 @@ import { useSettings } from '../SettingsProvider'
 import { loadGames } from '../data/games'
 import { buildOpeningReport, type OpeningReport } from '../analysis/openings'
 import { buildRepertoire } from '../analysis/repertoire'
+import { localSan } from '../analysis/explanationText'
 
 export function Openings() {
   const { s, t } = useSettings()
@@ -63,7 +64,7 @@ export function Openings() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 10, borderRadius: 9, background: 'var(--bg)', border: '1px solid var(--line)' }}>
                     <b style={{ fontSize: 13 }}>{t('op.worst')}</b>
                     <span className="muted" style={{ fontSize: 13 }}>
-                      {report.worst.san}{report.worst.bestSan ? ` — ${t('op.bestWas')} ${report.worst.bestSan}` : ''}
+                      {localSan(s.lang, report.worst.san)}{report.worst.bestSan ? ` — ${t('op.bestWas')} ${localSan(s.lang, report.worst.bestSan)}` : ''}
                     </span>
                   </div>
                 )}
@@ -90,7 +91,7 @@ export function Openings() {
           <div className="grid3">
             {repertoire.map((line) => (
               <div key={line.key} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <h3 style={{ fontSize: 16, margin: 0 }}>{line.sans.join(' ')} → {line.playedSan}</h3>
+                <h3 style={{ fontSize: 16, margin: 0 }}>{line.sans.map((san) => localSan(s.lang, san)).join(' ')} → {localSan(s.lang, line.playedSan)}</h3>
                 <span className="muted" style={{ fontSize: 14 }}>
                   {t(line.color === 'white' ? 'op.repertoire.white' : 'op.repertoire.black')} · {line.games} {t('op.games')} · <b style={{ color: 'var(--ink)' }}>{line.wins}</b> {t('op.wins')} · {line.draws} {t('op.draws')} · {line.losses} {t('op.losses')}
                 </span>

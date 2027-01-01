@@ -19,6 +19,7 @@ import { classifyDrop, type ErrorCategory } from '../chess/parse'
 import { principalVariationSan } from '../analysis/moveReview'
 import { toWhiteCp, type EngineScore } from '../engine/stockfish'
 import type { MsgKey } from '../i18n'
+import { localSan } from '../analysis/explanationText'
 
 type Difficulty = 'beginner' | 'casual' | 'club' | 'strong'
 type Personality = 'balanced' | 'aggressive' | 'solid' | 'tactical' | 'positional' | 'unpredictable'
@@ -594,8 +595,8 @@ export function Play() {
                     </b>
                     {coachLine.category && coachLine.bestSan && (
                       <span className="muted" style={{ fontSize: 13 }}>
-                        {t('bot.coach.best')} {coachLine.bestSan}
-                        {coachLine.bestPvSan && coachLine.bestPvSan.length > 1 ? ` (${coachLine.bestPvSan.slice(0, 4).join(' ')})` : ''}
+                        {t('bot.coach.best')} {localSan(s.lang, coachLine.bestSan)}
+                        {coachLine.bestPvSan && coachLine.bestPvSan.length > 1 ? ` (${coachLine.bestPvSan.slice(0, 4).map((san) => localSan(s.lang, san)).join(' ')})` : ''}
                       </span>
                     )}
                     {coachExplanation && coachExplanation.facts.length > 0 && (

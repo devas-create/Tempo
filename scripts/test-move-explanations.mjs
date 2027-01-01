@@ -35,7 +35,7 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
 {
   const fen = '6k1/5ppp/8/8/8/8/8/K2R4 w - - 0 1'
   const out = white(fen, 'Re1', 'Rd8#', 600, 0)
-  check('mat raté: mentionne Rd8#', out, (s) => s.includes('Rd8#') && s.includes('mat'))
+  check('mat raté: mentionne Td8#', out, (s) => s.includes('Td8#') && s.includes('mat'))
   check('mat raté: quantifie la baisse', out, (s) => s.includes(pct(600)) && s.includes(pct(0)))
 }
 
@@ -43,7 +43,7 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
 {
   const fen = 'k7/8/8/8/3qR3/8/8/K7 w - - 0 1'
   const out = white(fen, 'Re1', 'Rxd4', 600, -600)
-  check('prise gagnante: mentionne Rxd4 et la dame', out, (s) => s.includes('Rxd4') && s.includes('dame'))
+  check('prise gagnante: mentionne Rxd4 et la dame', out, (s) => s.includes('Txd4') && s.includes('dame'))
   check('prise gagnante: quantifie', out, (s) => s.includes(pct(600)) && s.includes(pct(-600)))
 }
 
@@ -51,7 +51,7 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
 {
   const fen = 'k7/8/8/8/1p2Rr2/8/8/K7 w - - 0 1'
   const out = white(fen, 'Rxb4', 'Rxf4', 500, 200)
-  check('mauvaise cible: compare pion et tour', out, (s) => s.includes('pion') && s.includes('Rxf4'))
+  check('mauvaise cible: compare pion et tour', out, (s) => s.includes('pion') && s.includes('Txf4'))
 }
 
 // 4. Pièce devenue sans défense (Cavalier c5 attaque Te4).
@@ -72,21 +72,21 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
 {
   const fen = 'k7/8/8/8/8/8/8/K5R1 w - - 0 1'
   const out = white(fen, 'Re1', 'Rg8+', 500, 100)
-  check('échec forcé: mentionne Rg8+', out, (s) => s.includes('Rg8+') && s.includes('échec'))
+  check('échec forcé: mentionne Rg8+', out, (s) => s.includes('Tg8+') && s.includes('échec'))
 }
 
 // 7. Fourchette ratée (cavalier attaque roi et tour).
 {
   const fen = 'r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1'
   const out = white(fen, 'Ne3', 'Nc7+', 500, 100)
-  check('fourchette: mentionne Nc7+ et les cibles', out, (s) => s.includes('Nc7+') && s.includes('fourchette') && s.includes('roi') && s.includes('tour'))
+  check('fourchette: mentionne Nc7+ et les cibles', out, (s) => s.includes('Cc7+') && s.includes('fourchette') && s.includes('roi') && s.includes('tour'))
 }
 
 // 8. Mat adverse laissé passer (back rank).
 {
   const fen = '4r1k1/5ppp/8/8/8/8/PPPP1PPP/6K1 w - - 0 1'
   const out = white(fen, 'a4', 'h3', 100, -800)
-  check('mat adverse: mentionne Re1#', out, (s) => s.includes('Re1#') && s.includes('mat'))
+  check('mat adverse: mentionne Re1#', out, (s) => s.includes('Te1#') && s.includes('mat'))
 }
 
 // 9. Mat forcé en plusieurs coups raté.
@@ -102,14 +102,14 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
     afterCp: 200,
     color: 'white',
   })
-  check('mat forcé: mentionne 3 coups', out, (s) => s.includes('mat forcé en 3') && s.includes('Qh5'))
+  check('mat forcé: mentionne 3 coups', out, (s) => s.includes('mat forcé en 3') && s.includes('Dh5'))
 }
 
 // 10. Promotion ratée.
 {
   const fen = 'k7/4P3/8/8/8/8/8/K7 w - - 0 1'
   const out = white(fen, 'Kb2', 'e8=Q', 900, 400)
-  check('promotion: mentionne e8=Q', out, (s) => s.includes('e8=Q') && s.includes('promouvoir' ) || s.includes('promouvait'))
+  check('promotion: mentionne e8=Q', out, (s) => s.includes('e8=D') && s.includes('promouvoir' ) || s.includes('promouvait'))
 }
 
 // 11. La dame tombe (attaquée par moins cher, sans défense).
@@ -137,7 +137,7 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
 {
   const fen = 'k7/8/8/8/8/8/8/K7 w - - 0 1'
   const out = white(fen, 'Kb1', 'Ka2', 100, -100)
-  check('fallback: mentionne le meilleur coup', out, (s) => s.includes('Ka2'))
+  check('fallback: mentionne le meilleur coup', out, (s) => s.includes('Ra2'))
   check('fallback: quantifie', out, (s) => s.includes('chances de gain') && s.includes(pct(100)) && s.includes(pct(-100)))
 }
 
@@ -153,7 +153,7 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
     afterCp: 200,
     color: 'black',
   })
-  check('noirs: prise gagnante Qxe4', out, (s) => s.includes('Qxe4'))
+  check('noirs: prise gagnante Qxe4', out, (s) => s.includes('Dxe4'))
   check('noirs: quantification POV noirs', out, (s) => s.includes(pct(200)) && s.includes(pct(-200)))
 }
 
@@ -183,7 +183,7 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
 {
   const fen = '4r1k1/8/8/8/6N1/2B5/6PP/4K3 w - - 0 1'
   const out = white(fen, 'Ne5', 'Ne3', 0, -200)
-  check('pièce clouée: message dédié', out, (s) => s.includes('clouée par') && s.includes('tour en e8'))
+  check('pièce clouée: message dédié', out, (s) => s.includes('cloué par') && s.includes('tour en e8'))
 }
 
 // 16. Bon coup : pion passé poussé.
@@ -229,7 +229,7 @@ const white = (fen, san, bestSan, cpBefore, cpAfter) =>
   const fen = '4r1k1/8/8/8/6N1/2B5/6PP/4K3 w - - 0 1'
   const out = explainMoveDetailed('fr', { fen, san: 'Ne5', bestSan: 'Ne3', bestUci: undefined, beforeCp: 0, afterCp: -200, color: 'white' })
   check('multi: au moins 3 messages', out.facts.length, (n) => n >= 3)
-  check('multi: contient le clouage', out.text, (s) => s.includes('clouée par'))
+  check('multi: contient le clouage', out.text, (s) => s.includes('cloué par'))
   check('multi: contexte matériel présent', out.text, (s) => s.includes('échange') || s.includes('matériel'))
 }
 
@@ -589,7 +589,7 @@ await server.close()
 {
   const base = { fen: 'k7/8/8/2n5/8/8/8/K3R3 w - - 0 1', san: 'Re4', bestSan: 'Rd1', bestUci: undefined, beforeCp: 500, afterCp: 0, color: 'white', strict: true }
   check('strict: perte non montrée, non annoncée', explainMove('fr', base), (s) => !s.includes('en danger'))
-  check('strict: perte montrée par la variante', explainMove('fr', { ...base, replyPv: ['c5e4'] }), (s) => s.includes('tour en e4'))
+  check('strict: perte montrée par la variante', explainMove('fr', { ...base, replyPv: ['c5e4'] }), (s) => s.includes('en e4, ta tour peut être prise'))
 
   const opening = { fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', san: 'd4', bestSan: 'e4', bestUci: undefined, beforeCp: 30, afterCp: -100, color: 'white', ply: 0, strict: true }
   check('strict: ni roque ni manque d’air au premier coup', explainMove('fr', opening), (s) => !s.includes('roque') && !s.includes('manque d’air'))
@@ -605,7 +605,17 @@ await server.close()
   check('pièce défendue : un échange, pas un gain', out, (s) => s.includes('échange') && s.includes('défendu'))
   check('strict : pas de conseil général', out, (s) => !s.includes('Avant'))
   const why = explainMove('fr', { fen: 'k7/8/8/8/8/5N2/8/K6B w - - 0 1', san: 'Kb1', bestSan: 'Kb2', bestUci: undefined, beforeCp: 100, afterCp: -100, color: 'white', strict: true, replyPv: ['a8b8', 'b1c1'] })
-  check('erreur sans motif : la suite est montrée', why, (s) => s.includes('L’adversaire peut répondre Kb8') && s.includes('pas de matériel'))
+  check('erreur sans motif : la suite est montrée', why, (s) => s.includes('L’adversaire peut répondre Rb8') && s.includes('pas de matériel'))
+}
+
+// La cause d'une perte : nommée seulement quand la variante du moteur la prouve.
+{
+  const why = (fen, san, replyPv) => explainMove('fr', { fen, san, bestSan: undefined, bestUci: undefined, beforeCp: 0, afterCp: -400, color: 'white', strict: true, replyPv })
+  check('cause : pièce posée en prise', why('k7/8/8/2p5/8/5N2/8/K7 w - - 0 1', 'Nd4', ['c5d4']), (s) => s.includes('La cause : en d4, ton cavalier peut être pris par le pion adverse.') && !s.includes('en danger'))
+  check('cause : défenseur retiré', why('k2r4/8/8/8/3B4/5N2/8/K7 w - - 0 1', 'Ne5', ['d8d4']), (s) => s.includes('La cause : ton cavalier quitte la défense de ton fou en d4.'))
+  check('cause : menace ignorée, accord au féminin', why('k2r4/8/8/8/3Q4/8/7P/K7 w - - 0 1', 'h3', ['d8d4']), (s) => s.includes('ta dame en d4 était déjà menacée par la tour') && s.includes('ne la met pas') && !s.includes('Ta dame est tombée'))
+  check('cause : ligne ouverte', why('k2r4/8/8/8/8/3N4/8/K2R4 w - - 0 1'.replace('K2R4', '3Q3K'), 'Nf4', ['d8d1', 'h1g2']), (s) => s.includes('tu ouvres la ligne entre la tour adverse et ta dame en d1'))
+  check('cause : un échange égal n’en est pas une', why('k7/8/4p3/3p4/4P3/8/8/K7 w - - 0 1', 'exd5', ['e6d5']), (s) => !s.includes('La cause'))
 }
 
 // Le bilan d'une suite compte la pièce prise par le coup joué.
