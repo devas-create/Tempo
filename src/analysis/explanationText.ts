@@ -138,3 +138,18 @@ export const myPiece = (lang: Lang, type: string) =>
 
 export const aPiece = (lang: Lang, type: string) =>
   lang === 'fr' ? `${PIECE_ARTICLE.fr[type as PieceType]} ${PIECE_NAMES.fr[type as PieceType]}` : `the ${PIECE_NAMES.en[type as PieceType]}`
+
+/** Accord en genre : la dame et la tour sont féminines. */
+export const agree = (type: string, masculine: string, feminine: string) =>
+  type === 'q' || type === 'r' ? feminine : masculine
+
+const FRENCH_LETTER: Record<string, string> = { K: 'R', Q: 'D', R: 'T', B: 'F', N: 'C' }
+
+/** Notation française (Cf3, Dxd5, e8=D) dans un coup ou une phrase ; en anglais, rien ne change. */
+export const localSan = (lang: Lang, text: string) =>
+  lang !== 'fr'
+    ? text
+    : text.replace(
+      /(?<![\p{L}\d])([KQRBN])(?=[a-h]?[1-8]?x?[a-h][1-8](?![\p{L}\d]))|(?<==)[QRBN]/gu,
+      (letter) => FRENCH_LETTER[letter],
+    )

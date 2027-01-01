@@ -5,6 +5,7 @@ import { useSettings } from '../SettingsProvider'
 import { biggestLeak, buildThemeBoard, ERROR_DROP, type GroupKey, type SituationRow } from '../analysis/themeBoard'
 import { getSkillTheme, skillFamilies } from '../analysis/skillTaxonomy'
 import type { AnalyzedGame } from '../data/games'
+import { localSan } from '../analysis/explanationText'
 
 const TEXT = {
   fr: {
@@ -103,7 +104,7 @@ export function ThemeBoard({ games }: { games: AnalyzedGame[] }) {
                     {row.examples.length > 0 && (
                       <details>
                         <summary style={{ fontSize: 13, cursor: 'pointer' }}>{tx.see}</summary>
-                        {row.examples.map((e) => link(e.gameId, e.ply, `${tx.against} ${e.opponent}, ${tx.move} ${Math.floor(e.ply / 2) + 1} (${e.san})`))}
+                        {row.examples.map((e) => link(e.gameId, e.ply, `${tx.against} ${e.opponent}, ${tx.move} ${Math.floor(e.ply / 2) + 1} (${localSan(s.lang, e.san)})`))}
                       </details>
                     )}
                   </div>

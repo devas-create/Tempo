@@ -19,6 +19,7 @@ import { loadTrainingAttempts, recordTrainingAttempt, summarizeTrainingProgress 
 import { takePendingExercise } from '../data/pendingExercise'
 import { ThreatTraining } from './ThreatTraining'
 import type { MsgKey } from '../i18n'
+import { localSan } from '../analysis/explanationText'
 
 interface Exercise {
   fen: string
@@ -702,9 +703,9 @@ export function Exercices() {
               </h2>
               <p style={{ margin: 0 }}>
                 {status === 'good' && t('x.goodText')}
-                {status === 'alt' && t('x.altText').replace('{move}', lastSan).replace('{best}', ex.best)}
-                {status === 'bad' && t('x.badText2').replace('{move}', lastSan).replace('{loss}', String(lostPct))}
-                {status === 'solution' && t('x.badText').replace('{best}', ex.best)}
+                {status === 'alt' && t('x.altText').replace('{move}', localSan(s.lang, lastSan)).replace('{best}', localSan(s.lang, ex.best))}
+                {status === 'bad' && t('x.badText2').replace('{move}', localSan(s.lang, lastSan)).replace('{loss}', String(lostPct))}
+                {status === 'solution' && t('x.badText').replace('{best}', localSan(s.lang, ex.best))}
               </p>
               {status === 'bad' ? (
                 <div className="tabrow">

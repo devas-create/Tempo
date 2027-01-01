@@ -25,6 +25,7 @@ import { LICHESS_ANGLE, PUZZLE_THEMES } from '../analysis/puzzleSelection'
 import { loadTrainingAttempts } from '../data/trainingProgress'
 import type { MsgKey } from '../i18n'
 import { compareDomains, comparisonFor, MIN_COMPARE_GAMES, type DomainComparison } from '../analysis/domainComparison'
+import { localSan } from '../analysis/explanationText'
 
 /** Nombre de parties les plus récentes prises en compte dans les stats. */
 const RECENT_GAMES = 50
@@ -305,8 +306,8 @@ export function Bilan() {
                 <p style={{ margin: 0, fontSize: 15 }}>
                   {t('bilan.priority.example')
                     .replace('{opp}', priorityExample.opponent)
-                    .replace('{move}', moveLabel(priorityExample.ply, priorityExample.san))
-                    .replace('{best}', priorityExample.bestSan ?? '—')}{' '}
+                    .replace('{move}', localSan(s.lang, moveLabel(priorityExample.ply, priorityExample.san)))
+                    .replace('{best}', localSan(s.lang, priorityExample.bestSan ?? '—'))}{' '}
                   <Link className="navlink" to={`/parties/${encodeURIComponent(priorityExample.gameId)}`}>
                     {t('bilan.priority.reviewMove')}
                   </Link>

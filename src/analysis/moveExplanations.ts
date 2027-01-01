@@ -65,7 +65,8 @@ import {
 // échec forcé, roque, promotion, pion passé, développement…). C'est un pilier
 // du produit : mesuré, jamais inventé. Même principe que la vision produit.
 
-import { PIECE_NAMES, MOTIF_LABELS, TIPS, targetLabel, myPiece, aPiece } from './explanationText'
+import { PIECE_NAMES, MOTIF_LABELS, TIPS, targetLabel, myPiece, aPiece, agree, localSan } from './explanationText'
+import { findErrorCause } from './errorCause'
 import type { PieceType } from './explanationText'
 import { buildExplanationContext } from './explanationContext'
 import { followLine } from './claimProof'
@@ -534,6 +535,13 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       )
     }
 
+    // Une grosse prise prouvée est la vraie raison : elle passe avant le motif qui l'accompagne.
+    if (best?.captured && !played?.captured && !onlyTrade && bestWins && PIECE_VALUE[best.captured] >= 5) {
+      const main = facts.findIndex((fact) => fact.motif === 'hanging')
+      const first = facts.findIndex((fact) => fact.motif !== 'mate' && fact.motif !== 'mateThreat')
+      if (main > first && first >= 0) facts.splice(first, 0, ...facts.splice(main, 1))
+    }
+
     // 5b. Échange égal en retard matériel : chaque échange simple rapproche l'adversaire de la victoire.
     if (!input.strict && played?.captured && PIECE_VALUE[played.captured] === PIECE_VALUE[played.piece] && materialBalancePawns(input.fen, myColor) < 0) {
       addFact(
@@ -584,15 +592,17 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
     }
 
     // 10. Pièces devenues vulnérables (ou échange perdant).
+    const cause = input.strict && played ? findErrorCause(lang, input.fen, played, reply, myColor) : null
     if (played) {
-      const vulnerable = vulnerableAfter(input.fen, played)
+      // La pièce dont la cause parle déjà n'est pas signalée une seconde fois.
+      const vulnerable = vulnerableAfter(input.fen, played).filter((item) => item.square !== cause?.square)
       if (vulnerable.length > 0 && replyLoses) {
         const movedHanging = vulnerable.some((item) => item.square === (played.to as Square))
         if (played.captured && movedHanging) {
           const item = vulnerable.find((entry) => entry.square === (played.to as Square))!
           addFact(
             lang === 'fr'
-              ? `Ton échange perd du matériel : après ${played.san}, ${myPiece(lang, item.type)} en ${item.square} sera reprise${item.attackerType ? ` par ${aPiece(lang, item.attackerType)}` : ''}.`
+              ? `Ton échange perd du matériel : après ${played.san}, ${myPiece(lang, item.type)} en ${item.square} sera ${agree(item.type, 'repris', 'reprise')}${item.attackerType ? ` par ${aPiece(lang, item.attackerType)}` : ''}.`
               : `Your trade loses material: after ${played.san}, ${myPiece(lang, item.type)} on ${item.square} will be recaptured${item.attackerType ? ` by ${aPiece(lang, item.attackerType)}` : ''}.`,
             'hanging',
           )
@@ -600,8 +610,8 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           const describe = (item: VulnerablePiece) =>
             lang === 'fr'
               ? `${myPiece(lang, item.type)} en ${item.square}` +
-                (item.attackerType ? ` (attaquée par ${aPiece(lang, item.attackerType)} en ${item.attackerSquare})` : '') +
-                (item.overworked ? ' — attaquée plus de fois qu’elle n’est défendue' : '')
+                (item.attackerType ? ` (${agree(item.type, 'attaqué', 'attaquée')} par ${aPiece(lang, item.attackerType)} en ${item.attackerSquare})` : '') +
+                (item.overworked ? ` — ${agree(item.type, 'attaqué plus de fois qu’il n’est défendu', 'attaquée plus de fois qu’elle n’est défendue')}` : '')
               : `${myPiece(lang, item.type)} on ${item.square}` +
                 (item.attackerType ? ` (attacked by ${aPiece(lang, item.attackerType)} on ${item.attackerSquare})` : '') +
                 (item.overworked ? ' — attacked more times than it is defended' : '')
@@ -633,7 +643,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
         const targets = over.targets.map((item) => `${aPiece(lang, item.type)} en ${item.square}`)
         addFact(
           lang === 'fr'
-            ? `${myPiece(lang, over.type)[0].toUpperCase() + myPiece(lang, over.type).slice(1)} en ${over.square} défend à la fois ${targets.join(' et ')}, toutes deux attaquées : elle est surchargée, un des deux tombera.`
+            ? `${myPiece(lang, over.type)[0].toUpperCase() + myPiece(lang, over.type).slice(1)} en ${over.square} défend à la fois ${targets.join(' et ')}, ${over.targets.every((item) => item.type === 'q' || item.type === 'r') ? 'toutes deux attaquées' : 'tous deux attaqués'} : ${agree(over.type, 'il est surchargé', 'elle est surchargée')}, un des deux tombera.`
             : `${myPiece(lang, over.type)[0].toUpperCase() + myPiece(lang, over.type).slice(1)} on ${over.square} defends both ${targets.join(' and ')}, both attacked: it is overloaded, one of them will fall.`,
           'overload',
         )
@@ -656,7 +666,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       if (trapped && (loose || reply.moves.some((move) => move.color === myColor && move.captured && move.to === trapped.square))) {
         addFact(
           lang === 'fr'
-            ? `${aPiece(lang, trapped.type)[0].toUpperCase() + aPiece(lang, trapped.type).slice(1)} adverse en ${trapped.square} est prisonnier : toutes ses cases de fuite restent contrôlées — attaque-le ou ignore-le, il ne peut plus bouger sans se perdre.`
+            ? `${aPiece(lang, trapped.type)[0].toUpperCase() + aPiece(lang, trapped.type).slice(1)} adverse en ${trapped.square} est ${agree(trapped.type, 'prisonnier', 'prisonnière')} : toutes ses cases de fuite restent contrôlées — ${agree(trapped.type, 'attaque-le ou ignore-le, il', 'attaque-la ou ignore-la, elle')} ne peut plus bouger sans se perdre.`
             : `The enemy ${PIECE_NAMES.en[trapped.type as PieceType]} on ${trapped.square} is trapped: every escape square stays covered — attack it or ignore it, it can no longer move without being lost.`,
           'trappedPiece',
         )
@@ -692,7 +702,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       if (settler) {
         addFact(
           lang === 'fr'
-            ? `${aPiece(lang, settler.type)[0].toUpperCase() + aPiece(lang, settler.type).slice(1)} adverse s'est installé en ${settler.square} : aucun de tes pions ne pourra le chasser — échange-le ou attaque-le avec une pièce.`
+            ? `${aPiece(lang, settler.type)[0].toUpperCase() + aPiece(lang, settler.type).slice(1)} adverse s'est ${agree(settler.type, 'installé', 'installée')} en ${settler.square} : aucun de tes pions ne pourra ${agree(settler.type, 'le', 'la')} chasser — ${agree(settler.type, 'échange-le ou attaque-le', 'échange-la ou attaque-la')} avec une pièce.`
             : `The enemy ${PIECE_NAMES.en[settler.type as PieceType]} has settled on ${settler.square}: none of your pawns can ever chase it away — trade it off or attack it with a piece.`,
           'outpost',
         )
@@ -706,7 +716,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       if (movedPinned) {
         addFact(
           lang === 'fr'
-            ? `${myPiece(lang, movedPinned.type)[0].toUpperCase() + myPiece(lang, movedPinned.type).slice(1)} en ${movedPinned.square} est maintenant clouée par ${aPiece(lang, movedPinned.byType)} en ${movedPinned.bySquare} : elle ne peut plus bouger sans exposer ton roi.`
+            ? `${myPiece(lang, movedPinned.type)[0].toUpperCase() + myPiece(lang, movedPinned.type).slice(1)} en ${movedPinned.square} est maintenant ${agree(movedPinned.type, 'cloué', 'clouée')} par ${aPiece(lang, movedPinned.byType)} en ${movedPinned.bySquare} : ${agree(movedPinned.type, 'il', 'elle')} ne peut plus bouger sans exposer ton roi.`
             : `${myPiece(lang, movedPinned.type)[0].toUpperCase() + myPiece(lang, movedPinned.type).slice(1)} on ${movedPinned.square} is now pinned by ${aPiece(lang, movedPinned.byType)} on ${movedPinned.bySquare}: it can no longer move without exposing your king.`,
           'pin',
         )
@@ -737,8 +747,15 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
       )
     }
 
+    // 13a. La cause d'abord, quand la suite du moteur la prouve.
+    if (cause) {
+      const at = facts.filter((fact) => fact.motif === 'mateThreat' || fact.motif === 'mate').length
+      facts.splice(at, 0, { text: cause.text, motif: 'hanging' })
+      seenMotifs.add('hanging')
+    }
+
     // 13b. Rien de concret trouvé : montrer ce que la suite du moteur fait réellement.
-    const proven = facts.some((fact) => fact.motif === 'hanging' || fact.motif === 'mate' || fact.motif === 'mateThreat' || fact.motif === 'fork')
+    const proven = !cause && facts.some((fact) => fact.motif === 'hanging' || fact.motif === 'mate' || fact.motif === 'mateThreat' || fact.motif === 'fork')
     if (input.strict && !proven && afterGame) {
       const why = describeReply(lang, afterFen, myColor, reply, taken)
       if (why) {
@@ -772,7 +789,7 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
 
   const finalFacts: ExplanationFact[] = [
     ...facts.slice(0, 6),
-    ...context.map((text) => ({ text })),
+    ...context.map((text): ExplanationFact => ({ text })),
   ]
   // Le conseil de méthode ne peut jamais être coupé par le contexte.
   if (!input.strict && primaryMotif && TIPS[primaryMotif]) {
@@ -788,6 +805,8 @@ export function explainMoveDetailed(lang: Lang, input: ExplanationInput): Explan
           : `You went from ${Math.round(before)} to ${Math.round(after)}% winning chances.`,
     })
   }
+
+  for (const fact of finalFacts) fact.text = localSan(lang, fact.text)
 
   return {
     text: finalFacts.map((fact) => fact.text).join(' '),

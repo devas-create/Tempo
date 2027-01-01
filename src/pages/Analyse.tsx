@@ -13,6 +13,7 @@ import { findConcept } from '../data/concepts'
 import { curveAccuracy } from '../analysis/metrics'
 import { principalVariationSan, rankMoveErrors } from '../analysis/moveReview'
 import type { MsgKey } from '../i18n'
+import { localSan } from '../analysis/explanationText'
 
 const CAT_COLOR = { blunder: 'var(--bad)', mistake: 'var(--warn)', inaccuracy: 'var(--muted)' } as const
 const CAT_KEY = { blunder: 'a.blunder', mistake: 'a.mistake', inaccuracy: 'a.inaccuracy' } as const
@@ -270,7 +271,7 @@ export function Analyse() {
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '0 4px 2px', fontSize: 14 }}>
             <span className="muted">
-              {branch ? t('a.free') : pos === 0 ? t('a.start') : moveLabel(pos - 1, game.allSans?.[pos - 1] ?? '')} · {turnIsMe ? t('a.yourTurn') : t('a.oppTurn')}
+              {branch ? t('a.free') : pos === 0 ? t('a.start') : localSan(s.lang, moveLabel(pos - 1, game.allSans?.[pos - 1] ?? ''))} · {turnIsMe ? t('a.yourTurn') : t('a.oppTurn')}
             </span>
             <span className="tabrow">
               <button className="btn ghost" style={{ padding: '6px 14px', minWidth: 44, minHeight: 44 }} onClick={() => setPos(Math.max(0, pos - 1))} aria-label={t('a.prev')}>←</button>
@@ -310,7 +311,7 @@ export function Analyse() {
             {moments.map((m) => (
               <button key={m.ply} className="moment" aria-pressed={m.ply === pos} onClick={() => setPos(m.ply)}>
                 <span className="badge" style={{ background: CAT_COLOR[m.category] }}>{t(CAT_KEY[m.category])}</span>
-                <b className="mono">{moveLabel(m.ply, m.san)}</b>
+                <b className="mono">{localSan(s.lang, moveLabel(m.ply, m.san))}</b>
                 <span className="muted" style={{ marginLeft: 'auto' }}>−{lossPct(m)} %</span>
               </button>
             ))}
@@ -323,7 +324,7 @@ export function Analyse() {
                   {errors.map((m) => (
                     <button key={m.ply} className="moment" aria-pressed={m.ply === cur?.ply} onClick={() => setPos(m.ply)}>
                       <span className="badge" style={{ background: CAT_COLOR[m.category] }}>{t(CAT_KEY[m.category])}</span>
-                      <b className="mono">{moveLabel(m.ply, m.san)}</b>
+                      <b className="mono">{localSan(s.lang, moveLabel(m.ply, m.san))}</b>
                       <span className="muted" style={{ marginLeft: 'auto' }}>−{lossPct(m)} %</span>
                     </button>
                   ))}
@@ -335,7 +336,7 @@ export function Analyse() {
           {cur && (
             <div className="card swipe-zone" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd}>
               <div className="chart-head">
-                <h2 style={{ fontSize: 20 }}>{moveLabel(cur.ply, cur.san)}</h2>
+                <h2 style={{ fontSize: 20 }}>{localSan(s.lang, moveLabel(cur.ply, cur.san))}</h2>
                 {moments.length > 1 && <span className="swipe-hint muted" style={{ fontSize: 12 }}>{t('a.swipe')}</span>}
               </div>
               {explanation?.motif && (
@@ -360,25 +361,25 @@ export function Analyse() {
                 </div>
               ) : (
                 <p style={{ margin: 0 }}>
-                  {coachLine(s.lang, s.tone, { category: cur.category, played: cur.san, best: cur.bestSan, lossPct: lossPct(cur) })}
+                  {localSan(s.lang, coachLine(s.lang, s.tone, { category: cur.category, played: cur.san, best: cur.bestSan, lossPct: lossPct(cur) }))}
                 </p>
               )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 12, borderRadius: 10, background: 'var(--bg)' }}>
                   <b style={{ fontSize: 13 }}>{t('a.gameLine')}</b>
-                  <span><span style={{ color: 'var(--bad)' }}>●</span> <b className="mono">{cur.san}</b></span>
+                  <span><span style={{ color: 'var(--bad)' }}>●</span> <b className="mono">{localSan(s.lang, cur.san)}</b></span>
                 </div>
                 {cur.bestSan && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: 12, borderRadius: 10, background: 'var(--bg)' }}>
                     <b style={{ fontSize: 13 }}>{t('a.best')}</b>
-                    <span><span style={{ color: 'var(--good)' }}>●</span> <b className="mono">{cur.bestSan}</b></span>
+                    <span><span style={{ color: 'var(--good)' }}>●</span> <b className="mono">{localSan(s.lang, cur.bestSan)}</b></span>
                   </div>
                 )}
               </div>
               {pvSan.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: 'var(--bg)', borderRadius: 12, padding: 14 }}>
                   <b style={{ fontSize: 14 }}>{t('a.engineLine')}</b>
-                  <p className="mono" style={{ margin: 0, lineHeight: 1.7, overflowWrap: 'anywhere' }}>{pvSan.join(' · ')}</p>
+                  <p className="mono" style={{ margin: 0, lineHeight: 1.7, overflowWrap: 'anywhere' }}>{pvSan.map((san) => localSan(s.lang, san)).join(' · ')}</p>
                   <span className="muted" style={{ fontSize: 12 }}>{t('a.engineLineHint')}</span>
                 </div>
               )}
@@ -431,7 +432,7 @@ export function Analyse() {
           ))}
         </svg>
         <div className="row" style={{ gap: 14 }}>
-          {moments.map((m) => <span key={m.ply} className="muted-inline"><span style={{ color: CAT_COLOR[m.category] }}>●</span> {moveLabel(m.ply, m.san)}</span>)}
+          {moments.map((m) => <span key={m.ply} className="muted-inline"><span style={{ color: CAT_COLOR[m.category] }}>●</span> {localSan(s.lang, moveLabel(m.ply, m.san))}</span>)}
         </div>
       </section>
     </main>
